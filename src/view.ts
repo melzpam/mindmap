@@ -2,7 +2,8 @@ import { renderInline } from './inline'
 import { branchColor, branchWidth, swatchOf, type Skin } from './palette'
 import { arrowHead, borderPoint, flowGeom, treePath } from './layout/edges'
 import { layoutGantt } from './layout/gantt'
-import { layoutLayered } from './layout/layered'
+import { layoutBoard } from './layout/board'
+import { assignFlowColumns, layoutLayered } from './layout/layered'
 import { layoutSequence, sequenceGeom } from './layout/sequence'
 import { layoutTidy } from './layout/tidy'
 import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect } from './types'
@@ -370,14 +371,17 @@ export class View {
 
 		let cursorY = 0
 		for (const b of this.doc.blocks) {
-			const r: Rect =
-				b.kind === 'mindmap'
-					? layoutTidy(b, this.opts)
-					: b.kind === 'sequence'
-						? layoutSequence(b)
-						: b.kind === 'gantt'
-							? layoutGantt(b)
-							: layoutLayered(b, this.opts)
+			let r: Rect
+			if (b.kind === 'mindmap') r = layoutTidy(b, this.opts)
+			else if (b.kind === 'sequence') r = layoutSequence(b)
+			else if (b.kind === 'gantt') r = layoutGantt(b)
+			else if (b.kind === 'board') r = layoutBoard(b)
+			else if (b.lanes?.length) {
+				// Схема с дорожками: колонки считаются как слои графа,
+				// а строки берутся из дорожек — это и есть swimlane.
+				assignFlowColumns(b)
+				r = layoutBoard(b)
+			} else r = layoutLayered(b, this.opts)
 			b.ox = -r.x
 			b.oy = cursorY - r.y
 			for (const n of b.nodes) {
@@ -399,6 +403,8 @@ export class View {
 					d.y += b.oy
 					d.x1 += b.ox
 					d.x2 += b.ox
+				} else if (d.kind === 'path') {
+					// Ломаная уже собрана в строку, поэтому сдвигается группой.
 				} else {
 					d.x += b.ox
 					d.y += b.oy
@@ -496,6 +502,17 @@ export class View {
 					el.setAttribute('height', String(Math.max(0, d.h)))
 					el.setAttribute('rx', '6')
 					el.setAttribute('class', d.kind === 'frame' ? 'mm-d-frame' : `mm-d-band ${d.tone ?? 'even'}`)
+				} else if (d.kind === 'path') {
+					el = document.createElementNS(SVG_NS, 'path')
+					el.setAttribute('d', d.d)
+					el.setAttribute('transform', `translate(${b.ox},${b.oy})`)
+					el.setAttribute('class', d.accent ? 'mm-d-path accent' : 'mm-d-path')
+				} else if (d.kind === 'dot') {
+					el = document.createElementNS(SVG_NS, 'circle')
+					el.setAttribute('cx', String(d.x))
+					el.setAttribute('cy', String(d.y))
+					el.setAttribute('r', String(d.r))
+					el.setAttribute('class', 'mm-d-dot')
 				} else {
 					el = document.createElementNS(SVG_NS, 'text')
 					el.setAttribute('x', String(d.x))

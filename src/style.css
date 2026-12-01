@@ -727,3 +727,19 @@ kbd {
 .mdpane textarea::selection {
 	background: var(--accent-tint);
 }
+
+.mm-d-path {
+	fill: none;
+	stroke: var(--soft);
+	stroke-width: var(--stroke-strong);
+	stroke-linecap: round;
+}
+
+.mm-d-path.accent {
+	stroke: var(--accent);
+	stroke-width: calc(var(--stroke-strong) * 2);
+}
+
+.mm-d-dot {
+	fill: var(--accent);
+}

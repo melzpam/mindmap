@@ -284,6 +284,23 @@ function orient(nodes: Node[], dir: Block['dir']) {
 	}
 }
 
+/**
+ * Номер колонки для дорожек: шаги считаются слоями графа, как в обычной схеме,
+ * но координаты потом расставляет доска — строка берётся из дорожки, а не
+ * из порядка внутри слоя.
+ */
+export function assignFlowColumns(block: Block) {
+	const real = block.nodes.filter((n) => !n.dummy)
+	if (real.length === 0) return
+	const reversed = breakCycles(real, block.edges)
+	assignLayers(real, block.edges, reversed)
+	let max = 0
+	for (const n of real) max = Math.max(max, n.depth)
+	for (const n of real) n.col = n.depth
+	block.columns = Array.from({ length: max + 1 }, () => '')
+	for (const e of block.edges) e.bend = []
+}
+
 export function layoutLayered(block: Block, o: LayoutOptions): Rect {
 	const { nodes, edges, dir } = block
 
