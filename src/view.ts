@@ -1,3 +1,4 @@
+import { renderInline } from './inline'
 import { arrowHead, borderPoint, flowGeom, treePath } from './layout/edges'
 import { layoutLayered } from './layout/layered'
 import { layoutTidy } from './layout/tidy'
@@ -34,6 +35,7 @@ export class View {
 	private preview: SVGPathElement
 	/** Контурный силуэт перетаскиваемого узла — как у Whimsical. */
 	private ghost: HTMLElement
+	private stub: SVGPathElement
 	/** Черта, показывающая, между какими соседями встанет узел. */
 	private dropLine: HTMLElement
 	selectedEdgeId: string | null = null
@@ -102,6 +104,11 @@ export class View {
 			this.handleLayer.appendChild(h)
 			this.handles.push(h)
 		}
+
+		this.stub = document.createElementNS(SVG_NS, 'path')
+		this.stub.setAttribute('class', 'mm-stub')
+		this.stub.style.display = 'none'
+		this.edgeLayer.appendChild(this.stub)
 
 		this.ghost = document.createElement('div')
 		this.ghost.className = 'mm-ghost'
@@ -220,7 +227,10 @@ export class View {
 				if (b.kind === 'mindmap') el.dataset.depth = String(Math.min(n.depth, 6))
 				else delete el.dataset.depth
 				const span = el.firstElementChild as HTMLElement
-				if (span.textContent !== n.text) span.textContent = n.text
+				if (span.dataset.src !== n.text) {
+					span.dataset.src = n.text
+					span.innerHTML = renderInline(n.text)
+				}
 				el.classList.toggle('mm-collapsed', n.collapsed && n.children.length > 0)
 				el.classList.toggle('mm-haskids', n.children.length > 0)
 			}
@@ -542,10 +552,17 @@ export class View {
 		if (id) this.paths.get(id)?.classList.add('sel')
 	}
 
-	/** Показать ручки связи на сторонах узла. */
-	showHandles(n: Node | null) {
+	/**
+	 * Точки на сторонах узла. У карты их две — влево и вправо, потому что дерево
+	 * растёт по горизонтали и вертикальные точки означали бы несуществующее
+	 * действие. У схемы все четыре: поток может идти в любую сторону.
+	 */
+	showHandles(n: Node | null, kind: 'mindmap' | 'flow' = 'flow') {
 		this.handleOwner = n
-		for (const h of this.handles) h.style.display = n ? '' : 'none'
+		const sides = kind === 'mindmap' ? ['l', 'r'] : ['t', 'r', 'b', 'l']
+		for (const h of this.handles) {
+			h.style.display = n && sides.includes(h.dataset.side!) ? '' : 'none'
+		}
 		if (n) this.positionHandles()
 	}
 
@@ -582,16 +599,50 @@ export class View {
 		this.preview.style.display = ''
 	}
 
-	/** Силуэт на месте будущего положения узла. */
+	/**
+	 * Полупрозрачная копия перетаскиваемого узла под курсором.
+	 * Не контур, а именно копия — так сразу видно, что именно переносишь,
+	 * когда на холсте десятки похожих блоков.
+	 */
 	setGhost(n: Node | null, x = 0, y = 0) {
 		if (!n) {
 			this.ghost.style.display = 'none'
+			this.setStub(null, null)
 			return
 		}
+		const src = this.els.get(n.uid)
+		this.ghost.className = `mm-ghost ${src?.className.replace('mm-node', '').replace('dragging', '').trim() ?? ''}`
+		this.ghost.dataset.shape = n.shape
+		this.ghost.dataset.kind = src?.dataset.kind ?? 'mindmap'
+		if (src?.dataset.depth) this.ghost.dataset.depth = src.dataset.depth
+		else delete this.ghost.dataset.depth
+		this.ghost.innerHTML = `<span class="mm-text">${renderInline(n.text)}</span>`
 		this.ghost.style.display = ''
 		this.ghost.style.width = `${n.aw}px`
 		this.ghost.style.height = `${n.ah}px`
 		this.ghost.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+		this.ghostRect = { x, y, w: n.aw, h: n.ah }
+	}
+
+	private ghostRect: Rect | null = null
+
+	/** Кусок связи от будущего родителя к призраку — предпросмотр подключения. */
+	setStub(parent: Node | null, side: -1 | 1 | null) {
+		if (!parent || !this.ghostRect || side === null) {
+			this.stub.style.display = 'none'
+			return
+		}
+		const g = this.ghostRect
+		const x2 = side === 1 ? g.x : g.x + g.w
+		const y2 = g.y + g.h / 2
+		const x1 = side === 1 ? parent.ax + parent.aw : parent.ax
+		const y1 = parent.ay + parent.ah / 2
+		const bend = Math.max(30, Math.abs(x2 - x1) * 0.5)
+		this.stub.setAttribute(
+			'd',
+			`M${x1.toFixed(1)},${y1.toFixed(1)}C${(x1 + bend * side).toFixed(1)},${y1.toFixed(1)} ${(x2 - bend * side).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
+		)
+		this.stub.style.display = ''
 	}
 
 	/** Горизонтальная черта места вставки между соседями. */
@@ -613,6 +664,17 @@ export class View {
 	blockOfNode(n: Node): Block | null {
 		for (const b of this.doc?.blocks ?? []) if (b.nodes.includes(n)) return b
 		return null
+	}
+
+	/** Перед правкой показываем исходный markdown, а не отрисованный результат. */
+	showRawText(n: Node, raw: boolean) {
+		const span = this.els.get(n.uid)?.firstElementChild as HTMLElement | undefined
+		if (!span) return
+		if (raw) span.textContent = n.text
+		else {
+			span.dataset.src = n.text
+			span.innerHTML = renderInline(n.text)
+		}
 	}
 
 	labelOf(edgeId: string) {
