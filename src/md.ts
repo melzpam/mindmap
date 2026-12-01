@@ -171,6 +171,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 	const byId = new Map<string, Node>()
 	const pos = new Map<string, { x: number; y: number }>()
 	const colors = new Map<string, string>()
+	const lanes: string[] = []
+	let lane = -1
 	let dir: FlowDirection = 'TD'
 
 	const ensure = (spec: string): Node | null => {
@@ -184,6 +186,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 			return existing
 		}
 		const node = makeNode(parsed.text, null, parsed.shape, parsed.id)
+		// Узел принадлежит той дорожке, где его впервые упомянули.
+		if (lane >= 0) node.lane = lane
 		byId.set(parsed.id, node)
 		nodes.push(node)
 		return node
@@ -216,7 +220,20 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 			if (decl.fill) colors.set(styleM[1]!, colorFromFill(decl.fill, decl.stroke))
 			continue
 		}
-		if (/^(subgraph|end|classDef|class|linkStyle|click)\b/i.test(line)) continue
+		// subgraph — это дорожка: так swimlane пишут в mermaid и сегодня,
+		// поэтому собственного синтаксиса для него заводить не надо.
+		const sg = /^subgraph\s+(.+)$/i.exec(line)
+		if (sg) {
+			const name = sg[1]!.replace(/^[\w-]+\s*\[(.*)\]$/, '$1').replace(/^"(.*)"$/, '$1').trim()
+			lanes.push(name)
+			lane = lanes.length - 1
+			continue
+		}
+		if (/^end$/i.test(line)) {
+			lane = -1
+			continue
+		}
+		if (/^(classDef|class|linkStyle|click)\b/i.test(line)) continue
 
 		// Подписи у mermaid пишутся двумя способами: `A -- да --> B` и
 		// `A -. да .-> B`. Приводим оба к канону `A -->|да| B`.
@@ -263,6 +280,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 
 	return {
 		kind: 'flow',
+		board: lanes.length ? 'swimlane' : undefined,
+		lanes,
 		title,
 		root: null,
 		nodes,
@@ -398,6 +417,37 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		return out
 	}
 
+	if (b.kind === 'board' && b.board === 'kanban') {
+		const out = ['```mermaid', 'kanban']
+		;(b.columns ?? []).forEach((col, i) => {
+			out.push(`  ${col}`)
+			for (const n of b.nodes) {
+				if (n.dummy || n.col !== i) continue
+				out.push(`    ${n.key}[${n.text}]`)
+			}
+		})
+		out.push('```')
+		return out
+	}
+
+	if (b.kind === 'board' && b.board === 'journey') {
+		const out = ['```mermaid', 'journey']
+		if (b.caption) out.push(`  title ${b.caption}`)
+		let section = ''
+		b.nodes.forEach((n, i) => {
+			if (n.dummy) return
+			const sec = b.columns?.[i] ?? ''
+			if (sec !== section) {
+				section = sec
+				if (section) out.push(`  section ${section}`)
+			}
+			const actors = n.ganttSection ? `: ${n.ganttSection}` : ''
+			out.push(`    ${n.text}: ${n.score ?? 3}${actors}`)
+		})
+		out.push('```')
+		return out
+	}
+
 	if (b.kind === 'gantt') {
 		const out = ['```mermaid', 'gantt']
 		if (b.caption) out.push(`  title ${b.caption}`)
@@ -444,6 +494,20 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 
 	const out = ['```mermaid', `flowchart ${b.dir}`]
 	const declared = new Set<string>()
+	const decl = (n: Node) =>
+		declared.has(n.key || n.id)
+			? n.key || n.id
+			: (declared.add(n.key || n.id),
+				`${n.key || n.id}${WRAP[n.shape][0]}${n.text}${WRAP[n.shape][1]}`)
+	// Дорожки объявляются первыми: иначе узел попадёт в файл раньше своей
+	// группы и при следующем чтении потеряет дорожку.
+	;(b.lanes ?? []).forEach((name, i) => {
+		const inLane = b.nodes.filter((n) => !n.dummy && n.lane === i)
+		if (inLane.length === 0) return
+		out.push(`  subgraph ${name}`)
+		for (const n of inLane) out.push(`    ${decl(n)}`)
+		out.push('  end')
+	})
 	const nameOf = (n: Node) => n.key || n.id
 	for (const e of b.edges) {
 		const l = declared.has(nameOf(e.from))
@@ -854,5 +918,134 @@ export function parseMermaidBlock(
 	if (/^sequenceDiagram\b/i.test(head)) return parseSequence(body, title, srcStart, srcEnd)
 	if (/^gantt\b/i.test(head)) return parseGantt(body, title, srcStart, srcEnd)
 	if (/^mindmap\b/i.test(head)) return parseMermaidMindmap(body, title, srcStart, srcEnd)
+	if (/^kanban\b/i.test(head)) return parseKanban(body, title, srcStart, srcEnd)
+	if (/^journey\b/i.test(head)) return parseJourney(body, title, srcStart, srcEnd)
 	return parseFlow(body, title, srcStart, srcEnd)
+}
+
+// ───────────────────────────── kanban ────────────────────────────────────────
+
+/**
+ * Родной синтаксис mermaid: отступ задаёт вложенность, верхний уровень —
+ * колонки, вложенный — карточки.
+ *
+ *   kanban
+ *     Сделать
+ *       t1[Задача]
+ *     В работе
+ *       t2[Другая]
+ */
+function parseKanban(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
+	const nodes: Node[] = []
+	const columns: string[] = []
+	let base = -1
+
+	for (const raw of lines) {
+		const line = raw.replace(/%%.*$/, '')
+		if (!line.trim() || /^\s*kanban\b/.test(line)) continue
+		const indent = line.length - line.trimStart().length
+		if (base < 0) base = indent
+
+		const body = line.trim()
+		if (indent <= base) {
+			columns.push(body.replace(/\[.*\]$/, '').trim())
+			continue
+		}
+		if (columns.length === 0) columns.push('')
+
+		const spec = parseNodeSpec(body)
+		const n = makeNode(spec?.text ?? body, null, 'rect', spec?.id ?? `k${nodes.length + 1}`)
+		n.col = columns.length - 1
+		n.lane = 0
+		nodes.push(n)
+	}
+
+	return {
+		kind: 'board',
+		board: 'kanban',
+		title,
+		root: null,
+		nodes,
+		edges: [],
+		dir: 'LR',
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'mermaid',
+		deco: [],
+		lanes: [],
+		columns,
+		manual: false,
+		srcStart,
+		srcEnd,
+	}
+}
+
+// ───────────────────────────── journey ───────────────────────────────────────
+
+/**
+ * Родной синтаксис mermaid:
+ *
+ *   journey
+ *     title Мой день
+ *     section Утро
+ *       Проснуться: 5: Я
+ *       Завтрак: 3: Я, Кот
+ *
+ * Оценка 1–5 — это настроение; по ней строится кривая, без которой journey
+ * ничем не отличается от обычной таблицы.
+ */
+function parseJourney(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
+	const nodes: Node[] = []
+	const columns: string[] = []
+	let caption = ''
+	let section = ''
+
+	for (const raw of lines) {
+		const line = raw.replace(/%%.*$/, '').trim()
+		if (!line || /^journey\b/i.test(line)) continue
+
+		const t = /^title\s+(.+)$/i.exec(line)
+		if (t) {
+			caption = t[1]!.trim()
+			continue
+		}
+		const sec = /^section\s+(.+)$/i.exec(line)
+		if (sec) {
+			section = sec[1]!.trim()
+			continue
+		}
+
+		const parts = line.split(':').map((x) => x.trim())
+		if (parts.length < 2) continue
+		const n = makeNode(parts[0]!, null, 'rect', `j${nodes.length + 1}`)
+		const score = Number(parts[1])
+		if (Number.isFinite(score)) n.score = Math.min(5, Math.max(1, score))
+		if (parts[2]) n.ganttSection = parts[2] // актёры — показываем подписью
+		n.col = columns.length
+		n.lane = 0
+		columns.push(section)
+		nodes.push(n)
+	}
+
+	return {
+		kind: 'board',
+		board: 'journey',
+		title,
+		root: null,
+		nodes,
+		edges: [],
+		dir: 'LR',
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'mermaid',
+		deco: [],
+		caption,
+		lanes: [],
+		columns,
+		manual: false,
+		srcStart,
+		srcEnd,
+	}
 }

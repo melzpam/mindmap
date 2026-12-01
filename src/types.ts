@@ -70,6 +70,11 @@ export interface Node {
 	ganttSection?: string
 	/** gantt: отметки задачи — done, active, crit, milestone. */
 	ganttTags?: string[]
+	/** Доска: номер полосы (строки) и колонки. */
+	lane?: number
+	col?: number
+	/** journey: оценка настроения 1–5, по ней строится кривая. */
+	score?: number
 
 	// --- то, что сейчас на экране; это читают рендер и построение рёбер ---
 	ax: number
@@ -103,7 +108,7 @@ export interface Edge {
 	bend: { x: number; y: number }[]
 }
 
-export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt'
+export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt' | 'board'
 
 /**
  * Украшения блока: то, что рисуется помимо узлов и связей, — линии жизни
@@ -117,6 +122,8 @@ export type Deco =
 	| { kind: 'band'; x: number; y: number; w: number; h: number; tone?: 'odd' | 'even' }
 	| { kind: 'frame'; x: number; y: number; w: number; h: number; label: string }
 	| { kind: 'text'; x: number; y: number; text: string; anchor?: 'start' | 'middle' | 'end'; dim?: boolean }
+	| { kind: 'path'; d: string; accent?: boolean }
+	| { kind: 'dot'; x: number; y: number; r: number }
 export type FlowDirection = 'TD' | 'LR' | 'BT' | 'RL'
 
 /** Один блок документа — одна схема на холсте. */
@@ -139,6 +146,11 @@ export interface Block {
 	deco: Deco[]
 	/** gantt: подпись диаграммы. */
 	caption?: string
+	/** Доска: заголовки полос и колонок. Пустой массив — измерения нет. */
+	lanes?: string[]
+	columns?: string[]
+	/** Доска: что это за доска — от этого зависят мелочи отрисовки. */
+	board?: 'swimlane' | 'kanban' | 'journey' | 'story'
 	/** Схему разложили руками: позиции узлов берутся из файла, а не из алгоритма. */
 	manual: boolean
 	/** Исходные строки файла — чтобы переписать только свой кусок. */
