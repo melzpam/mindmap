@@ -1,6 +1,6 @@
 import { renderInline } from './inline.ts'
 import { branchColor, branchWidth, swatchOf, type Skin } from './palette.ts'
-import { arrowHead, borderPoint, flowGeom, treePath } from './layout/edges.ts'
+import { arrowHead, edgePorts, flowGeom, previewPath, treePath } from './layout/edges.ts'
 import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
@@ -100,6 +100,9 @@ export class View {
 	 * рёбра только когда они реально поехали: при анимации и после раскладки.
 	 */
 	private geomDirty = true
+
+	/** Смещения концов связей вдоль грани, пересчитанные вместе с геометрией. */
+	private ports = new Map<string, [number, number]>()
 
 	/**
 	 * Геометрия и свёрнутость, запомненные по uid. При повторном разборе файла
@@ -696,6 +699,14 @@ export class View {
 		this.positionHandles()
 		this.remember()
 
+		// Порты считаются разом по всем связям схем: смещение каждого конца
+		// зависит от того, сколько соседей упирается в ту же грань.
+		const flow: Edge[] = []
+		for (const { block, edge } of this.allEdges()) {
+			if (block.kind !== 'mindmap' && block.kind !== 'sequence') flow.push(edge)
+		}
+		this.ports = edgePorts(flow)
+
 		for (const { block, edge } of this.allEdges()) {
 			const p = this.paths.get(edge.uid)
 			if (!p) continue
@@ -729,7 +740,7 @@ export class View {
 				const l = this.labels.get(edge.uid)
 				if (l) l.style.display = 'none'
 			} else {
-				const g = flowGeom(edge)
+				const g = flowGeom(edge, this.ports.get(edge.uid))
 				p.setAttribute('d', g.d)
 				this.hits.get(edge.uid)?.setAttribute('d', g.d)
 				const h = this.heads.get(edge.uid)
@@ -795,13 +806,7 @@ export class View {
 			this.preview.style.display = 'none'
 			return
 		}
-		const a = borderPoint(from, to)
-		const vertical = Math.abs(to.y - a.y) >= Math.abs(to.x - a.x)
-		const mx = (a.x + to.x) / 2
-		const my = (a.y + to.y) / 2
-		const c1 = vertical ? `${a.x},${my}` : `${mx},${a.y}`
-		const c2 = vertical ? `${to.x},${my}` : `${mx},${to.y}`
-		this.preview.setAttribute('d', `M${a.x},${a.y}C${c1} ${c2} ${to.x},${to.y}`)
+		this.preview.setAttribute('d', previewPath(from, to))
 		this.preview.style.display = ''
 	}
 
@@ -957,7 +962,7 @@ export class View {
 		for (const { block, edge } of this.allEdges()) {
 			if (edge.uid !== edgeId) continue
 			if (block.kind === 'mindmap') return null
-			const g = flowGeom(edge)
+			const g = flowGeom(edge, this.ports.get(edge.uid))
 			return this.worldToScreen(g.mid.x, g.mid.y)
 		}
 		return null
