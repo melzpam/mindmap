@@ -10,7 +10,15 @@ import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect } from './type
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-const DEFAULTS: LayoutOptions = { gapX: 56, gapY: 20, laneGap: 64, nodeGap: 48, twoSided: true }
+const DEFAULTS: LayoutOptions = {
+	gapX: 56,
+	gapY: 20,
+	laneGap: 64,
+	nodeGap: 48,
+	twoSided: true,
+	vertical: false,
+	lines: 'curvy',
+}
 /** Зазор между схемами, лежащими на одном холсте. */
 const BLOCK_GAP = 140 // кратно 4
 const ANIM_MS = 380
@@ -63,6 +71,12 @@ export class View {
 		app.classList.toggle('skin-light', s === 'light')
 		this.geomDirty = true
 		this.schedule()
+	}
+
+	/** Форма дерева: направление роста и вид связей. */
+	setTreeShape(patch: { vertical?: boolean; lines?: 'curvy' | 'angular' }) {
+		Object.assign(this.opts, patch)
+		this.relayout(true)
 	}
 
 	setTheme(t: 'card' | 'branch') {
@@ -682,7 +696,7 @@ export class View {
 					l.style.transform = `translate3d(${((g.x1 + g.x2) / 2).toFixed(1)}px, ${(g.y - 12).toFixed(1)}px, 0) translate(-50%, -50%)`
 				}
 			} else if (block.kind === 'mindmap') {
-				p.setAttribute('d', treePath(edge.from, edge.to))
+				p.setAttribute('d', treePath(edge.from, edge.to, this.opts.vertical, this.opts.lines === 'angular'))
 				if (this.theme === 'branch') {
 					p.style.stroke = branchColor(edge.to.branch, this.skin)
 					p.style.strokeWidth = String(branchWidth(edge.to.depth))
@@ -726,7 +740,10 @@ export class View {
 	 */
 	showHandles(n: Node | null, kind: 'mindmap' | 'flow' = 'flow') {
 		this.handleOwner = n
-		const sides = kind === 'mindmap' ? ['l', 'r'] : ['t', 'r', 'b', 'l']
+		// Точки стоят по оси роста: у вертикального дерева ребёнок появляется
+		// снизу, и боковые точки означали бы несуществующее действие.
+		const sides =
+			kind === 'mindmap' ? (this.opts.vertical ? ['t', 'b'] : ['l', 'r']) : ['t', 'r', 'b', 'l']
 		for (const h of this.handles) {
 			h.style.display = n && sides.includes(h.dataset.side!) ? '' : 'none'
 		}

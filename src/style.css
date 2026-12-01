@@ -766,3 +766,27 @@ kbd {
 .mm-label.dragging {
 	opacity: 0.3;
 }
+
+/* Ссылка внутри узла кликабельна, хотя остальной текст — нет. */
+.mm-text a {
+	color: var(--link);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	pointer-events: all;
+	cursor: pointer;
+}
+
+.ctx-input {
+	width: 220px;
+	padding: 4px 8px;
+	border-radius: var(--radius-sm);
+	border: var(--stroke-default) solid var(--rule-solid);
+	background: var(--paper);
+	color: var(--ink);
+	font: 400 12px var(--font-mono);
+	outline: none;
+}
+
+.ctx-input:focus {
+	border-color: var(--accent);
+}

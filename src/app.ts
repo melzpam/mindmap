@@ -15,7 +15,7 @@ import {
 	serializeDoc,
 	subtreeUids,
 } from './md'
-import { toggleWrap } from './inline'
+import { stripLink, toggleWrap } from './inline'
 import { PALETTE, PALETTE_NAMES } from './palette'
 import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence'
@@ -1079,7 +1079,20 @@ ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
 ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
-	const { shape, dir, act, mark, tag, score } = btn.dataset
+	const { shape, dir, act, mark, tag, score, grow, lines } = btn.dataset
+	if (grow || lines) {
+		// Форма дерева — состояние вида, а не содержания: в markdown ей негде
+		// жить, поэтому помним её рядом с темой и шкурой.
+		if (grow) {
+			view.setTreeShape({ vertical: grow === 'v' })
+			localStorage.setItem('mm-grow', grow)
+		} else {
+			view.setTreeShape({ lines: lines as 'curvy' | 'angular' })
+			localStorage.setItem('mm-lines', lines!)
+		}
+		if (selected) select(selected)
+		return
+	}
 	const color = btn.getAttribute('data-color')
 	if (tag && selected) {
 		const n = selected
@@ -1111,7 +1124,8 @@ ctx.addEventListener('click', (e) => {
 		const b = blockOf(selected)
 		if (b?.kind === 'flow') addFlowNext(selected, 'next')
 		else addTreeNode(selected, 'child')
-	} else if (act === 'fold' && selected) toggleCollapse(selected)
+	} else if (act === 'link' && selected) askLink(selected)
+	else if (act === 'fold' && selected) toggleCollapse(selected)
 	else if (act === 'dup' && selected) duplicate(selected)
 	else if (act === 'auto' && selected) {
 		const b = blockOf(selected)
@@ -1156,7 +1170,28 @@ function refreshCtx() {
 	const text =
 		`<button data-mark="**" class="${has('**') ? 'on' : ''}" title="Жирный"><b>B</b></button>` +
 		`<button data-mark="*" class="${has('*') && !has('**') ? 'on' : ''}" title="Курсив"><i>I</i></button>` +
-		'<button data-mark="`" title="Код" style="font-family:ui-monospace,monospace">&lt;&gt;</button>'
+		'<button data-mark="`" title="Код" style="font-family:ui-monospace,monospace">&lt;&gt;</button>' +
+		`<button data-mark="~~" class="${has('~~') ? 'on' : ''}" title="Зачёркнутый"><s>S</s></button>` +
+		`<button data-act="link" class="${stripLink(n.text) ? 'on' : ''}" title="Ссылка">` +
+		'<svg viewBox="0 0 20 20"><path d="M8 12a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4l-1 1M12 8a3 3 0 0 0-4 0l-3 3a3 3 0 0 0 4 4l1-1"/></svg>' +
+		'</button>'
+
+	const TREE = [
+		['grow', 'h', 'Дерево вбок', '<svg viewBox="0 0 20 20"><path d="M4 10h5M9 10V5h7M9 10v5h7"/></svg>'],
+		['grow', 'v', 'Дерево вниз', '<svg viewBox="0 0 20 20"><path d="M10 4v5M10 9H5v7M10 9h5v7"/></svg>'],
+		['lines', 'curvy', 'Связи кривыми', '<svg viewBox="0 0 20 20"><path d="M3 15C9 15 11 5 17 5"/></svg>'],
+		['lines', 'angular', 'Связи ломаными', '<svg viewBox="0 0 20 20"><path d="M3 15h7V5h7"/></svg>'],
+	] as const
+	const tree = isFlow
+		? ''
+		: '<span class="sep"></span>' +
+			TREE.map(([group, value, title, svg], i) => {
+				const on =
+					group === 'grow'
+						? view.opts.vertical === (value === 'v')
+						: view.opts.lines === value
+				return `${i === 2 ? '<span class="sep"></span>' : ''}<button data-${group}="${value}" class="${on ? 'on' : ''}" title="${title}">${svg}</button>`
+			}).join('')
 
 	const shapes = SHAPES.map(
 		(sh, i) =>
@@ -1217,6 +1252,7 @@ function refreshCtx() {
 		(isFlow && b.manual
 			? '<button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
 			: '') +
+		tree +
 		colors +
 		tags +
 		scores +
@@ -1230,6 +1266,45 @@ function refreshCtx() {
 
 	const p = view.nodeTopScreen(n)
 	if (p) place(p.x, p.y)
+}
+
+/**
+ * Адрес спрашивается прямо в панели, а не через prompt: окно браузера
+ * перехватывает фокус и рвёт выделение, после чего узел приходится искать
+ * заново.
+ */
+function askLink(n: Node) {
+	const cur = stripLink(n.text)
+	if (cur) {
+		// Повторное нажатие снимает ссылку, оставляя текст.
+		mutate(() => {
+			n.text = cur.text
+		})
+		select(n)
+		return
+	}
+	const p = view.nodeTopScreen(n)
+	ctx.innerHTML =
+		'<input class="ctx-input" type="url" placeholder="https://…" spellcheck="false">' +
+		'<button data-act="link-ok" class="wide">ОК</button>'
+	if (p) place(p.x, p.y)
+	const input = ctx.querySelector('input')!
+	input.focus()
+	const commit = () => {
+		const href = input.value.trim()
+		if (href) {
+			mutate(() => {
+				n.text = `[${n.text}](${href})`
+			})
+		}
+		select(n)
+	}
+	input.addEventListener('keydown', (e) => {
+		e.stopPropagation()
+		if (e.key === 'Enter') commit()
+		else if (e.key === 'Escape') select(n)
+	})
+	ctx.querySelector('[data-act="link-ok"]')!.addEventListener('click', commit)
 }
 
 function place(cxPx: number, cyPx: number) {
@@ -1351,7 +1426,8 @@ bar.addEventListener('click', (e) => {
 const hint = document.createElement('div')
 hint.className = 'hint'
 hint.innerHTML = `
-  <b>Карта:</b> <kbd>Tab</kbd> ребёнок · <kbd>Enter</kbd> сосед · <kbd>Space</kbd> свернуть<br>
+  <b>Карта:</b> <kbd>Tab</kbd> ребёнок · <kbd>Enter</kbd> сосед · <kbd>Space</kbd> свернуть ·
+  в панели — направление дерева и форма связей<br>
   <b>Схема:</b> <kbd>Tab</kbd> шаг · <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь<br>
   <b>Доска:</b> тянуть карточку между колонками<br>
   <b>Гант:</b> тянуть полосу — даты, правый край — длительность<br>
@@ -1473,6 +1549,8 @@ grip.addEventListener('pointerdown', (e) => {
 
 // ───────────────────────────── старт ─────────────────────────────────────────
 
+view.opts.vertical = localStorage.getItem('mm-grow') === 'v'
+view.opts.lines = (localStorage.getItem('mm-lines') as 'curvy' | 'angular') ?? 'curvy'
 view.setSkin((localStorage.getItem('mm-skin') as 'dark' | 'light') ?? 'dark')
 view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch') ?? 'card')
 view.setDoc(doc)
