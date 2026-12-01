@@ -1,0 +1,480 @@
+:root {
+	--bg: #0e1014;
+	--grid: #1a1f28;
+	--ink: #e8ecf3;
+	--ink-dim: #8b94a6;
+	--line: #697691;
+	--panel: #161a21;
+	--panel-br: #262c38;
+
+	--d0: #7c5cff;
+	--d1: #3b82f6;
+	--d2: #14b8a6;
+	--d3: #f59e0b;
+	--d4: #ec4899;
+	--d5: #8b5cf6;
+	--d6: #64748b;
+
+	--flow: #2a3340;
+	--flow-br: #3d4a5c;
+	--accent: #7c5cff;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	background: var(--bg);
+	color: var(--ink);
+	font: 14px/1.4 ui-sans-serif, -apple-system, "Inter", "Segoe UI", system-ui, sans-serif;
+	overscroll-behavior: none;
+}
+
+#app {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+}
+
+/* ── холст ─────────────────────────────────────────────────────────────── */
+
+.mm-host {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	cursor: default;
+	background-image: radial-gradient(var(--grid) 1px, transparent 1px);
+	background-position: 0 0;
+	touch-action: none;
+	user-select: none;
+}
+
+.mm-host.panning {
+	cursor: grabbing;
+}
+
+.mm-world {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+	will-change: transform;
+}
+
+.mm-edges {
+	position: absolute;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.mm-edge {
+	fill: none;
+	stroke: var(--line);
+	stroke-width: 2;
+	stroke-linecap: round;
+}
+
+.mm-edge[data-style="dashed"] {
+	stroke-dasharray: 7 6;
+}
+
+.mm-edge[data-style="thick"] {
+	stroke-width: 3.5;
+	stroke: #6b7a94;
+}
+
+.mm-head {
+	fill: var(--line);
+	stroke: none;
+}
+
+.mm-nodes,
+.mm-labels {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+}
+
+/* ── узлы ──────────────────────────────────────────────────────────────── */
+
+.mm-node {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	/* Узлы абсолютны внутри контейнера нулевой ширины, поэтому auto-ширина
+	   схлопнулась бы в минимум. max-content считает ширину по тексту. */
+	width: max-content;
+	max-width: 260px;
+	min-height: 38px;
+	padding: 9px 15px;
+	transform-origin: 50% 50%;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	text-align: center;
+	cursor: default;
+	background: var(--flow);
+	color: var(--ink);
+	border-radius: 10px;
+	box-shadow:
+		inset 0 0 0 1.5px var(--flow-br),
+		0 2px 10px rgb(0 0 0 / 0.32);
+	transition: box-shadow 0.14s ease, background 0.14s ease;
+}
+
+.mm-node:hover {
+	box-shadow:
+		inset 0 0 0 1.5px var(--accent),
+		0 4px 16px rgb(0 0 0 / 0.42);
+}
+
+.mm-node.selected {
+	box-shadow:
+		inset 0 0 0 2px var(--accent),
+		0 0 0 4px rgb(124 92 255 / 0.22),
+		0 4px 16px rgb(0 0 0 / 0.42);
+}
+
+.mm-node[contenteditable="true"] {
+	cursor: text;
+	user-select: text;
+}
+
+.mm-text {
+	pointer-events: none;
+}
+
+/* Глубина mindmap красит узел — читается структура, а не только связи. */
+.mm-node[data-kind="mindmap"][data-depth="0"] {
+	background: var(--d0);
+	box-shadow: 0 3px 14px rgb(124 92 255 / 0.4);
+	font-weight: 600;
+	font-size: 15px;
+}
+.mm-node[data-depth="1"] { --tint: var(--d1); }
+.mm-node[data-depth="2"] { --tint: var(--d2); }
+.mm-node[data-depth="3"] { --tint: var(--d3); }
+.mm-node[data-depth="4"] { --tint: var(--d4); }
+.mm-node[data-depth="5"] { --tint: var(--d5); }
+.mm-node[data-depth="6"] { --tint: var(--d6); }
+
+.mm-node[data-kind="mindmap"][data-shape="round"]:not([data-depth="0"]) {
+	background: color-mix(in oklab, var(--tint, var(--d6)) 16%, var(--flow));
+	box-shadow:
+		inset 0 0 0 1.5px color-mix(in oklab, var(--tint, var(--d6)) 55%, transparent),
+		0 2px 10px rgb(0 0 0 / 0.32);
+}
+
+/* Формы алгоритмических схем. clip-path съедает рамку, поэтому у таких
+   фигур заливка плотная, а контур не рисуется — иначе он обрежется. */
+.mm-node[data-shape="rect"] {
+	border-radius: 5px;
+}
+
+.mm-node[data-kind="flow"][data-shape="round"],
+.mm-node[data-kind="flow"][data-shape="rect"] {
+	background: var(--flow);
+	box-shadow:
+		inset 0 0 0 1.5px var(--flow-br),
+		0 2px 10px rgb(0 0 0 / 0.32);
+}
+
+.mm-node[data-shape="stadium"] {
+	border-radius: 999px;
+	background: color-mix(in oklab, var(--d2) 26%, var(--flow));
+	box-shadow:
+		inset 0 0 0 1.5px color-mix(in oklab, var(--d2) 60%, transparent),
+		0 2px 10px rgb(0 0 0 / 0.32);
+}
+
+.mm-node[data-shape="circle"] {
+	border-radius: 50%;
+	padding: 14px;
+}
+
+.mm-node[data-shape="diamond"] {
+	clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+	padding: 20px 34px;
+	background: color-mix(in oklab, var(--d3) 30%, var(--flow));
+	box-shadow: none;
+}
+
+.mm-node[data-shape="parallelogram"] {
+	clip-path: polygon(13% 0%, 100% 0%, 87% 100%, 0% 100%);
+	padding: 10px 28px;
+	background: color-mix(in oklab, var(--d1) 26%, var(--flow));
+	box-shadow: none;
+}
+
+.mm-node[data-shape="hexagon"] {
+	clip-path: polygon(12% 0%, 88% 0%, 100% 50%, 88% 100%, 12% 100%, 0% 50%);
+	padding: 10px 26px;
+	background: color-mix(in oklab, var(--d5) 26%, var(--flow));
+	box-shadow: none;
+}
+
+/* Свёрнутая ветка: точка-индикатор, что внутри что-то есть. */
+.mm-node.mm-collapsed::after {
+	content: "";
+	position: absolute;
+	right: -7px;
+	top: 50%;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--accent);
+	transform: translateY(-50%);
+	box-shadow: 0 0 0 3px var(--bg);
+}
+
+.mm-label {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: max-content;
+	padding: 2px 7px;
+	border-radius: 5px;
+	background: var(--bg);
+	color: var(--ink-dim);
+	font-size: 11.5px;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+/* ── панель ────────────────────────────────────────────────────────────── */
+
+.bar {
+	position: absolute;
+	z-index: 10;
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	padding: 7px 9px;
+	border-radius: 11px;
+	background: color-mix(in oklab, var(--panel) 92%, transparent);
+	border: 1px solid var(--panel-br);
+	backdrop-filter: blur(8px);
+	box-shadow: 0 8px 28px rgb(0 0 0 / 0.4);
+}
+
+.bar.top {
+	top: 12px;
+	left: 12px;
+}
+
+.bar.bottom {
+	bottom: 12px;
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.bar button {
+	padding: 5px 10px;
+	border-radius: 7px;
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.bar button:hover {
+	background: #222836;
+	border-color: var(--panel-br);
+}
+
+.bar .sep {
+	width: 1px;
+	height: 20px;
+	background: var(--panel-br);
+}
+
+.bar .stat {
+	color: var(--ink-dim);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	padding: 0 4px;
+}
+
+.hint {
+	position: absolute;
+	right: 12px;
+	bottom: 12px;
+	z-index: 10;
+	max-width: 290px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: color-mix(in oklab, var(--panel) 92%, transparent);
+	border: 1px solid var(--panel-br);
+	color: var(--ink-dim);
+	font-size: 12px;
+	line-height: 1.6;
+}
+
+.hint b {
+	color: var(--ink);
+	font-weight: 500;
+}
+
+kbd {
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: #222836;
+	border: 1px solid var(--panel-br);
+	font: inherit;
+	font-size: 11px;
+	color: var(--ink);
+}
+
+/* ── интерактив схем ───────────────────────────────────────────────────── */
+
+/* Широкая прозрачная копия ребра: попадание курсора ловит браузер,
+   считать расстояние до кривой вручную не приходится. */
+.mm-edge-hit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 16;
+	pointer-events: stroke;
+	cursor: pointer;
+}
+
+.mm-edges {
+	pointer-events: none;
+}
+
+.mm-edges .mm-edge-hit {
+	pointer-events: stroke;
+}
+
+.mm-edge.sel {
+	stroke: var(--accent);
+	stroke-width: 3;
+}
+
+.mm-preview {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 2.5;
+	stroke-dasharray: 6 5;
+	pointer-events: none;
+}
+
+.mm-handles {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+}
+
+.mm-handle {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 13px;
+	height: 13px;
+	border-radius: 50%;
+	background: var(--accent);
+	border: 2px solid var(--bg);
+	cursor: crosshair;
+	transform-origin: 50% 50%;
+	transition: background 0.12s ease;
+}
+
+.mm-handle:hover {
+	background: #a78bfa;
+}
+
+.mm-node.droptarget {
+	box-shadow:
+		inset 0 0 0 2.5px #22c55e,
+		0 0 0 5px rgb(34 197 94 / 0.22) !important;
+}
+
+/* ── панель выделенного узла ───────────────────────────────────────────── */
+
+.ctx {
+	position: absolute;
+	z-index: 20;
+	display: none;
+	gap: 3px;
+	align-items: center;
+	padding: 5px 6px;
+	border-radius: 10px;
+	background: color-mix(in oklab, var(--panel) 95%, transparent);
+	border: 1px solid var(--panel-br);
+	box-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+	backdrop-filter: blur(8px);
+}
+
+.ctx.on {
+	display: flex;
+}
+
+.ctx button {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 26px;
+	padding: 0;
+	border-radius: 6px;
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--ink-dim);
+	cursor: pointer;
+}
+
+.ctx button:hover {
+	background: #222836;
+	color: var(--ink);
+}
+
+.ctx button.on {
+	background: #2b2250;
+	border-color: var(--accent);
+	color: var(--ink);
+}
+
+.ctx button.wide {
+	width: auto;
+	padding: 0 9px;
+	font: inherit;
+	font-size: 12px;
+}
+
+.ctx .sep {
+	width: 1px;
+	height: 18px;
+	margin: 0 2px;
+	background: var(--panel-br);
+}
+
+.ctx svg {
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+}
+
+.ctx .danger:hover {
+	background: #4a1f2a;
+	color: #fca5a5;
+}
+
+.mm-label.editing {
+	pointer-events: all;
+	background: var(--panel);
+	outline: 2px solid var(--accent);
+	cursor: text;
+	user-select: text;
+}

@@ -1,0 +1,338 @@
+import { makeNode } from '../md'
+import type { Block, Edge, LayoutOptions, Node, Rect } from '../types'
+
+/**
+ * Слоёная раскладка орграфа — классический Сугияма в четыре шага:
+ *
+ *   1. разрыв циклов    — обратные рёбра временно переворачиваем;
+ *   2. назначение слоёв — длиннейший путь от истоков;
+ *   3. порядок в слое   — медианная эвристика, несколько проходов туда-обратно;
+ *   4. координаты       — медиана соседей + разведение, с приоритетом пустышек.
+ *
+ * Длинные рёбра разбиваются узлами-пустышками, их центры становятся точками
+ * изгиба — поэтому линия обходит чужие блоки, а не режет их насквозь.
+ *
+ * Считаем всегда в каноническом виде «слои идут вниз», в конце поворачиваем
+ * под нужное направление. Это ~250 строк против мегабайта elkjs, и для схем,
+ * написанных руками, разницы в качестве не видно.
+ */
+
+interface Work {
+	layers: Node[][]
+	/** Рёбра после разрыва циклов и разбиения: только между соседними слоями. */
+	segs: { from: Node; to: Node; edge: Edge }[]
+}
+
+// ───────────────────────────── 1. циклы ──────────────────────────────────────
+
+/** Помечает рёбра, ведущие назад по DFS, и переворачивает их на время расчёта. */
+function breakCycles(nodes: Node[], edges: Edge[]): Set<Edge> {
+	const out = new Map<Node, Edge[]>()
+	for (const n of nodes) out.set(n, [])
+	for (const e of edges) if (e.from !== e.to) out.get(e.from)!.push(e)
+
+	const WHITE = 0
+	const GREY = 1
+	const BLACK = 2
+	const color = new Map<Node, number>()
+	for (const n of nodes) color.set(n, WHITE)
+	const reversed = new Set<Edge>()
+
+	// Итеративный DFS: рекурсия на большом графе рискует переполнить стек.
+	for (const start of nodes) {
+		if (color.get(start) !== WHITE) continue
+		const stack: { node: Node; i: number }[] = [{ node: start, i: 0 }]
+		color.set(start, GREY)
+		while (stack.length) {
+			const top = stack[stack.length - 1]!
+			const list = out.get(top.node)!
+			if (top.i >= list.length) {
+				color.set(top.node, BLACK)
+				stack.pop()
+				continue
+			}
+			const e = list[top.i++]!
+			const c = color.get(e.to)
+			if (c === GREY) reversed.add(e)
+			else if (c === WHITE) {
+				color.set(e.to, GREY)
+				stack.push({ node: e.to, i: 0 })
+			}
+		}
+	}
+	return reversed
+}
+
+// ───────────────────────────── 2. слои ───────────────────────────────────────
+
+function assignLayers(nodes: Node[], edges: Edge[], reversed: Set<Edge>): Node[][] {
+	const pred = new Map<Node, Node[]>()
+	const succ = new Map<Node, Node[]>()
+	for (const n of nodes) {
+		pred.set(n, [])
+		succ.set(n, [])
+	}
+	for (const e of edges) {
+		if (e.from === e.to) continue
+		const a = reversed.has(e) ? e.to : e.from
+		const b = reversed.has(e) ? e.from : e.to
+		succ.get(a)!.push(b)
+		pred.get(b)!.push(a)
+	}
+
+	const layer = new Map<Node, number>()
+	const indeg = new Map<Node, number>()
+	for (const n of nodes) indeg.set(n, pred.get(n)!.length)
+
+	const queue = nodes.filter((n) => indeg.get(n) === 0)
+	for (const n of queue) layer.set(n, 0)
+
+	let head = 0
+	while (head < queue.length) {
+		const n = queue[head++]!
+		for (const m of succ.get(n)!) {
+			layer.set(m, Math.max(layer.get(m) ?? 0, (layer.get(n) ?? 0) + 1))
+			indeg.set(m, indeg.get(m)! - 1)
+			if (indeg.get(m) === 0) queue.push(m)
+		}
+	}
+	// Узлы, не попавшие в топологический порядок (остатки циклов), — в слой 0.
+	for (const n of nodes) if (!layer.has(n)) layer.set(n, 0)
+
+	let max = 0
+	for (const n of nodes) max = Math.max(max, layer.get(n)!)
+	const layers: Node[][] = Array.from({ length: max + 1 }, () => [])
+	for (const n of nodes) {
+		n.depth = layer.get(n)!
+		layers[n.depth]!.push(n)
+	}
+	return layers
+}
+
+// ───────────────────────────── 3. пустышки ───────────────────────────────────
+
+function addDummies(layers: Node[][], edges: Edge[], reversed: Set<Edge>): Work['segs'] {
+	const segs: Work['segs'] = []
+	for (const e of edges) {
+		if (e.from === e.to) continue
+		const a = reversed.has(e) ? e.to : e.from
+		const b = reversed.has(e) ? e.from : e.to
+		e.bend = []
+		const span = b.depth - a.depth
+		if (span <= 1) {
+			segs.push({ from: a, to: b, edge: e })
+			continue
+		}
+		let prev = a
+		for (let d = a.depth + 1; d < b.depth; d++) {
+			const dummy = makeNode('', null, 'circle')
+			dummy.dummy = true
+			dummy.depth = d
+			dummy.w = 1
+			dummy.h = 1
+			layers[d]!.push(dummy)
+			segs.push({ from: prev, to: dummy, edge: e })
+			prev = dummy
+		}
+		segs.push({ from: prev, to: b, edge: e })
+	}
+	return segs
+}
+
+// ───────────────────────────── 4. порядок в слое ─────────────────────────────
+
+function minimizeCrossings(layers: Node[][], segs: Work['segs'], sweeps = 4) {
+	const up = new Map<Node, Node[]>()
+	const down = new Map<Node, Node[]>()
+	const push = (m: Map<Node, Node[]>, k: Node, v: Node) => {
+		const a = m.get(k)
+		if (a) a.push(v)
+		else m.set(k, [v])
+	}
+	for (const s of segs) {
+		push(down, s.from, s.to)
+		push(up, s.to, s.from)
+	}
+
+	const reindex = () => {
+		for (const layer of layers) for (let i = 0; i < layer.length; i++) layer[i]!.order = i
+	}
+	reindex()
+
+	const median = (n: Node, side: Map<Node, Node[]>): number => {
+		const ns = side.get(n)
+		if (!ns || ns.length === 0) return n.order
+		const xs = ns.map((m) => m.order).sort((a, b) => a - b)
+		const mid = xs.length >> 1
+		return xs.length % 2 ? xs[mid]! : (xs[mid - 1]! + xs[mid]!) / 2
+	}
+
+	for (let s = 0; s < sweeps; s++) {
+		const forward = s % 2 === 0
+		const range = forward
+			? [...layers.keys()].slice(1)
+			: [...layers.keys()].slice(0, -1).reverse()
+		for (const li of range) {
+			const layer = layers[li]!
+			const side = forward ? up : down
+			const key = new Map<Node, number>()
+			for (const n of layer) key.set(n, median(n, side))
+			layer.sort((a, b) => key.get(a)! - key.get(b)! || a.order - b.order)
+			reindex()
+		}
+	}
+}
+
+// ───────────────────────────── 5. координаты ─────────────────────────────────
+
+function assignCoords(layers: Node[][], segs: Work['segs'], o: LayoutOptions) {
+	const up = new Map<Node, Node[]>()
+	const down = new Map<Node, Node[]>()
+	const push = (m: Map<Node, Node[]>, k: Node, v: Node) => {
+		const a = m.get(k)
+		if (a) a.push(v)
+		else m.set(k, [v])
+	}
+	for (const s of segs) {
+		push(down, s.from, s.to)
+		push(up, s.to, s.from)
+	}
+
+	// Слои по вертикали: по высоте самого высокого узла в слое.
+	let y = 0
+	for (const layer of layers) {
+		let hmax = 0
+		for (const n of layer) hmax = Math.max(hmax, n.h)
+		for (const n of layer) n.y = y + (hmax - n.h) / 2
+		y += hmax + o.laneGap
+	}
+
+	// Начальная упаковка слева направо.
+	for (const layer of layers) {
+		let cx = 0
+		for (const n of layer) {
+			n.x = cx
+			cx += n.w + o.nodeGap
+		}
+	}
+
+	const sep = (a: Node, b: Node) => (a.dummy && b.dummy ? o.nodeGap * 0.4 : o.nodeGap)
+
+	const packRight = (layer: Node[]) => {
+		for (let i = 1; i < layer.length; i++) {
+			const p = layer[i - 1]!
+			const n = layer[i]!
+			const min = p.x + p.w + sep(p, n)
+			if (n.x < min) n.x = min
+		}
+	}
+	const packLeft = (layer: Node[]) => {
+		for (let i = layer.length - 2; i >= 0; i--) {
+			const nx = layer[i + 1]!
+			const n = layer[i]!
+			const max = nx.x - sep(n, nx) - n.w
+			if (n.x > max) n.x = max
+		}
+	}
+
+	const medianCenter = (n: Node, side: Map<Node, Node[]>): number | null => {
+		const ns = side.get(n)
+		if (!ns || ns.length === 0) return null
+		const xs = ns.map((m) => m.x + m.w / 2).sort((a, b) => a - b)
+		const mid = xs.length >> 1
+		return xs.length % 2 ? xs[mid]! : (xs[mid - 1]! + xs[mid]!) / 2
+	}
+
+	for (let iter = 0; iter < 8; iter++) {
+		const forward = iter % 2 === 0
+		const order = forward ? [...layers.keys()] : [...layers.keys()].reverse()
+		for (const li of order) {
+			const layer = layers[li]!
+			const side = forward ? up : down
+			for (const n of layer) {
+				const m = medianCenter(n, side)
+				// Пустышки тянем к медиане жёстко — так длинные рёбра идут прямее.
+				if (m !== null) n.x = n.dummy ? m - n.w / 2 : n.x + (m - n.w / 2 - n.x) * 0.7
+			}
+			layer.sort((a, b) => a.x - b.x)
+			packRight(layer)
+			packLeft(layer)
+			packRight(layer)
+		}
+	}
+}
+
+// ───────────────────────────── поворот и сборка ──────────────────────────────
+
+function orient(nodes: Node[], dir: Block['dir']) {
+	if (dir === 'TD') return
+	for (const n of nodes) {
+		const { x, y, w, h } = n
+		if (dir === 'LR') {
+			n.x = y
+			n.y = x
+			n.w = h
+			n.h = w
+		} else if (dir === 'BT') {
+			n.y = -y - h
+		} else if (dir === 'RL') {
+			n.x = -y - h
+			n.y = x
+			n.w = h
+			n.h = w
+		}
+	}
+}
+
+export function layoutLayered(block: Block, o: LayoutOptions): Rect {
+	const { nodes, edges, dir } = block
+
+	// Пустышки с прошлого прогона выбрасываем — они пересоздаются каждый раз.
+	block.nodes = nodes.filter((n) => !n.dummy)
+	const real = block.nodes
+	if (real.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
+
+	const reversed = breakCycles(real, edges)
+	const layers = assignLayers(real, edges, reversed)
+	const segs = addDummies(layers, edges, reversed)
+	minimizeCrossings(layers, segs)
+
+	// Для LR/RL слои идут вбок, поэтому меняем роли ширины и высоты на время расчёта.
+	const sideways = dir === 'LR' || dir === 'RL'
+	const all = layers.flat()
+	if (sideways) for (const n of all) ([n.w, n.h] = [n.h, n.w])
+
+	assignCoords(layers, segs, o)
+
+	if (sideways) for (const n of all) ([n.w, n.h] = [n.h, n.w])
+	orient(all, dir)
+
+	// Точки изгиба — центры пустышек, в порядке следования ребра.
+	const dummiesOf = new Map<Edge, Node[]>()
+	for (const s of segs) {
+		if (!s.to.dummy) continue
+		const arr = dummiesOf.get(s.edge)
+		if (arr) arr.push(s.to)
+		else dummiesOf.set(s.edge, [s.to])
+	}
+	for (const [e, ds] of dummiesOf) {
+		const ordered = reversed.has(e) ? [...ds].reverse() : ds
+		e.bend = ordered.map((d) => ({ x: d.x + d.w / 2, y: d.y + d.h / 2 }))
+	}
+	for (const e of edges) if (!dummiesOf.has(e)) e.bend = []
+
+	block.nodes = all
+
+	let minX = Infinity
+	let minY = Infinity
+	let maxX = -Infinity
+	let maxY = -Infinity
+	for (const n of all) {
+		if (n.dummy) continue
+		minX = Math.min(minX, n.x)
+		minY = Math.min(minY, n.y)
+		maxX = Math.max(maxX, n.x + n.w)
+		maxY = Math.max(maxY, n.y + n.h)
+	}
+	return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
