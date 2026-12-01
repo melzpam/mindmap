@@ -1,5 +1,5 @@
-import { parseDoc, serializeDoc } from './md'
-import type { Doc } from './types'
+import { parseDoc, serializeDoc } from './md.ts'
+import type { Doc } from './types.ts'
 
 /**
  * История по снимкам markdown.

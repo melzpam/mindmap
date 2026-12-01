@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { escapeHtml, renderInline, safeHref, stripLink, toggleWrap } from '../src/inline.ts'
+import { History } from '../src/history.ts'
+import { parseDoc, serializeDoc } from '../src/md.ts'
+import { PALETTE, colorFromFill, swatchOf } from '../src/palette.ts'
+
+// ───────────────────────────── разметка в подписи ────────────────────────────
+
+test('разметка: HTML экранируется раньше всего', () => {
+	// Текст узла приходит из файла и попадает в разметку страницы,
+	// поэтому это не косметика, а граница доверия.
+	const out = renderInline('<img src=x onerror=alert(1)>')
+	assert.match(out, /&lt;img/)
+	assert.doesNotMatch(out, /<img/)
+})
+
+test('разметка: начертания', () => {
+	assert.equal(renderInline('**жирный**'), '<b>жирный</b>')
+	assert.equal(renderInline('*курсив*'), '<i>курсив</i>')
+	assert.equal(renderInline('`код`'), '<code>код</code>')
+	assert.equal(renderInline('~~долой~~'), '<s>долой</s>')
+})
+
+test('разметка: внутри кода звёздочки не разметка', () => {
+	assert.equal(renderInline('`a*b*c`'), '<code>a*b*c</code>')
+})
+
+test('ссылки: наружу ведут только безопасные схемы', () => {
+	assert.equal(safeHref('https://a.b'), true)
+	assert.equal(safeHref('http://a.b'), true)
+	assert.equal(safeHref('mailto:a@b'), true)
+	assert.equal(safeHref('/внутри'), true)
+	assert.equal(safeHref('javascript:alert(1)'), false)
+	assert.equal(safeHref('data:text/html,x'), false)
+	assert.equal(safeHref('  JaVaScRiPt:alert(1)'), false)
+})
+
+test('ссылки: опасная превращается в обычный текст, а не в ссылку', () => {
+	const out = renderInline('[клик](javascript:alert(1))')
+	assert.doesNotMatch(out, /href/)
+	assert.match(out, /клик/)
+})
+
+test('ссылки: обычная становится ссылкой с защитой окна', () => {
+	const out = renderInline('[док](https://a.b/c)')
+	assert.match(out, /<a href="https:\/\/a\.b\/c"/)
+	assert.match(out, /rel="noopener noreferrer"/)
+})
+
+test('ссылки: разбор обратно в текст и адрес', () => {
+	assert.deepEqual(stripLink('[имя](https://a.b)'), { text: 'имя', href: 'https://a.b' })
+	assert.equal(stripLink('просто текст'), null)
+	assert.equal(stripLink('[не](ссылка) с хвостом'), null)
+})
+
+test('обёртка: вторая попытка снимает разметку', () => {
+	assert.equal(toggleWrap('слово', '**'), '**слово**')
+	assert.equal(toggleWrap('**слово**', '**'), 'слово')
+	assert.equal(toggleWrap('  слово  ', '**'), '**слово**', 'пробелы по краям должны срезаться')
+	assert.equal(toggleWrap('~~слово~~', '~~'), 'слово')
+	// Внутри пусто — снимать нечего: обернуть безопаснее, чем оставить узел
+	// без текста, такой всё равно не примется при сохранении правки.
+	assert.equal(toggleWrap('****', '**'), '********')
+})
+
+// ───────────────────────────── палитра ───────────────────────────────────────
+
+test('палитра: имя цвета ходит в файл и обратно', () => {
+	for (const name of Object.keys(PALETTE)) {
+		const sw = swatchOf(name)!
+		assert.equal(colorFromFill(sw.fill, sw.stroke), name, `цвет ${name} не узнался обратно`)
+	}
+})
+
+test('палитра: произвольный hex сохраняется как есть', () => {
+	const sw = swatchOf('#123456')!
+	assert.equal(sw.stroke, '#123456')
+	assert.equal(colorFromFill(sw.fill, sw.stroke), '#123456')
+})
+
+test('палитра: заливка полупрозрачна, обводка в полную силу', () => {
+	// Один цвет не даёт 3:1 против светлой и тёмной бумаги сразу, поэтому
+	// заливка смешивается с той, что под ней.
+	for (const sw of Object.values(PALETTE)) {
+		assert.equal(sw.fill.length, 9, `заливка ${sw.fill} без прозрачности`)
+		assert.equal(sw.stroke.length, 7, `обводка ${sw.stroke} с прозрачностью`)
+	}
+})
+
+// ───────────────────────────── история ──────────────────────────────────────
+
+test('история: отмена возвращает прошлый текст', () => {
+	const h = new History()
+	const doc = parseDoc('# t\n\n- a\n')
+	h.push(doc)
+	doc.blocks[0]!.root!.children[0]!.text = 'б'
+	const back = h.undo(doc)!
+	assert.equal(back.blocks[0]!.root!.children[0]!.text, 'a')
+	assert.equal(h.canRedo, true)
+	const fwd = h.redo(back)!
+	assert.equal(fwd.blocks[0]!.root!.children[0]!.text, 'б')
+})
+
+test('история: одинаковые снимки не копятся', () => {
+	const h = new History()
+	const doc = parseDoc('# t\n\n- a\n')
+	h.push(doc)
+	h.push(doc)
+	h.push(doc)
+	assert.equal(h.canUndo, true)
+	h.undo(doc)
+	assert.equal(h.canUndo, false, 'пустые шаги засорили историю')
+})
+
+test('история: подряд идущие правки одного текста — один шаг', () => {
+	const h = new History()
+	const doc = parseDoc('# t\n\n- a\n')
+	const node = doc.blocks[0]!.root!.children[0]!
+	h.push(doc, 'text:1')
+	node.text = 'ab'
+	h.push(doc, 'text:1')
+	node.text = 'abc'
+	h.push(doc, 'text:1')
+	h.undo(doc)
+	assert.equal(h.canUndo, false, 'набор текста разбился на несколько шагов')
+})
+
+test('история: снимок — это сам markdown', () => {
+	// Источник правды — текст файла, поэтому откат не может с ним разойтись.
+	const h = new History()
+	const doc = parseDoc('# t\n\n- a\n  - b\n')
+	h.push(doc)
+	doc.blocks[0]!.root!.children[0]!.children.length = 0
+	const back = h.undo(doc)!
+	assert.equal(serializeDoc(back).includes('  - b'), true)
+})

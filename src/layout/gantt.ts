@@ -1,4 +1,4 @@
-import type { Block, Deco, Rect } from '../types'
+import type { Block, Deco, Rect } from '../types.ts'
 
 /**
  * Раскладка диаграммы Ганта.

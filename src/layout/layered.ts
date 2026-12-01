@@ -1,5 +1,5 @@
-import { makeNode } from '../md'
-import type { Block, Edge, LayoutOptions, Node, Rect } from '../types'
+import { makeNode } from '../md.ts'
+import type { Block, Edge, LayoutOptions, Node, Rect } from '../types.ts'
 
 /**
  * Слоёная раскладка орграфа — классический Сугияма в четыре шага:
