@@ -32,6 +32,10 @@ export class View {
 	private handles: HTMLElement[] = []
 	private handleOwner: Node | null = null
 	private preview: SVGPathElement
+	/** Контурный силуэт перетаскиваемого узла — как у Whimsical. */
+	private ghost: HTMLElement
+	/** Черта, показывающая, между какими соседями встанет узел. */
+	private dropLine: HTMLElement
 	selectedEdgeId: string | null = null
 	/** Узлы, которые уезжают с экрана: доигрывают исчезновение и удаляются. */
 	private dying: Node[] = []
@@ -51,6 +55,15 @@ export class View {
 	 * рёбра только когда они реально поехали: при анимации и после раскладки.
 	 */
 	private geomDirty = true
+
+	/**
+	 * Геометрия и свёрнутость, запомненные по uid. При повторном разборе файла
+	 * узлы — новые объекты, но место на экране у них то же: без этой памяти
+	 * каждое нажатие клавиши в редакторе markdown сбрасывало бы анимацию
+	 * и схлопнутые ветки.
+	 */
+	private memory = new Map<string, { ax: number; ay: number; aw: number; ah: number; alive: number }>()
+	private collapsedUids = new Set<string>()
 
 	/** Последний замер работы на кадр — для индикатора. */
 	lastFrameMs = 0
@@ -90,29 +103,72 @@ export class View {
 			this.handles.push(h)
 		}
 
+		this.ghost = document.createElement('div')
+		this.ghost.className = 'mm-ghost'
+		this.ghost.style.display = 'none'
+		this.dropLine = document.createElement('div')
+		this.dropLine.className = 'mm-dropline'
+		this.dropLine.style.display = 'none'
+		this.handleLayer.append(this.ghost, this.dropLine)
+
 		this.world.append(this.svg, this.labelLayer, this.nodeLayer, this.handleLayer)
 		host.appendChild(this.world)
 	}
 
 	// ───────────────────────── документ ──────────────────────────────────────
 
-	setDoc(doc: Doc) {
+	/**
+	 * Подменяет документ. `animate` — для живой правки markdown: элементы DOM
+	 * переиспользуются по uid, узлы доезжают на новые места, а не моргают.
+	 */
+	setDoc(doc: Doc, animate = false) {
 		this.doc = doc
-		this.els.forEach((el) => el.remove())
-		this.labels.forEach((el) => el.remove())
-		this.paths.forEach((el) => el.remove())
-		this.heads.forEach((el) => el.remove())
-		this.hits.forEach((el) => el.remove())
-		this.els.clear()
-		this.labels.clear()
-		this.paths.clear()
-		this.hits.clear()
-		this.heads.clear()
 		this.handleOwner = null
 		this.selectedEdgeId = null
 		this.dying = []
+
+		if (animate) {
+			this.restore()
+		} else {
+			this.els.forEach((el) => el.remove())
+			this.labels.forEach((el) => el.remove())
+			this.paths.forEach((el) => el.remove())
+			this.heads.forEach((el) => el.remove())
+			this.hits.forEach((el) => el.remove())
+			this.els.clear()
+			this.labels.clear()
+			this.paths.clear()
+			this.hits.clear()
+			this.heads.clear()
+			this.memory.clear()
+			this.collapsedUids.clear()
+		}
 		this.syncDom()
-		this.relayout(false)
+		this.relayout(animate)
+	}
+
+	/** Переносит запомненные позиции и свёрнутость на свежеразобранные узлы. */
+	private restore() {
+		for (const b of this.doc?.blocks ?? []) {
+			for (const n of b.nodes) {
+				if (this.collapsedUids.has(n.uid)) n.collapsed = true
+				const m = this.memory.get(n.uid)
+				if (!m) continue
+				n.ax = m.ax
+				n.ay = m.ay
+				n.aw = m.aw
+				n.ah = m.ah
+				n.alive = m.alive
+			}
+		}
+	}
+
+	private remember() {
+		for (const n of this.allNodes()) {
+			this.memory.set(n.uid, { ax: n.ax, ay: n.ay, aw: n.aw, ah: n.ah, alive: n.alive })
+			if (n.collapsed) this.collapsedUids.add(n.uid)
+			else this.collapsedUids.delete(n.uid)
+		}
 	}
 
 	private allNodes(): Node[] {
@@ -128,10 +184,10 @@ export class View {
 		const out: { block: Block; edge: Edge }[] = []
 		for (const b of this.doc?.blocks ?? []) {
 			const live = new Set(
-				b.kind === 'mindmap' && b.root ? collectVisible(b.root, []).map((n) => n.id) : b.nodes.map((n) => n.id)
+				b.kind === 'mindmap' && b.root ? collectVisible(b.root, []).map((n) => n.uid) : b.nodes.map((n) => n.uid)
 			)
 			for (const e of b.edges) {
-				if (!live.has(e.from.id) || !live.has(e.to.id)) continue
+				if (!live.has(e.from.uid) || !live.has(e.to.uid)) continue
 				out.push({ block: b, edge: e })
 			}
 		}
@@ -145,17 +201,17 @@ export class View {
 		for (const b of this.doc?.blocks ?? []) {
 			const nodes = b.kind === 'mindmap' && b.root ? collectVisible(b.root, []) : b.nodes.filter((n) => !n.dummy)
 			for (const n of nodes) {
-				seen.add(n.id)
-				let el = this.els.get(n.id)
+				seen.add(n.uid)
+				let el = this.els.get(n.uid)
 				if (!el) {
 					el = document.createElement('div')
 					el.className = 'mm-node'
-					el.dataset.id = n.id
+					el.dataset.id = n.uid
 					const span = document.createElement('span')
 					span.className = 'mm-text'
 					el.appendChild(span)
 					this.nodeLayer.appendChild(el)
-					this.els.set(n.id, el)
+					this.els.set(n.uid, el)
 				}
 				el.dataset.shape = n.shape
 				el.dataset.kind = b.kind
@@ -179,36 +235,36 @@ export class View {
 		const edges = this.allEdges()
 		const seenE = new Set<string>()
 		for (const { block, edge } of edges) {
-			seenE.add(edge.id)
-			if (!this.paths.has(edge.id)) {
+			seenE.add(edge.uid)
+			if (!this.paths.has(edge.uid)) {
 				const p = document.createElementNS(SVG_NS, 'path')
 				p.setAttribute('class', 'mm-edge')
 				this.edgeLayer.appendChild(p)
-				this.paths.set(edge.id, p)
+				this.paths.set(edge.uid, p)
 			}
 			// Рёбра карты не выделяются: они целиком задаются вложенностью списка.
-			if (block.kind === 'flow' && !this.hits.has(edge.id)) {
+			if (block.kind === 'flow' && !this.hits.has(edge.uid)) {
 				const hp = document.createElementNS(SVG_NS, 'path')
 				hp.setAttribute('class', 'mm-edge-hit')
-				hp.dataset.edge = edge.id
+				hp.dataset.edge = edge.uid
 				this.edgeLayer.appendChild(hp)
-				this.hits.set(edge.id, hp)
+				this.hits.set(edge.uid, hp)
 			}
-			this.paths.get(edge.id)!.dataset.style = edge.style
-			if (edge.arrow && !this.heads.has(edge.id)) {
+			this.paths.get(edge.uid)!.dataset.style = edge.style
+			if (edge.arrow && !this.heads.has(edge.uid)) {
 				const h = document.createElementNS(SVG_NS, 'path')
 				h.setAttribute('class', 'mm-head')
 				this.edgeLayer.appendChild(h)
-				this.heads.set(edge.id, h)
+				this.heads.set(edge.uid, h)
 			}
 			if (edge.label) {
-				let l = this.labels.get(edge.id)
+				let l = this.labels.get(edge.uid)
 				if (!l) {
 					l = document.createElement('div')
 					l.className = 'mm-label'
-					l.dataset.edge = edge.id
+					l.dataset.edge = edge.uid
 					this.labelLayer.appendChild(l)
-					this.labels.set(edge.id, l)
+					this.labels.set(edge.uid, l)
 				}
 				if (l.textContent !== edge.label) l.textContent = edge.label
 			}
@@ -232,13 +288,13 @@ export class View {
 	 */
 	private measure() {
 		for (const n of this.allNodes()) {
-			const el = this.els.get(n.id)
+			const el = this.els.get(n.uid)
 			if (!el) continue
 			el.style.width = ''
 			el.style.height = ''
 		}
 		for (const n of this.allNodes()) {
-			const el = this.els.get(n.id)
+			const el = this.els.get(n.uid)
 			if (!el) continue
 			// offsetWidth целочисленный и усекает дробь: при 73.4px вернёт 73,
 			// и зафиксированная ширина обрежет текст на перенос. Берём с запасом.
@@ -246,7 +302,7 @@ export class View {
 			n.h = el.offsetHeight
 		}
 		for (const n of this.allNodes()) {
-			const el = this.els.get(n.id)
+			const el = this.els.get(n.uid)
 			if (!el) continue
 			el.style.width = `${n.w}px`
 			el.style.height = `${n.h}px`
@@ -254,10 +310,12 @@ export class View {
 	}
 
 	/** Пересчитывает раскладку всех блоков и запускает анимацию перехода. */
-	relayout(animate = true) {
+	relayout(animate = true, remeasure = true) {
 		if (!this.doc) return
 		this.syncDom()
-		this.measure()
+		// Во время перетаскивания размеры не меняются — замер можно пропустить,
+		// а это единственное место в кадре, которое форсирует пересчёт стилей.
+		if (remeasure) this.measure()
 
 		let cursorY = 0
 		for (const b of this.doc.blocks) {
@@ -435,34 +493,35 @@ export class View {
 		this.geomDirty = false
 
 		for (const n of this.allNodes()) {
-			const el = this.els.get(n.id)
+			const el = this.els.get(n.uid)
 			if (!el) continue
 			const s = 0.72 + 0.28 * n.alive
 			el.style.transform = `translate3d(${n.ax.toFixed(1)}px, ${n.ay.toFixed(1)}px, 0) scale(${s.toFixed(3)})`
 			el.style.opacity = n.alive < 1 ? n.alive.toFixed(2) : ''
 		}
 		for (const n of this.dying) {
-			const el = this.els.get(n.id)
+			const el = this.els.get(n.uid)
 			if (!el) continue
 			el.style.opacity = n.alive.toFixed(2)
 		}
 
 		this.positionHandles()
+		this.remember()
 
 		for (const { block, edge } of this.allEdges()) {
-			const p = this.paths.get(edge.id)
+			const p = this.paths.get(edge.uid)
 			if (!p) continue
 			if (block.kind === 'mindmap') {
 				p.setAttribute('d', treePath(edge.from, edge.to))
-				const l = this.labels.get(edge.id)
+				const l = this.labels.get(edge.uid)
 				if (l) l.style.display = 'none'
 			} else {
 				const g = flowGeom(edge)
 				p.setAttribute('d', g.d)
-				this.hits.get(edge.id)?.setAttribute('d', g.d)
-				const h = this.heads.get(edge.id)
+				this.hits.get(edge.uid)?.setAttribute('d', g.d)
+				const h = this.heads.get(edge.uid)
 				if (h) h.setAttribute('d', arrowHead(g.tip, g.angle))
-				const l = this.labels.get(edge.id)
+				const l = this.labels.get(edge.uid)
 				if (l) {
 					l.style.display = ''
 					l.style.transform = `translate3d(${g.mid.x.toFixed(1)}px, ${g.mid.y.toFixed(1)}px, 0) translate(-50%, -50%)`
@@ -470,7 +529,7 @@ export class View {
 			}
 			const a = Math.min(edge.from.alive, edge.to.alive)
 			p.style.opacity = a < 1 ? a.toFixed(2) : ''
-			const h = this.heads.get(edge.id)
+			const h = this.heads.get(edge.uid)
 			if (h) h.style.opacity = a < 1 ? a.toFixed(2) : ''
 		}
 	}
@@ -523,6 +582,39 @@ export class View {
 		this.preview.style.display = ''
 	}
 
+	/** Силуэт на месте будущего положения узла. */
+	setGhost(n: Node | null, x = 0, y = 0) {
+		if (!n) {
+			this.ghost.style.display = 'none'
+			return
+		}
+		this.ghost.style.display = ''
+		this.ghost.style.width = `${n.aw}px`
+		this.ghost.style.height = `${n.ah}px`
+		this.ghost.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+	}
+
+	/** Горизонтальная черта места вставки между соседями. */
+	setDropLine(r: { x: number; y: number; w: number } | null) {
+		if (!r) {
+			this.dropLine.style.display = 'none'
+			return
+		}
+		this.dropLine.style.display = ''
+		this.dropLine.style.width = `${Math.max(r.w, 40)}px`
+		this.dropLine.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0)`
+	}
+
+	/** Все видимые узлы с геометрией — для расчёта цели перетаскивания. */
+	visibleNodes(): Node[] {
+		return this.allNodes()
+	}
+
+	blockOfNode(n: Node): Block | null {
+		for (const b of this.doc?.blocks ?? []) if (b.nodes.includes(n)) return b
+		return null
+	}
+
 	labelOf(edgeId: string) {
 		return this.labels.get(edgeId)
 	}
@@ -539,7 +631,7 @@ export class View {
 
 	edgeMidScreen(edgeId: string) {
 		for (const { block, edge } of this.allEdges()) {
-			if (edge.id !== edgeId) continue
+			if (edge.uid !== edgeId) continue
 			if (block.kind === 'mindmap') return null
 			const g = flowGeom(edge)
 			return this.worldToScreen(g.mid.x, g.mid.y)

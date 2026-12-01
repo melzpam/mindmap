@@ -31,6 +31,7 @@ export function makeNode(
 ): Node {
 	return {
 		id: uid('n'),
+		uid: '',
 		key,
 		text,
 		shape,
@@ -61,7 +62,7 @@ export function makeNode(
 }
 
 function makeEdge(from: Node, to: Node, label = '', style: EdgeStyle = 'solid', arrow = true): Edge {
-	return { id: uid('e'), from, to, label, style, arrow, bend: [] }
+	return { id: uid('e'), uid: '', from, to, label, style, arrow, bend: [] }
 }
 
 // ───────────────────────────── mindmap: вложенный список ─────────────────────
@@ -103,6 +104,7 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		ox: 0,
 		oy: 0,
 		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		manual: false,
 		srcStart,
 		srcEnd,
 	}
@@ -148,10 +150,18 @@ function connStyle(tok: string): { style: EdgeStyle; arrow: boolean } {
 	return { style: 'solid', arrow }
 }
 
+/**
+ * `%% pos <имя> <x> <y>` — позиция, выставленная руками.
+ * Это обычный комментарий mermaid: файл остаётся валидным и так же рисуется
+ * в GitHub и Obsidian, просто там координаты игнорируются.
+ */
+const POS = /^%%\s*pos\s+([\w\u0400-\u04FF-]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*$/
+
 function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
 	const nodes: Node[] = []
 	const edges: Edge[] = []
 	const byId = new Map<string, Node>()
+	const pos = new Map<string, { x: number; y: number }>()
 	let dir: FlowDirection = 'TD'
 
 	const ensure = (spec: string): Node | null => {
@@ -171,6 +181,11 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 	}
 
 	for (const raw of lines) {
+		const posM = POS.exec(raw.trim())
+		if (posM) {
+			pos.set(posM[1]!, { x: Number(posM[2]), y: Number(posM[3]) })
+			continue
+		}
 		const line = raw.replace(/%%.*$/, '').trim()
 		if (!line) continue
 
@@ -215,6 +230,14 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		}
 	}
 
+	for (const n of nodes) {
+		const p = pos.get(n.key)
+		if (!p) continue
+		n.mx = p.x
+		n.my = p.y
+	}
+	const manual = pos.size > 0
+
 	return {
 		kind: 'flow',
 		title,
@@ -225,6 +248,7 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		ox: 0,
 		oy: 0,
 		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		manual,
 		srcStart,
 		srcEnd,
 	}
@@ -279,7 +303,28 @@ export function parseDoc(md: string): Doc {
 		i++
 	}
 
+	assignUids(blocks)
 	return { title: docTitle || 'Без названия', blocks, lines }
+}
+
+/**
+ * Проставляет устойчивые идентификаторы. Вызывается после любого изменения
+ * структуры: у карты uid зависит от места в дереве, поэтому перенос узла его
+ * меняет — это правильно, перенесённый узел и должен считаться «другим местом».
+ */
+export function assignUids(blocks: Block[]) {
+	blocks.forEach((b, bi) => {
+		if (b.kind === 'mindmap' && b.root) {
+			const walkTree = (n: Node, path: string) => {
+				n.uid = `b${bi}/${path}`
+				n.children.forEach((c, i) => walkTree(c, path ? `${path}.${i}` : String(i)))
+			}
+			walkTree(b.root, '')
+		} else {
+			for (const n of b.nodes) n.uid = `b${bi}:${n.key || n.id}`
+		}
+		for (const e of b.edges) e.uid = `b${bi}|${e.from.uid}>${e.to.uid}`
+	})
 }
 
 // ───────────────────────────── обратно в markdown ────────────────────────────
@@ -331,6 +376,12 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		// Пустышки живут только внутри раскладки; в файле им делать нечего.
 		if (n.dummy || declared.has(nameOf(n))) continue
 		out.push(`  ${nameOf(n)}${WRAP[n.shape][0]}${n.text}${WRAP[n.shape][1]}`)
+	}
+	if (b.manual) {
+		for (const n of b.nodes) {
+			if (n.dummy || n.mx === undefined || n.my === undefined) continue
+			out.push(`  %% pos ${nameOf(n)} ${Math.round(n.mx)} ${Math.round(n.my)}`)
+		}
 	}
 	out.push('```')
 	return out
@@ -423,6 +474,7 @@ export function addFlowBlock(doc: Doc, title = 'Новая схема'): Block {
 		ox: 0,
 		oy: 0,
 		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		manual: false,
 		srcStart: at,
 		srcEnd: at,
 	}
@@ -430,4 +482,38 @@ export function addFlowBlock(doc: Doc, title = 'Новая схема'): Block {
 	b.nodes.push(start)
 	doc.blocks.push(b)
 	return b
+}
+
+/**
+ * Пересобирает производные данные дерева после переноса узла: глубину,
+ * сторону и рёбра. Рёбра карты не хранятся отдельно от структуры — они
+ * и есть вложенность, поэтому проще перестроить их целиком, чем чинить.
+ */
+export function rebuildTree(b: Block) {
+	if (b.kind !== 'mindmap' || !b.root) return
+	const nodes: Node[] = []
+	const edges: Edge[] = []
+	const walkTree = (n: Node, depth: number) => {
+		n.depth = depth
+		nodes.push(n)
+		for (const c of n.children) {
+			c.parent = n
+			edges.push(makeEdge(n, c, '', 'solid', false))
+			walkTree(c, depth + 1)
+		}
+	}
+	walkTree(b.root, 0)
+	b.nodes = nodes
+	b.edges = edges
+}
+
+/** Узел и всё, что под ним, — чтобы не уронить ветку саму в себя. */
+export function subtreeUids(n: Node): Set<string> {
+	const out = new Set<string>()
+	const walkTree = (x: Node) => {
+		out.add(x.uid)
+		for (const c of x.children) walkTree(c)
+	}
+	walkTree(n)
+	return out
 }
