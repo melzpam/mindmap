@@ -1,37 +1,181 @@
-import type { Edge, Node } from '../types.ts'
+import type { Edge, Node, NodeShape } from '../types.ts'
 
 export interface Pt {
 	x: number
 	y: number
 }
 
+export type Side = 'l' | 'r' | 't' | 'b'
+
 const cx = (n: Node) => n.ax + n.aw / 2
 const cy = (n: Node) => n.ay + n.ah / 2
 
+/** Единичная внешняя нормаль стороны. */
+const NORMAL: Record<Side, Pt> = {
+	l: { x: -1, y: 0 },
+	r: { x: 1, y: 0 },
+	t: { x: 0, y: -1 },
+	b: { x: 0, y: 1 },
+}
+
 /**
- * Точка выхода линии на границе блока — пересечение луча из центра к цели
- * со сторонами бокса. Для ромба и круга дополнительно ужимаем, иначе линия
- * упирается в пустой угол описанного прямоугольника.
+ * Контуры фигур, которые режет clip-path, — в долях бокса, как в CSS.
+ * Это копия значений из style.css, и расхождение ловит тест: он читает сами
+ * правила и сверяет их с таблицей. Иначе достаточно поправить фигуру
+ * в CSS, чтобы линии начали упираться в пустоту рядом с ней.
  */
-export function borderPoint(n: Node, to: Pt): Pt {
-	const x0 = cx(n)
-	const y0 = cy(n)
-	let hw = n.aw / 2
-	let hh = n.ah / 2
-	if (n.shape === 'diamond') {
-		hw *= 0.72
-		hh *= 0.72
-	} else if (n.shape === 'circle') {
-		hw *= 0.78
-		hh *= 0.78
+export const CLIP: Partial<Record<NodeShape, [number, number][]>> = {
+	diamond: [
+		[0.5, 0],
+		[1, 0.5],
+		[0.5, 1],
+		[0, 0.5],
+	],
+	parallelogram: [
+		[0.13, 0],
+		[1, 0],
+		[0.87, 1],
+		[0, 1],
+	],
+	hexagon: [
+		[0.12, 0],
+		[0.88, 0],
+		[1, 0.5],
+		[0.88, 1],
+		[0.12, 1],
+		[0, 0.5],
+	],
+}
+
+/** Ближайшее пересечение луча из начала координат с выпуклым контуром. */
+function rayHit(poly: [number, number][], dx: number, dy: number): number {
+	let best = Infinity
+	for (let i = 0; i < poly.length; i++) {
+		const [ax, ay] = poly[i]!
+		const [bx, by] = poly[(i + 1) % poly.length]!
+		const ex = bx - ax
+		const ey = by - ay
+		const den = dx * ey - dy * ex
+		if (den === 0) continue
+		const t = (ax * ey - ay * ex) / den
+		const s = (ax * dy - ay * dx) / den
+		if (t > 0 && s >= -1e-9 && s <= 1 + 1e-9 && t < best) best = t
 	}
-	const dx = to.x - x0
-	const dy = to.y - y0
-	if (dx === 0 && dy === 0) return { x: x0, y: y0 }
-	const sx = dx === 0 ? Infinity : hw / Math.abs(dx)
-	const sy = dy === 0 ? Infinity : hh / Math.abs(dy)
-	const t = Math.min(sx, sy)
-	return { x: x0 + dx * t, y: y0 + dy * t }
+	return best === Infinity ? 1 : best
+}
+
+/**
+ * Где контур пересекает ось, в долях полубокса: 1 — край описанного
+ * прямоугольника. Считается из CLIP, а не подбирается на глаз: у ромба
+ * и шестиугольника по осям как раз вершины, а у параллелограмма бок срезан,
+ * и на середине высоты его грань проходит по 0.87.
+ */
+const REACH = new Map<string, Record<Side, number>>()
+for (const [shape, poly] of Object.entries(CLIP)) {
+	const box = poly!.map(([x, y]) => [x * 2 - 1, y * 2 - 1] as [number, number])
+	REACH.set(shape, {
+		l: rayHit(box, -1, 0),
+		r: rayHit(box, 1, 0),
+		t: rayHit(box, 0, -1),
+		b: rayHit(box, 0, 1),
+	})
+}
+
+/**
+ * Точка, из которой линия уходит с нужной стороны узла.
+ *
+ * Сторон ровно четыре, и линия отходит от грани под прямым углом. Это
+ * сознательный выбор в пользу «ровно»: раньше точка бралась на луче из центра
+ * к соседу, и у плоского широкого узла луч выходил через низ — стрелка
+ * втыкалась в угол по касательной, хотя сосед был сбоку.
+ */
+export function anchor(n: Node, side: Side, off = 0): Pt {
+	const k = REACH.get(n.shape)?.[side] ?? 1
+	const d = NORMAL[side]
+	const p = { x: cx(n) + d.x * (n.aw / 2) * k, y: cy(n) + d.y * (n.ah / 2) * k }
+	if (off) {
+		if (d.y === 0) p.y += off
+		else p.x += off
+	}
+	return p
+}
+
+/**
+ * Длина плоского участка грани — по нему можно разводить порты.
+ * Ноль значит «не разводить»: у ромба и шестиугольника по оси вершина,
+ * у круга и боков стадиона дуга, и смещение вдоль грани увело бы точку
+ * внутрь фигуры или в пустоту рядом с ней.
+ */
+function flatSpan(n: Node, side: Side): number {
+	const horiz = side === 'l' || side === 'r'
+	if (n.shape === 'rect' || n.shape === 'round') return horiz ? n.ah : n.aw
+	if (n.shape === 'stadium') return horiz ? 0 : Math.max(0, n.aw - n.ah)
+	return 0
+}
+
+const PORT_STEP = 16
+/** Не подходить к углу грани ближе, чем на столько. */
+const PORT_PAD = 10
+
+interface Slot {
+	uid: string
+	end: 0 | 1
+	/** Координата соседа поперёк грани — по ней сортируем, чтобы не плодить пересечения. */
+	key: number
+	span: number
+}
+
+/**
+ * Смещения концов вдоль грани. Без них несколько связей, входящих в один узел
+ * с одной стороны, сходятся в одну точку и наконечники ложатся друг на друга.
+ * Возвращает только тех, кого действительно двигаем: по смещению на конец.
+ */
+export function edgePorts(edges: Edge[]): Map<string, [number, number]> {
+	const slots = new Map<string, Slot[]>()
+	const add = (n: Node, side: Side, uid: string, end: 0 | 1, toward: Pt) => {
+		const span = flatSpan(n, side)
+		if (span <= 0) return
+		const g = `${n.uid}|${side}`
+		let list = slots.get(g)
+		if (!list) slots.set(g, (list = []))
+		list.push({ uid, end, key: side === 'l' || side === 'r' ? toward.y : toward.x, span })
+	}
+
+	for (const e of edges) {
+		if (e.from === e.to) continue
+		const near = e.bend[0] ?? { x: cx(e.to), y: cy(e.to) }
+		const far = e.bend[e.bend.length - 1] ?? { x: cx(e.from), y: cy(e.from) }
+		add(e.from, sideToward(e.from, near), e.uid, 0, near)
+		add(e.to, sideToward(e.to, far), e.uid, 1, far)
+	}
+
+	const out = new Map<string, [number, number]>()
+	for (const list of slots.values()) {
+		if (list.length < 2) continue
+		list.sort((a, b) => a.key - b.key)
+		const span = Math.max(0, list[0]!.span - PORT_PAD * 2)
+		const step = Math.min(PORT_STEP, span / (list.length - 1))
+		if (step <= 0.5) continue
+		for (let i = 0; i < list.length; i++) {
+			const s = list[i]!
+			const cur = out.get(s.uid) ?? [0, 0]
+			cur[s.end] = (i - (list.length - 1) / 2) * step
+			out.set(s.uid, cur)
+		}
+	}
+	return out
+}
+
+/** Сторона, которой узел повёрнут к точке: по преобладающему направлению. */
+export function sideToward(n: Node, to: Pt): Side {
+	const dx = to.x - cx(n)
+	const dy = to.y - cy(n)
+	return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'r' : 'l') : dy >= 0 ? 'b' : 't'
+}
+
+/** Точка выхода линии на границе узла в сторону `to`. */
+export function borderPoint(n: Node, to: Pt): Pt {
+	return anchor(n, sideToward(n, to))
 }
 
 /**
@@ -93,32 +237,105 @@ export function treePath(
 
 const f = (v: number) => (Math.round(v * 10) / 10).toString()
 
-/** Катмулл—Ром через точки, переведённый в кубические Безье. */
-function smooth(pts: Pt[], tension = 0.5): string {
-	if (pts.length < 2) return ''
-	if (pts.length === 2) {
-		const [a, b] = pts as [Pt, Pt]
-		// Прямой пролёт всё равно слегка изгибаем — так схема читается мягче,
-		// а параллельные рёбра не сливаются в одну линию.
-		const mx = (a.x + b.x) / 2
-		const my = (a.y + b.y) / 2
-		const vertical = Math.abs(b.y - a.y) >= Math.abs(b.x - a.x)
-		const c1 = vertical ? { x: a.x, y: my } : { x: mx, y: a.y }
-		const c2 = vertical ? { x: b.x, y: my } : { x: mx, y: b.y }
-		return `M${f(a.x)},${f(a.y)}C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(b.x)},${f(b.y)}`
-	}
+const deg = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI
 
-	let d = `M${f(pts[0]!.x)},${f(pts[0]!.y)}`
-	for (let i = 0; i < pts.length - 1; i++) {
-		const p0 = pts[i - 1] ?? pts[i]!
-		const p1 = pts[i]!
-		const p2 = pts[i + 1]!
-		const p3 = pts[i + 2] ?? p2
-		const c1 = { x: p1.x + ((p2.x - p0.x) / 6) * tension * 2, y: p1.y + ((p2.y - p0.y) / 6) * tension * 2 }
-		const c2 = { x: p2.x - ((p3.x - p1.x) / 6) * tension * 2, y: p2.y - ((p3.y - p1.y) / 6) * tension * 2 }
-		d += `C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(p2.x)},${f(p2.y)}`
+interface Seg {
+	a: Pt
+	c1: Pt
+	c2: Pt
+	b: Pt
+}
+
+/**
+ * Длина «уса» на конце линии. Вдоль нормали — половина пролёта, чтобы кривая
+ * успела развернуться; за боковой снос добавляем немного, иначе при большом
+ * смещении линия выходит из грани и сразу ломается вбок. Сосед позади значит,
+ * что узлы стоят спиной друг к другу: там ус нужен длиннее, чтобы линия обошла
+ * бок, а не вернулась в себя.
+ */
+function reachOut(from: Pt, to: Pt, dir: Pt): number {
+	const ax = to.x - from.x
+	const ay = to.y - from.y
+	const along = ax * dir.x + ay * dir.y
+	const across = Math.abs(ax * dir.y - ay * dir.x)
+	const dist = Math.hypot(ax, ay)
+	// Потолок в 0.75 пролёта держит перехлёст усов в узде: без него при узком
+	// пролёте и большом сносе линия уходит наружу дальше, чем весь пролёт,
+	// и возвращается крючком.
+	const base = along > 0 ? Math.min(along * 0.5 + across * 0.15, along * 0.75) : Math.max(across * 0.4, 34)
+	return Math.min(Math.max(base, Math.min(14, dist * 0.5)), 220)
+}
+
+/**
+ * Кубическая цепочка через точки: внутри Катмулл—Ром, а касательные на концах
+ * заданы жёстко. Это и есть «ровно» — линия отходит от грани и входит в неё
+ * перпендикулярно, и наконечник ставится по той же касательной, а не по хорде.
+ */
+function chain(pts: Pt[], out: Pt, into: Pt): Seg[] {
+	const n = pts.length
+	const tan = pts.map((_, i) => {
+		const prev = pts[i - 1] ?? pts[i]!
+		const next = pts[i + 1] ?? pts[i]!
+		return { x: (next.x - prev.x) / 6, y: (next.y - prev.y) / 6 }
+	})
+	const s0 = reachOut(pts[0]!, pts[1]!, out)
+	const first = { x: out.x * s0, y: out.y * s0 }
+	const s1 = reachOut(pts[n - 1]!, pts[n - 2]!, { x: -into.x, y: -into.y })
+	const last = { x: into.x * s1, y: into.y * s1 }
+
+	const segs: Seg[] = []
+	for (let i = 0; i < n - 1; i++) {
+		const a = pts[i]!
+		const b = pts[i + 1]!
+		const ta = i === 0 ? first : tan[i]!
+		const tb = i + 1 === n - 1 ? last : tan[i + 1]!
+		segs.push({ a, c1: { x: a.x + ta.x, y: a.y + ta.y }, c2: { x: b.x - tb.x, y: b.y - tb.y }, b })
 	}
+	return segs
+}
+
+function draw(segs: Seg[]): string {
+	let d = `M${f(segs[0]!.a.x)},${f(segs[0]!.a.y)}`
+	for (const s of segs) d += `C${f(s.c1.x)},${f(s.c1.y)} ${f(s.c2.x)},${f(s.c2.y)} ${f(s.b.x)},${f(s.b.y)}`
 	return d
+}
+
+function at(s: Seg, u: number): Pt {
+	const v = 1 - u
+	const k0 = v * v * v
+	const k1 = 3 * v * v * u
+	const k2 = 3 * v * u * u
+	const k3 = u * u * u
+	return {
+		x: k0 * s.a.x + k1 * s.c1.x + k2 * s.c2.x + k3 * s.b.x,
+		y: k0 * s.a.y + k1 * s.c1.y + k2 * s.c2.y + k3 * s.b.y,
+	}
+}
+
+/**
+ * Середина по длине самой кривой, а не ломаной по её опорным точкам: подпись
+ * должна лежать на линии, а у выгнутого ребра это заметно разные места.
+ */
+function midOf(segs: Seg[]): Pt {
+	const STEP = 10
+	const pts: Pt[] = [segs[0]!.a]
+	for (const s of segs) for (let i = 1; i <= STEP; i++) pts.push(at(s, i / STEP))
+	const len = (i: number) => Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y)
+	let total = 0
+	for (let i = 1; i < pts.length; i++) total += len(i)
+	let acc = 0
+	for (let i = 1; i < pts.length; i++) {
+		const l = len(i)
+		if (acc + l >= total / 2) {
+			const t = l === 0 ? 0 : (total / 2 - acc) / l
+			return {
+				x: pts[i - 1]!.x + (pts[i]!.x - pts[i - 1]!.x) * t,
+				y: pts[i - 1]!.y + (pts[i]!.y - pts[i - 1]!.y) * t,
+			}
+		}
+		acc += l
+	}
+	return pts[pts.length - 1]!
 }
 
 export interface EdgeGeom {
@@ -136,53 +353,55 @@ function selfLoop(n: Node): EdgeGeom {
 	const x = n.ax + n.aw
 	const y1 = cy(n) - n.ah * 0.22
 	const y2 = cy(n) + n.ah * 0.22
+	const c2 = { x: x + r * 1.8, y: y2 + r }
+	const tip = { x, y: y2 }
 	return {
-		d: `M${f(x)},${f(y1)}C${f(x + r * 1.8)},${f(y1 - r)} ${f(x + r * 1.8)},${f(y2 + r)} ${f(x)},${f(y2)}`,
+		d: `M${f(x)},${f(y1)}C${f(x + r * 1.8)},${f(y1 - r)} ${f(c2.x)},${f(c2.y)} ${f(tip.x)},${f(tip.y)}`,
 		mid: { x: x + r * 1.35, y: cy(n) },
-		tip: { x, y: y2 },
-		angle: 150,
+		tip,
+		// Угол считаем из самой кривой: вручную записанный был зеркальным,
+		// и наконечник петли смотрел вниз вместо верха.
+		angle: deg(tip.x - c2.x, tip.y - c2.y),
 	}
 }
 
-export function flowGeom(e: Edge): EdgeGeom {
+export function flowGeom(e: Edge, port?: [number, number]): EdgeGeom {
 	if (e.from === e.to) return selfLoop(e.from)
 
 	const inner = e.bend
 	const firstTarget = inner[0] ?? { x: cx(e.to), y: cy(e.to) }
 	const lastSource = inner[inner.length - 1] ?? { x: cx(e.from), y: cy(e.from) }
 
-	const start = borderPoint(e.from, firstTarget)
-	const end = borderPoint(e.to, lastSource)
+	const fromSide = sideToward(e.from, firstTarget)
+	const toSide = sideToward(e.to, lastSource)
+	const out = NORMAL[fromSide]
+	// Входит линия навстречу внешней нормали стороны, в которую упирается.
+	// `|| 0` убирает минус-ноль: с ним atan2 даёт −180 вместо 180.
+	const into = { x: -NORMAL[toSide].x || 0, y: -NORMAL[toSide].y || 0 }
+	const angle = deg(into.x, into.y)
+
+	const start = anchor(e.from, fromSide, port?.[0])
+	const end = anchor(e.to, toSide, port?.[1])
 	const pts: Pt[] = [start, ...inner, end]
 
-	const d = smooth(pts)
-
-	// Середина по длине ломаной — достаточно точно для размещения подписи.
-	let total = 0
-	const seg: number[] = []
-	for (let i = 1; i < pts.length; i++) {
-		const l = Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y)
-		seg.push(l)
-		total += l
-	}
-	let acc = 0
-	let mid: Pt = pts[0]!
-	for (let i = 0; i < seg.length; i++) {
-		if (acc + seg[i]! >= total / 2) {
-			const t = seg[i]! === 0 ? 0 : (total / 2 - acc) / seg[i]!
-			mid = {
-				x: pts[i]!.x + (pts[i + 1]!.x - pts[i]!.x) * t,
-				y: pts[i]!.y + (pts[i + 1]!.y - pts[i]!.y) * t,
-			}
-			break
-		}
-		acc += seg[i]!
+	if (pts.length === 2 && start.x === end.x && start.y === end.y) {
+		return { d: `M${f(start.x)},${f(start.y)}`, mid: start, tip: end, angle }
 	}
 
-	const prev = pts[pts.length - 2] ?? pts[0]!
-	const angle = (Math.atan2(end.y - prev.y, end.x - prev.x) * 180) / Math.PI
+	const segs = chain(pts, out, into)
+	return { d: draw(segs), mid: midOf(segs), tip: end, angle }
+}
 
-	return { d, mid, tip: end, angle }
+/** Предпросмотр связи: та же точка выхода, второй конец — под курсором. */
+export function previewPath(from: Node, to: Pt): string {
+	const side = sideToward(from, to)
+	const a = anchor(from, side)
+	const horiz = NORMAL[side].y === 0
+	const mx = (a.x + to.x) / 2
+	const my = (a.y + to.y) / 2
+	const c1 = horiz ? { x: mx, y: a.y } : { x: a.x, y: my }
+	const c2 = horiz ? { x: mx, y: to.y } : { x: to.x, y: my }
+	return `M${f(a.x)},${f(a.y)}C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(to.x)},${f(to.y)}`
 }
 
 /** Треугольный наконечник как отдельный path — так он красится вместе с ребром. */
