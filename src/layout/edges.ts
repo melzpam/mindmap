@@ -40,18 +40,55 @@ export function borderPoint(n: Node, to: Pt): Pt {
  * перепаде по вертикали — иначе длинные рёбра выглядят вялыми, а короткие
  * с большим перепадом ломаются.
  */
-export function treePath(parent: Node, child: Node): string {
+export function treePath(
+	parent: Node,
+	child: Node,
+	vertical = false,
+	angular = false
+): string {
 	const dir = child.side
-	const x1 = dir === 1 ? parent.ax + parent.aw : parent.ax
-	const y1 = cy(parent)
-	const x2 = dir === 1 ? child.ax : child.ax + child.aw
-	const y2 = cy(child)
+	// Горизонтальное и вертикальное дерево — одна и та же задача в повёрнутых
+	// осях, поэтому считаем в осях «вдоль ветки / поперёк», а в конце
+	// раскладываем обратно.
+	const along1 = vertical
+		? dir === 1
+			? parent.ay + parent.ah
+			: parent.ay
+		: dir === 1
+			? parent.ax + parent.aw
+			: parent.ax
+	const across1 = vertical ? cx(parent) : cy(parent)
+	const along2 = vertical ? (dir === 1 ? child.ay : child.ay + child.ah) : dir === 1 ? child.ax : child.ax + child.aw
+	const across2 = vertical ? cx(child) : cy(child)
 
-	const dx = Math.abs(x2 - x1)
-	const bend = Math.max(dx * 0.5, Math.min(dx * 0.5 + Math.abs(y2 - y1) * 0.25, dx * 0.9))
-	const c1 = x1 + bend * dir
-	const c2 = x2 - bend * dir
-	return `M${f(x1)},${f(y1)}C${f(c1)},${f(y1)} ${f(c2)},${f(y2)} ${f(x2)},${f(y2)}`
+	const pt = (a: number, b: number) => (vertical ? `${f(b)},${f(a)}` : `${f(a)},${f(b)}`)
+
+	if (angular) {
+		// Ломаная со скруглёнными углами: выходим вдоль ветки, сворачиваем
+		// поперёк, доходим до ребёнка. Радиус ограничен половиной пролёта,
+		// иначе на коротких рёбрах дуги наложатся друг на друга.
+		const mid = (along1 + along2) / 2
+		const da = Math.abs(along2 - along1)
+		const db = Math.abs(across2 - across1)
+		const r = Math.max(0, Math.min(10, da / 2, db / 2))
+		const sa = along2 >= along1 ? 1 : -1
+		const sb = across2 >= across1 ? 1 : -1
+		if (r < 1) return `M${pt(along1, across1)}L${pt(along2, across2)}`
+		return (
+			`M${pt(along1, across1)}` +
+			`L${pt(mid - r * sa, across1)}` +
+			`Q${pt(mid, across1)} ${pt(mid, across1 + r * sb)}` +
+			`L${pt(mid, across2 - r * sb)}` +
+			`Q${pt(mid, across2)} ${pt(mid + r * sa, across2)}` +
+			`L${pt(along2, across2)}`
+		)
+	}
+
+	const da = Math.abs(along2 - along1)
+	const bend = Math.max(da * 0.5, Math.min(da * 0.5 + Math.abs(across2 - across1) * 0.25, da * 0.9))
+	const c1 = along1 + bend * dir
+	const c2 = along2 - bend * dir
+	return `M${pt(along1, across1)}C${pt(c1, across1)} ${pt(c2, across2)} ${pt(along2, across2)}`
 }
 
 const f = (v: number) => (Math.round(v * 10) / 10).toString()

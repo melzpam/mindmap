@@ -203,6 +203,10 @@ export interface LayoutOptions {
 	laneGap: number
 	/** Схема: расстояние между узлами внутри слоя. */
 	nodeGap: number
-	/** Двусторонний mindmap или только вправо. */
+	/** Двусторонний mindmap или только в одну сторону. */
 	twoSided: boolean
+	/** Дерево растёт вниз, а не вбок. */
+	vertical: boolean
+	/** Форма связей карты: кривые или ломаные. */
+	lines: 'curvy' | 'angular'
 }

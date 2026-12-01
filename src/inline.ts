@@ -27,8 +27,25 @@ export function renderInline(src: string): string {
 	s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
 	s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<i>$2</i>')
 	s = s.replace(/~~([^~]+)~~/g, '<s>$1</s>')
-	s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<u>$1</u>')
+	s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, href) =>
+		safeHref(href) ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>` : text
+	)
 	return s
+}
+
+/**
+ * Файл могли открыть откуда угодно, а текст узла попадает в разметку страницы.
+ * Поэтому ссылкой становится только то, что ведёт наружу обычным способом;
+ * всё остальное — включая `javascript:` — показывается просто текстом.
+ */
+export function safeHref(href: string): boolean {
+	return /^(https?:\/\/|mailto:|\/|#)/i.test(href.trim())
+}
+
+/** Текст узла без обёртки ссылки — для повторной правки. */
+export function stripLink(text: string): { text: string; href: string } | null {
+	const m = /^\s*\[([^\]]+)\]\(([^)\s]+)\)\s*$/.exec(text)
+	return m ? { text: m[1]!, href: m[2]! } : null
 }
 
 /** Обернуть выделенный кусок строки парой маркеров либо снять их. */

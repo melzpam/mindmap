@@ -58,8 +58,32 @@ function sumExtents(ns: Node[], gapY: number): number {
 	return t - gapY
 }
 
+/**
+ * Вертикальное дерево считается тем же алгоритмом, что и горизонтальное:
+ * у узлов меняются местами ширина с высотой, дерево раскладывается как
+ * обычно, а в конце координаты транспонируются. Писать второй проход
+ * зеркально значило бы держать две копии одной логики.
+ */
+function transpose(root: Node) {
+	const visit = (n: Node) => {
+		;[n.x, n.y] = [n.y, n.x]
+		;[n.w, n.h] = [n.h, n.w]
+		for (const c of n.children) visit(c)
+	}
+	visit(root)
+}
+
+function swapSizes(root: Node) {
+	const visit = (n: Node) => {
+		;[n.w, n.h] = [n.h, n.w]
+		for (const c of n.children) visit(c)
+	}
+	visit(root)
+}
+
 export function layoutTidy(block: Block, o: LayoutOptions): Rect {
 	const root = block.root!
+	if (o.vertical) swapSizes(root)
 
 	// Ветка первого уровня задаёт цвет всему своему поддереву — так карта
 	// читается по крупным кускам, а не по оттенкам глубины.
@@ -100,6 +124,8 @@ export function layoutTidy(block: Block, o: LayoutOptions): Rect {
 			cy += c.extent + o.gapY
 		}
 	}
+
+	if (o.vertical) transpose(root)
 
 	let minX = Infinity
 	let minY = Infinity
