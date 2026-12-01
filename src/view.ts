@@ -1,5 +1,5 @@
 import { renderInline } from './inline'
-import { branchColor, branchWidth, swatchOf } from './palette'
+import { branchColor, branchWidth, swatchOf, type Skin } from './palette'
 import { arrowHead, borderPoint, flowGeom, treePath } from './layout/edges'
 import { layoutGantt } from './layout/gantt'
 import { layoutLayered } from './layout/layered'
@@ -9,9 +9,9 @@ import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect } from './type
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-const DEFAULTS: LayoutOptions = { gapX: 54, gapY: 18, laneGap: 62, nodeGap: 46, twoSided: true }
+const DEFAULTS: LayoutOptions = { gapX: 56, gapY: 20, laneGap: 64, nodeGap: 48, twoSided: true }
 /** Зазор между схемами, лежащими на одном холсте. */
-const BLOCK_GAP = 140
+const BLOCK_GAP = 140 // кратно 4
 const ANIM_MS = 380
 
 /** Плавный разгон и мягкое торможение. Дешевле пружины и не промахивается мимо цели. */
@@ -51,13 +51,24 @@ export class View {
 	opts: LayoutOptions = { ...DEFAULTS }
 	/** Оформление карты: карточки или ветки без рамок. */
 	theme: 'card' | 'branch' = 'card'
+	/** Шкура: светлая или тёмная бумага. Меняет только токены, не модель. */
+	skin: Skin = 'dark'
+
+	setSkin(s: Skin) {
+		this.skin = s
+		const app = this.host.parentElement ?? this.host
+		app.classList.toggle('skin-dark', s === 'dark')
+		app.classList.toggle('skin-light', s === 'light')
+		this.geomDirty = true
+		this.schedule()
+	}
 
 	setTheme(t: 'card' | 'branch') {
 		this.theme = t
 		this.host.classList.toggle('theme-branch', t === 'branch')
 		// Текст без рамки занимает меньше места, поэтому и зазоры другие.
-		this.opts.gapX = t === 'branch' ? 72 : 54
-		this.opts.gapY = t === 'branch' ? 10 : 18
+		this.opts.gapX = t === 'branch' ? 72 : 56
+		this.opts.gapY = t === 'branch' ? 12 : 20
 		this.relayout(true)
 	}
 
@@ -241,18 +252,16 @@ export class View {
 				el.dataset.shape = n.shape
 				el.dataset.kind = b.kind
 				if (n.ganttTags?.includes('milestone')) el.dataset.shape = 'diamond'
-				if (b.kind === 'mindmap') el.style.setProperty('--branch', branchColor(n.branch))
+				if (b.kind === 'mindmap') el.style.setProperty('--branch', branchColor(n.branch, this.skin))
 				const sw = swatchOf(n.color)
 				if (sw) {
 					el.dataset.color = '1'
 					el.style.setProperty('--nfill', sw.fill)
 					el.style.setProperty('--nstroke', sw.stroke)
-					el.style.setProperty('--ntext', sw.text)
 				} else if (el.dataset.color) {
 					delete el.dataset.color
 					el.style.removeProperty('--nfill')
 					el.style.removeProperty('--nstroke')
-					el.style.removeProperty('--ntext')
 				}
 				// Глубина красит только mindmap: в схеме depth — это номер слоя,
 				// и красить по нему значило бы придумывать смысл, которого нет.
@@ -649,7 +658,7 @@ export class View {
 			} else if (block.kind === 'mindmap') {
 				p.setAttribute('d', treePath(edge.from, edge.to))
 				if (this.theme === 'branch') {
-					p.style.stroke = branchColor(edge.to.branch)
+					p.style.stroke = branchColor(edge.to.branch, this.skin)
 					p.style.strokeWidth = String(branchWidth(edge.to.depth))
 				} else if (p.style.stroke) {
 					p.style.stroke = ''

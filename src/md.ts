@@ -465,7 +465,9 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		if (n.dummy || !n.color) continue
 		const sw = swatchOf(n.color)
 		if (!sw) continue
-		out.push(`  style ${nameOf(n)} fill:${sw.fill},stroke:${sw.stroke},color:${sw.text}`)
+		// `color:` намеренно не пишем: цвет текста задаёт шкура, а не файл,
+		// иначе подпись застывала бы светлой и пропадала на светлой бумаге.
+		out.push(`  style ${nameOf(n)} fill:${sw.fill},stroke:${sw.stroke}`)
 	}
 	if (b.manual) {
 		for (const n of b.nodes) {
@@ -747,9 +749,9 @@ function parseGantt(lines: string[], title: string, srcStart: number, srcEnd: nu
 		n.ganttEnd = end
 		n.ganttSection = section
 		n.ganttTags = tags
-		if (tags.includes('crit')) n.color = 'red'
+		if (tags.includes('crit')) n.color = 'clay'
 		else if (tags.includes('active')) n.color = 'blue'
-		else if (tags.includes('done')) n.color = 'gray'
+		else if (tags.includes('done')) n.color = 'steel'
 		nodes.push(n)
 		if (id) byId.set(id, n)
 		cursor = end

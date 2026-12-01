@@ -8,11 +8,11 @@ import type { Block, Deco, Node, Rect } from '../types'
  * поэтому ни слои, ни дерево не подходят, и считается всё напрямую.
  */
 
-const HEAD_GAP = 46
+const HEAD_GAP = 48
 const ROW_H = 44
 const COL_GAP = 56
-const SELF_W = 46
-const PAD_BOTTOM = 30
+const SELF_W = 48
+const PAD_BOTTOM = 32
 
 export function layoutSequence(block: Block): Rect {
 	const parts = block.nodes.filter((n) => !n.dummy)

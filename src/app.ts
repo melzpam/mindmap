@@ -1022,6 +1022,7 @@ bar.innerHTML = `
   <button data-a="newflow">Новая схема</button>
   <button data-a="md" title="⌘\\">Код .md</button>
   <button data-a="theme">Оформление</button>
+  <button data-a="skin">Шкура</button>
   <button data-a="sides">Две стороны</button>
   <button data-a="fit">По размеру</button>
   <span class="sep"></span>
@@ -1035,7 +1036,11 @@ bar.addEventListener('click', (e) => {
 	else if (a === 'save') void save()
 	else if (a === 'undo') undo()
 	else if (a === 'redo') redo()
-	else if (a === 'theme') {
+	else if (a === 'skin') {
+		const next = view.skin === 'dark' ? 'light' : 'dark'
+		view.setSkin(next)
+		localStorage.setItem('mm-skin', next)
+	} else if (a === 'theme') {
 		const next = view.theme === 'card' ? 'branch' : 'card'
 		view.setTheme(next)
 		localStorage.setItem('mm-theme', next)
@@ -1174,6 +1179,7 @@ grip.addEventListener('pointerdown', (e) => {
 
 // ───────────────────────────── старт ─────────────────────────────────────────
 
+view.setSkin((localStorage.getItem('mm-skin') as 'dark' | 'light') ?? 'dark')
 view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch') ?? 'card')
 view.setDoc(doc)
 view.zoomToFit()
