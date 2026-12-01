@@ -35,6 +35,8 @@ export interface Node {
 	key: string
 	text: string
 	shape: NodeShape
+	/** Имя цвета из палитры либо произвольный #rrggbb. Пусто — цвет по форме. */
+	color?: string
 
 	/** Только для деревьев: родитель и дети. У схем остаются пустыми. */
 	parent: Node | null
@@ -45,6 +47,8 @@ export interface Node {
 	depth: number
 	/** Сторона относительно корня — для двусторонней раскладки mindmap. */
 	side: -1 | 1
+	/** Номер ветки первого уровня: от него берётся цвет всего поддерева. */
+	branch: number
 	/** Узел-пустышка: ставится на длинное ребро, чтобы оно огибало слои. */
 	dummy: boolean
 
@@ -60,6 +64,12 @@ export interface Node {
 	/** Позиция, заданная рукой. Если есть — раскладка узел не трогает. */
 	mx?: number
 	my?: number
+	/** gantt: границы задачи во времени и её секция. */
+	ganttStart?: number
+	ganttEnd?: number
+	ganttSection?: string
+	/** gantt: отметки задачи — done, active, crit, milestone. */
+	ganttTags?: string[]
 
 	// --- то, что сейчас на экране; это читают рендер и построение рёбер ---
 	ax: number
@@ -85,11 +95,28 @@ export interface Edge {
 	label: string
 	style: EdgeStyle
 	arrow: boolean
+	/** sequence: номер строки сообщения — определяет его высоту. */
+	row?: number
+	/** sequence: сообщение самому себе рисуется петлёй. */
+	selfLoop?: boolean
 	/** Промежуточные точки, которые расставила раскладка (узлы-пустышки). */
 	bend: { x: number; y: number }[]
 }
 
-export type BlockKind = 'mindmap' | 'flow'
+export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt'
+
+/**
+ * Украшения блока: то, что рисуется помимо узлов и связей, — линии жизни
+ * у sequence, полосы секций и шкала времени у gantt. Примитивы намеренно
+ * простые: раскладка их заполняет, вид просто рисует, ничего не зная
+ * про конкретный тип диаграммы.
+ */
+export type Deco =
+	| { kind: 'vline'; x: number; y1: number; y2: number; dashed?: boolean }
+	| { kind: 'hline'; y: number; x1: number; x2: number; dashed?: boolean }
+	| { kind: 'band'; x: number; y: number; w: number; h: number; tone?: 'odd' | 'even' }
+	| { kind: 'frame'; x: number; y: number; w: number; h: number; label: string }
+	| { kind: 'text'; x: number; y: number; text: string; anchor?: 'start' | 'middle' | 'end'; dim?: boolean }
 export type FlowDirection = 'TD' | 'LR' | 'BT' | 'RL'
 
 /** Один блок документа — одна схема на холсте. */
@@ -106,6 +133,12 @@ export interface Block {
 	oy: number
 	/** Границы блока после раскладки, уже со смещением. */
 	bounds: Rect
+	/** Карта пришла из блока mermaid, а не из списка, — так её и сохраняем. */
+	syntax: 'list' | 'mermaid'
+	/** Украшения, которые рисуются под узлами. */
+	deco: Deco[]
+	/** gantt: подпись диаграммы. */
+	caption?: string
 	/** Схему разложили руками: позиции узлов берутся из файла, а не из алгоритма. */
 	manual: boolean
 	/** Исходные строки файла — чтобы переписать только свой кусок. */

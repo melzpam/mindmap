@@ -1,3 +1,5 @@
+import { parseDate, parseDuration } from './layout/gantt'
+import { colorFromFill, swatchOf } from './palette'
 import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types'
 
 /**
@@ -40,6 +42,7 @@ export function makeNode(
 		collapsed: false,
 		depth: parent ? parent.depth + 1 : 0,
 		side: 1,
+		branch: 0,
 		dummy: false,
 		x: 0,
 		y: 0,
@@ -104,6 +107,8 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		ox: 0,
 		oy: 0,
 		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'list',
+		deco: [],
 		manual: false,
 		srcStart,
 		srcEnd,
@@ -157,11 +162,15 @@ function connStyle(tok: string): { style: EdgeStyle; arrow: boolean } {
  */
 const POS = /^%%\s*pos\s+([\w\u0400-\u04FF-]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*$/
 
+/** `style n1 fill:#23344f,stroke:#3b82f6` — штатная директива mermaid. */
+const STYLE = /^style\s+([\w\u0400-\u04FF-]+)\s+(.+)$/i
+
 function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
 	const nodes: Node[] = []
 	const edges: Edge[] = []
 	const byId = new Map<string, Node>()
 	const pos = new Map<string, { x: number; y: number }>()
+	const colors = new Map<string, string>()
 	let dir: FlowDirection = 'TD'
 
 	const ensure = (spec: string): Node | null => {
@@ -195,7 +204,19 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 			dir = (d === 'TB' ? 'TD' : d) as FlowDirection
 			continue
 		}
-		if (/^(subgraph|end|classDef|class|style|linkStyle|click)\b/i.test(line)) continue
+		const styleM = STYLE.exec(line)
+		if (styleM) {
+			const decl = Object.fromEntries(
+				styleM[2]!
+					.split(',')
+					.map((kv) => kv.split(':').map((x) => x.trim()))
+					.filter((kv) => kv.length >= 2)
+					.map((kv) => [kv[0]!.toLowerCase(), kv.slice(1).join(':')])
+			) as Record<string, string>
+			if (decl.fill) colors.set(styleM[1]!, colorFromFill(decl.fill, decl.stroke))
+			continue
+		}
+		if (/^(subgraph|end|classDef|class|linkStyle|click)\b/i.test(line)) continue
 
 		// Подписи у mermaid пишутся двумя способами: `A -- да --> B` и
 		// `A -. да .-> B`. Приводим оба к канону `A -->|да| B`.
@@ -231,6 +252,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 	}
 
 	for (const n of nodes) {
+		const c = colors.get(n.key)
+		if (c) n.color = c
 		const p = pos.get(n.key)
 		if (!p) continue
 		n.mx = p.x
@@ -248,6 +271,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		ox: 0,
 		oy: 0,
 		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'mermaid',
+		deco: [],
 		manual,
 		srcStart,
 		srcEnd,
@@ -283,7 +308,7 @@ export function parseDoc(md: string): Doc {
 			const body: string[] = []
 			while (i < lines.length && !/^```/.test(lines[i]!.trim())) body.push(lines[i++]!)
 			if (i < lines.length) i++ // закрывающий ```
-			blocks.push(parseFlow(body, heading || 'Схема', start, i))
+			blocks.push(parseMermaidBlock(body, heading || 'Схема', start, i))
 			heading = ''
 			continue
 		}
@@ -323,7 +348,16 @@ export function assignUids(blocks: Block[]) {
 		} else {
 			for (const n of b.nodes) n.uid = `b${bi}:${n.key || n.id}`
 		}
-		for (const e of b.edges) e.uid = `b${bi}|${e.from.uid}>${e.to.uid}`
+		// Между одной парой узлов может быть несколько связей — в sequence это
+		// норма (два ответа подряд от A к U). Пара в uid тогда не уникальна,
+		// и элементы DOM начинают переиспользоваться не теми рёбрами.
+		const seen = new Map<string, number>()
+		for (const e of b.edges) {
+			const pair = `b${bi}|${e.from.uid}>${e.to.uid}`
+			const k = seen.get(pair) ?? 0
+			seen.set(pair, k + 1)
+			e.uid = k === 0 ? pair : `${pair}#${k}`
+		}
 	})
 }
 
@@ -345,7 +379,57 @@ function connToken(e: Edge): string {
 	return e.label ? `${tok}|${e.label}|` : tok
 }
 
+function fmtDate(t: number): string {
+	const d = new Date(t)
+	return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+}
+
 export function serializeBlock(b: Block, indent = '  '): string[] {
+	if (b.kind === 'sequence') {
+		const out = ['```mermaid', 'sequenceDiagram']
+		for (const n of b.nodes) {
+			out.push(n.text === n.key ? `  participant ${n.key}` : `  participant ${n.key} as ${n.text}`)
+		}
+		for (const e of b.edges) {
+			const tok = e.style === 'dashed' ? '-->>' : '->>'
+			out.push(`  ${e.from.key} ${tok} ${e.to.key}: ${e.label}`)
+		}
+		out.push('```')
+		return out
+	}
+
+	if (b.kind === 'gantt') {
+		const out = ['```mermaid', 'gantt']
+		if (b.caption) out.push(`  title ${b.caption}`)
+		out.push('  dateFormat YYYY-MM-DD')
+		let section = ''
+		for (const n of b.nodes) {
+			if (n.dummy || n.ganttStart === undefined) continue
+			if ((n.ganttSection ?? '') !== section) {
+				section = n.ganttSection ?? ''
+				if (section) out.push(`  section ${section}`)
+			}
+			const days = Math.max(1, Math.round((n.ganttEnd! - n.ganttStart!) / 86400000))
+			const tags = (n.ganttTags ?? []).length ? `${n.ganttTags!.join(', ')}, ` : ''
+			out.push(`  ${n.text} :${tags}${n.key}, ${fmtDate(n.ganttStart!)}, ${days}d`)
+		}
+		out.push('```')
+		return out
+	}
+
+	if (b.kind === 'mindmap' && b.syntax === 'mermaid' && b.root) {
+		const out = ['```mermaid', 'mindmap']
+		const wrapOf = (n: Node) => (n.shape === 'round' ? ['', ''] : WRAP[n.shape])
+		const walkTree = (n: Node, level: number) => {
+			const [a, z] = wrapOf(n)
+			out.push(`${indent.repeat(level + 1)}${a}${n.text}${z}`)
+			for (const c of n.children) walkTree(c, level + 1)
+		}
+		walkTree(b.root, 0)
+		out.push('```')
+		return out
+	}
+
 	if (b.kind === 'mindmap' && b.root) {
 		const out: string[] = []
 		const walkTree = (n: Node, level: number) => {
@@ -376,6 +460,12 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		// Пустышки живут только внутри раскладки; в файле им делать нечего.
 		if (n.dummy || declared.has(nameOf(n))) continue
 		out.push(`  ${nameOf(n)}${WRAP[n.shape][0]}${n.text}${WRAP[n.shape][1]}`)
+	}
+	for (const n of b.nodes) {
+		if (n.dummy || !n.color) continue
+		const sw = swatchOf(n.color)
+		if (!sw) continue
+		out.push(`  style ${nameOf(n)} fill:${sw.fill},stroke:${sw.stroke},color:${sw.text}`)
 	}
 	if (b.manual) {
 		for (const n of b.nodes) {
@@ -474,6 +564,8 @@ export function addFlowBlock(doc: Doc, title = 'Новая схема'): Block {
 		ox: 0,
 		oy: 0,
 		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'mermaid',
+		deco: [],
 		manual: false,
 		srcStart: at,
 		srcEnd: at,
@@ -516,4 +608,249 @@ export function subtreeUids(n: Node): Set<string> {
 	}
 	walkTree(n)
 	return out
+}
+
+// ───────────────────────────── sequenceDiagram ───────────────────────────────
+
+const SEQ_MSG =
+	/^([A-Za-z0-9_Ѐ-ӿ-]+)\s*(-{1,2}>>?|-{1,2}x|-{1,2}\))\s*([A-Za-z0-9_Ѐ-ӿ-]+)\s*:\s*(.*)$/
+const SEQ_PART = /^(participant|actor)\s+([A-Za-z0-9_Ѐ-ӿ-]+)(?:\s+as\s+(.+))?$/i
+
+function parseSequence(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
+	const nodes: Node[] = []
+	const edges: Edge[] = []
+	const byKey = new Map<string, Node>()
+
+	const part = (key: string, label?: string) => {
+		let n = byKey.get(key)
+		if (!n) {
+			n = makeNode(label ?? key, null, 'rect', key)
+			byKey.set(key, n)
+			nodes.push(n)
+		} else if (label) n.text = label
+		return n
+	}
+
+	for (const raw of lines) {
+		const line = raw.replace(/%%.*$/, '').trim()
+		if (!line || /^sequenceDiagram\b/i.test(line)) continue
+
+		const p = SEQ_PART.exec(line)
+		if (p) {
+			part(p[2]!, p[3]?.trim())
+			continue
+		}
+		// Блочные конструкции пока не рисуем рамкой, но и не ломаемся на них.
+		if (/^(loop|alt|else|opt|par|and|critical|break|rect|end|activate|deactivate|autonumber|box)\b/i.test(line)) continue
+		if (/^note\b/i.test(line)) continue
+
+		const m = SEQ_MSG.exec(line)
+		if (!m) continue
+		const a = part(m[1]!)
+		const b = part(m[3]!)
+		const tok = m[2]!
+		edges.push(makeEdge(a, b, m[4]!.trim(), tok.startsWith('--') ? 'dashed' : 'solid', true))
+	}
+
+	return {
+		kind: 'sequence',
+		title,
+		root: null,
+		nodes,
+		edges,
+		dir: 'TD',
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'mermaid',
+		deco: [],
+		manual: false,
+		srcStart,
+		srcEnd,
+	}
+}
+
+// ───────────────────────────── gantt ─────────────────────────────────────────
+
+function parseGantt(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
+	const nodes: Node[] = []
+	let section = ''
+	let caption = ''
+	const byId = new Map<string, Node>()
+	let cursor = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)
+
+	for (const raw of lines) {
+		const line = raw.replace(/%%.*$/, '').trim()
+		if (!line || /^gantt\b/i.test(line)) continue
+		if (/^(dateFormat|axisFormat|excludes|todayMarker|tickInterval|weekday)\b/i.test(line)) continue
+
+		const t = /^title\s+(.+)$/i.exec(line)
+		if (t) {
+			caption = t[1]!.trim()
+			continue
+		}
+		const sec = /^section\s+(.+)$/i.exec(line)
+		if (sec) {
+			section = sec[1]!.trim()
+			continue
+		}
+
+		// `Название :id, 2026-01-01, 30d` — всё после двоеточия это параметры.
+		const colon = line.indexOf(':')
+		if (colon < 0) continue
+		const name = line.slice(0, colon).trim()
+		const parts = line
+			.slice(colon + 1)
+			.split(',')
+			.map((x) => x.trim())
+			.filter(Boolean)
+
+		const tags: string[] = []
+		let id = ''
+		let start: number | null = null
+		let end: number | null = null
+		let dur: number | null = null
+		let after = ''
+
+		for (const p of parts) {
+			if (/^(done|active|crit|milestone)$/i.test(p)) {
+				tags.push(p.toLowerCase())
+				continue
+			}
+			if (/^after\s+/i.test(p)) {
+				after = p.replace(/^after\s+/i, '').trim()
+				continue
+			}
+			const d = parseDate(p)
+			if (d !== null) {
+				if (start === null) start = d
+				else end = d
+				continue
+			}
+			const du = parseDuration(p)
+			if (du !== null) {
+				dur = du
+				continue
+			}
+			if (!id) id = p
+		}
+
+		if (after) {
+			const prev = byId.get(after)
+			start = prev?.ganttEnd ?? cursor
+		}
+		if (start === null) start = cursor
+		if (end === null) end = start + (dur ?? 86400000)
+
+		const n = makeNode(name, null, 'rect', id || `t${nodes.length + 1}`)
+		n.ganttStart = start
+		n.ganttEnd = end
+		n.ganttSection = section
+		n.ganttTags = tags
+		if (tags.includes('crit')) n.color = 'red'
+		else if (tags.includes('active')) n.color = 'blue'
+		else if (tags.includes('done')) n.color = 'gray'
+		nodes.push(n)
+		if (id) byId.set(id, n)
+		cursor = end
+	}
+
+	return {
+		kind: 'gantt',
+		title,
+		root: null,
+		nodes,
+		edges: [],
+		dir: 'LR',
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'mermaid',
+		deco: [],
+		caption,
+		manual: false,
+		srcStart,
+		srcEnd,
+	}
+}
+
+// ───────────────────────────── mermaid mindmap ───────────────────────────────
+
+function parseMermaidMindmap(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
+	type Raw = { indent: number; text: string; shape: NodeShape }
+	const raws: Raw[] = []
+
+	for (const raw of lines) {
+		const line = raw.replace(/%%.*$/, '')
+		if (!line.trim() || /^\s*mindmap\b/.test(line)) continue
+		const indent = line.length - line.trimStart().length
+		let body = line.trim().replace(/::icon\([^)]*\)/g, '').replace(/:::\S+/g, '').trim()
+		if (!body) continue
+
+		//形: id((текст)), id[текст], id(текст), id{{текст}}
+		let shape: NodeShape = 'round'
+		const table: [RegExp, NodeShape][] = [
+			[/^[\wЀ-ӿ-]*\(\(([\s\S]*)\)\)$/, 'circle'],
+			[/^[\wЀ-ӿ-]*\{\{([\s\S]*)\}\}$/, 'hexagon'],
+			[/^[\wЀ-ӿ-]*\)([\s\S]*)\($/, 'round'],
+			[/^[\wЀ-ӿ-]*\[([\s\S]*)\]$/, 'rect'],
+			[/^[\wЀ-ӿ-]*\(([\s\S]*)\)$/, 'round'],
+		]
+		for (const [re, sh] of table) {
+			const m = re.exec(body)
+			if (m) {
+				body = m[1]!.trim()
+				shape = sh
+				break
+			}
+		}
+		raws.push({ indent, text: body, shape })
+	}
+
+	const first = raws[0]
+	const root = makeNode(first?.text ?? title, null, first?.shape ?? 'round')
+	const nodes: Node[] = [root]
+	const edges: Edge[] = []
+	const stack: { indent: number; node: Node }[] = [{ indent: first?.indent ?? 0, node: root }]
+
+	for (const r of raws.slice(1)) {
+		while (stack.length > 1 && r.indent <= stack[stack.length - 1]!.indent) stack.pop()
+		const parent = stack[stack.length - 1]!.node
+		const n = makeNode(r.text, parent, r.shape)
+		parent.children.push(n)
+		nodes.push(n)
+		edges.push(makeEdge(parent, n, '', 'solid', false))
+		stack.push({ indent: r.indent, node: n })
+	}
+
+	return {
+		kind: 'mindmap',
+		title,
+		root,
+		nodes,
+		edges,
+		dir: 'LR',
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'mermaid',
+		deco: [],
+		manual: false,
+		srcStart,
+		srcEnd,
+	}
+}
+
+/** Выбор разбора по первому значимому слову блока. */
+export function parseMermaidBlock(
+	body: string[],
+	title: string,
+	srcStart: number,
+	srcEnd: number
+): Block {
+	const head = body.find((l) => l.trim() && !l.trim().startsWith('%%'))?.trim() ?? ''
+	if (/^sequenceDiagram\b/i.test(head)) return parseSequence(body, title, srcStart, srcEnd)
+	if (/^gantt\b/i.test(head)) return parseGantt(body, title, srcStart, srcEnd)
+	if (/^mindmap\b/i.test(head)) return parseMermaidMindmap(body, title, srcStart, srcEnd)
+	return parseFlow(body, title, srcStart, srcEnd)
 }

@@ -1,6 +1,9 @@
 import { renderInline } from './inline'
+import { branchColor, branchWidth, swatchOf } from './palette'
 import { arrowHead, borderPoint, flowGeom, treePath } from './layout/edges'
+import { layoutGantt } from './layout/gantt'
 import { layoutLayered } from './layout/layered'
+import { layoutSequence, sequenceGeom } from './layout/sequence'
 import { layoutTidy } from './layout/tidy'
 import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect } from './types'
 
@@ -19,6 +22,7 @@ export class View {
 	readonly host: HTMLElement
 	private world: HTMLElement
 	private svg: SVGSVGElement
+	private decoLayer: SVGGElement
 	private edgeLayer: SVGGElement
 	private nodeLayer: HTMLElement
 	private labelLayer: HTMLElement
@@ -45,6 +49,17 @@ export class View {
 	doc: Doc | null = null
 	cam: Camera = { x: 0, y: 0, z: 1 }
 	opts: LayoutOptions = { ...DEFAULTS }
+	/** Оформление карты: карточки или ветки без рамок. */
+	theme: 'card' | 'branch' = 'card'
+
+	setTheme(t: 'card' | 'branch') {
+		this.theme = t
+		this.host.classList.toggle('theme-branch', t === 'branch')
+		// Текст без рамки занимает меньше места, поэтому и зазоры другие.
+		this.opts.gapX = t === 'branch' ? 72 : 54
+		this.opts.gapY = t === 'branch' ? 10 : 18
+		this.relayout(true)
+	}
 
 	private raf = 0
 	private animT0 = 0
@@ -82,6 +97,9 @@ export class View {
 
 		this.svg = document.createElementNS(SVG_NS, 'svg')
 		this.svg.setAttribute('class', 'mm-edges')
+		this.decoLayer = document.createElementNS(SVG_NS, 'g')
+		this.decoLayer.setAttribute('class', 'mm-deco')
+		this.svg.appendChild(this.decoLayer)
 		this.edgeLayer = document.createElementNS(SVG_NS, 'g')
 		this.svg.appendChild(this.edgeLayer)
 
@@ -222,6 +240,20 @@ export class View {
 				}
 				el.dataset.shape = n.shape
 				el.dataset.kind = b.kind
+				if (n.ganttTags?.includes('milestone')) el.dataset.shape = 'diamond'
+				if (b.kind === 'mindmap') el.style.setProperty('--branch', branchColor(n.branch))
+				const sw = swatchOf(n.color)
+				if (sw) {
+					el.dataset.color = '1'
+					el.style.setProperty('--nfill', sw.fill)
+					el.style.setProperty('--nstroke', sw.stroke)
+					el.style.setProperty('--ntext', sw.text)
+				} else if (el.dataset.color) {
+					delete el.dataset.color
+					el.style.removeProperty('--nfill')
+					el.style.removeProperty('--nstroke')
+					el.style.removeProperty('--ntext')
+				}
 				// Глубина красит только mindmap: в схеме depth — это номер слоя,
 				// и красить по нему значило бы придумывать смысл, которого нет.
 				if (b.kind === 'mindmap') el.dataset.depth = String(Math.min(n.depth, 6))
@@ -253,7 +285,7 @@ export class View {
 				this.paths.set(edge.uid, p)
 			}
 			// Рёбра карты не выделяются: они целиком задаются вложенностью списка.
-			if (block.kind === 'flow' && !this.hits.has(edge.uid)) {
+			if (block.kind !== 'mindmap' && !this.hits.has(edge.uid)) {
 				const hp = document.createElementNS(SVG_NS, 'path')
 				hp.setAttribute('class', 'mm-edge-hit')
 				hp.dataset.edge = edge.uid
@@ -329,7 +361,14 @@ export class View {
 
 		let cursorY = 0
 		for (const b of this.doc.blocks) {
-			const r: Rect = b.kind === 'mindmap' ? layoutTidy(b, this.opts) : layoutLayered(b, this.opts)
+			const r: Rect =
+				b.kind === 'mindmap'
+					? layoutTidy(b, this.opts)
+					: b.kind === 'sequence'
+						? layoutSequence(b)
+						: b.kind === 'gantt'
+							? layoutGantt(b)
+							: layoutLayered(b, this.opts)
 			b.ox = -r.x
 			b.oy = cursorY - r.y
 			for (const n of b.nodes) {
@@ -342,10 +381,37 @@ export class View {
 					p.y += b.oy
 				}
 			}
+			for (const d of b.deco) {
+				if (d.kind === 'vline') {
+					d.x += b.ox
+					d.y1 += b.oy
+					d.y2 += b.oy
+				} else if (d.kind === 'hline') {
+					d.y += b.oy
+					d.x1 += b.ox
+					d.x2 += b.ox
+				} else {
+					d.x += b.ox
+					d.y += b.oy
+				}
+			}
 			b.bounds = { x: 0, y: cursorY, w: r.w, h: r.h }
 			cursorY += r.h + BLOCK_GAP
 		}
 
+		// Гант сам назначает размеры: ширина полосы это длительность, а не текст.
+		// measure() уже записал в DOM ширину по тексту, поэтому перезаписываем.
+		for (const b of this.doc.blocks) {
+			if (b.kind !== 'gantt') continue
+			for (const n of b.nodes) {
+				const el = this.els.get(n.uid)
+				if (!el) continue
+				el.style.width = `${n.w}px`
+				el.style.height = `${n.h}px`
+			}
+		}
+
+		this.paintDeco()
 		this.resizeEdgeSurface(cursorY)
 
 		const nodes = this.allNodes()
@@ -391,6 +457,47 @@ export class View {
 		this.svg.style.width = `${Math.ceil(w)}px`
 		this.svg.style.height = `${Math.ceil(h)}px`
 		this.edgeLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
+		this.decoLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
+	}
+
+	/**
+	 * Украшения перерисовываются целиком при каждой раскладке: их немного
+	 * (линии жизни, полосы секций, деления шкалы), и сверять их по одному
+	 * вышло бы дороже, чем просто создать заново.
+	 */
+	private paintDeco() {
+		this.decoLayer.textContent = ''
+		for (const b of this.doc?.blocks ?? []) {
+			for (const d of b.deco) {
+				let el: SVGElement
+				if (d.kind === 'vline' || d.kind === 'hline') {
+					el = document.createElementNS(SVG_NS, 'line')
+					const [x1, y1, x2, y2] =
+						d.kind === 'vline' ? [d.x, d.y1, d.x, d.y2] : [d.x1, d.y, d.x2, d.y]
+					el.setAttribute('x1', String(x1))
+					el.setAttribute('y1', String(y1))
+					el.setAttribute('x2', String(x2))
+					el.setAttribute('y2', String(y2))
+					el.setAttribute('class', d.dashed ? 'mm-d-line dashed' : 'mm-d-line')
+				} else if (d.kind === 'band' || d.kind === 'frame') {
+					el = document.createElementNS(SVG_NS, 'rect')
+					el.setAttribute('x', String(d.x))
+					el.setAttribute('y', String(d.y))
+					el.setAttribute('width', String(Math.max(0, d.w)))
+					el.setAttribute('height', String(Math.max(0, d.h)))
+					el.setAttribute('rx', '6')
+					el.setAttribute('class', d.kind === 'frame' ? 'mm-d-frame' : `mm-d-band ${d.tone ?? 'even'}`)
+				} else {
+					el = document.createElementNS(SVG_NS, 'text')
+					el.setAttribute('x', String(d.x))
+					el.setAttribute('y', String(d.y))
+					el.setAttribute('text-anchor', d.anchor ?? 'start')
+					el.setAttribute('class', d.dim ? 'mm-d-text dim' : 'mm-d-text')
+					el.textContent = d.text
+				}
+				this.decoLayer.appendChild(el)
+			}
+		}
 	}
 
 	// ───────────────────────── камера ────────────────────────────────────────
@@ -521,8 +628,33 @@ export class View {
 		for (const { block, edge } of this.allEdges()) {
 			const p = this.paths.get(edge.uid)
 			if (!p) continue
-			if (block.kind === 'mindmap') {
+			if (block.kind === 'sequence') {
+				const g = sequenceGeom(block, edge)
+				const d = edge.selfLoop
+					? `M${g.x1},${g.y - 10}h${g.selfW}v20h${-g.selfW}`
+					: `M${g.x1},${g.y}H${g.x2}`
+				p.setAttribute('d', d)
+				this.hits.get(edge.uid)?.setAttribute('d', d)
+				const h = this.heads.get(edge.uid)
+				if (h) {
+					const tipX = edge.selfLoop ? g.x1 : g.x2
+					const ang = edge.selfLoop ? 180 : g.x2 > g.x1 ? 0 : 180
+					h.setAttribute('d', arrowHead({ x: tipX, y: edge.selfLoop ? g.y + 10 : g.y }, ang))
+				}
+				const l = this.labels.get(edge.uid)
+				if (l) {
+					l.style.display = ''
+					l.style.transform = `translate3d(${((g.x1 + g.x2) / 2).toFixed(1)}px, ${(g.y - 12).toFixed(1)}px, 0) translate(-50%, -50%)`
+				}
+			} else if (block.kind === 'mindmap') {
 				p.setAttribute('d', treePath(edge.from, edge.to))
+				if (this.theme === 'branch') {
+					p.style.stroke = branchColor(edge.to.branch)
+					p.style.strokeWidth = String(branchWidth(edge.to.depth))
+				} else if (p.style.stroke) {
+					p.style.stroke = ''
+					p.style.strokeWidth = ''
+				}
 				const l = this.labels.get(edge.uid)
 				if (l) l.style.display = 'none'
 			} else {
