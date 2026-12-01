@@ -1,0 +1,133 @@
+/**
+ * Общая модель для обоих видов схем.
+ *
+ * Mindmap — это граф, рёбра которого образуют дерево. Алгоритмическая схема —
+ * произвольный орграф: со слияниями, циклами и рёбрами через уровень. Поэтому
+ * модель одна, графовая, а различается только раскладка и форма узлов.
+ */
+
+export type NodeShape =
+	| 'round' // прямоугольник со скруглением — обычный блок, узел mindmap
+	| 'rect' // процесс
+	| 'stadium' // начало / конец
+	| 'diamond' // развилка
+	| 'parallelogram' // ввод / вывод
+	| 'circle' // точка соединения
+	| 'hexagon' // подготовка
+
+export type EdgeStyle = 'solid' | 'dashed' | 'thick'
+
+export interface Node {
+	id: string
+	/**
+	 * Имя узла в исходном файле (`A`, `check`). Генерируемый `id` уникален
+	 * глобально и годится для DOM, но писать его обратно в .md нельзя:
+	 * файл менял бы все имена при каждом сохранении, и диффы стали бы нечитаемы.
+	 */
+	key: string
+	text: string
+	shape: NodeShape
+
+	/** Только для деревьев: родитель и дети. У схем остаются пустыми. */
+	parent: Node | null
+	children: Node[]
+	collapsed: boolean
+
+	/** Глубина (дерево) или номер слоя (схема). */
+	depth: number
+	/** Сторона относительно корня — для двусторонней раскладки mindmap. */
+	side: -1 | 1
+	/** Узел-пустышка: ставится на длинное ребро, чтобы оно огибало слои. */
+	dummy: boolean
+
+	// --- цель: куда поставила раскладка, в мировых координатах ---
+	x: number
+	y: number
+	w: number
+	h: number
+	/** Вертикальный размер поддерева вместе с промежутками (только дерево). */
+	extent: number
+	/** Позиция внутри слоя — рабочее поле слоёной раскладки. */
+	order: number
+
+	// --- то, что сейчас на экране; это читают рендер и построение рёбер ---
+	ax: number
+	ay: number
+	aw: number
+	ah: number
+	/** 0 — узла ещё/уже нет, 1 — он полностью проявлен. */
+	alive: number
+
+	// --- откуда поехали: снимок на старте текущей анимации ---
+	sx: number
+	sy: number
+	sw: number
+	sh: number
+	sAlive: number
+}
+
+export interface Edge {
+	id: string
+	from: Node
+	to: Node
+	label: string
+	style: EdgeStyle
+	arrow: boolean
+	/** Промежуточные точки, которые расставила раскладка (узлы-пустышки). */
+	bend: { x: number; y: number }[]
+}
+
+export type BlockKind = 'mindmap' | 'flow'
+export type FlowDirection = 'TD' | 'LR' | 'BT' | 'RL'
+
+/** Один блок документа — одна схема на холсте. */
+export interface Block {
+	kind: BlockKind
+	title: string
+	/** Корень дерева; у flow — null. */
+	root: Node | null
+	nodes: Node[]
+	edges: Edge[]
+	dir: FlowDirection
+	/** Смещение блока на холсте: блоки идут сверху вниз, как в файле. */
+	ox: number
+	oy: number
+	/** Границы блока после раскладки, уже со смещением. */
+	bounds: Rect
+	/** Исходные строки файла — чтобы переписать только свой кусок. */
+	srcStart: number
+	srcEnd: number
+}
+
+export interface Doc {
+	title: string
+	blocks: Block[]
+	/** Исходный текст — то, что не является схемой, сохраняется как есть. */
+	lines: string[]
+}
+
+export interface Rect {
+	x: number
+	y: number
+	w: number
+	h: number
+}
+
+export interface Camera {
+	x: number
+	y: number
+	z: number
+}
+
+export interface LayoutOptions {
+	/** Дерево: зазор между уровнями. */
+	gapX: number
+	/** Дерево: зазор между соседями. */
+	gapY: number
+	/** Схема: расстояние между слоями (вдоль направления потока). */
+	laneGap: number
+	/** Схема: расстояние между узлами внутри слоя. */
+	nodeGap: number
+	/** Двусторонний mindmap или только вправо. */
+	twoSided: boolean
+}

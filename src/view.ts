@@ -1,0 +1,574 @@
+import { arrowHead, borderPoint, flowGeom, treePath } from './layout/edges'
+import { layoutLayered } from './layout/layered'
+import { layoutTidy } from './layout/tidy'
+import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect } from './types'
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+const DEFAULTS: LayoutOptions = { gapX: 54, gapY: 18, laneGap: 62, nodeGap: 46, twoSided: true }
+/** Зазор между схемами, лежащими на одном холсте. */
+const BLOCK_GAP = 140
+const ANIM_MS = 380
+
+/** Плавный разгон и мягкое торможение. Дешевле пружины и не промахивается мимо цели. */
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+export class View {
+	readonly host: HTMLElement
+	private world: HTMLElement
+	private svg: SVGSVGElement
+	private edgeLayer: SVGGElement
+	private nodeLayer: HTMLElement
+	private labelLayer: HTMLElement
+
+	private els = new Map<string, HTMLElement>()
+	private paths = new Map<string, SVGPathElement>()
+	/** Невидимая широкая копия ребра: по ней браузер сам ловит попадание курсора. */
+	private hits = new Map<string, SVGPathElement>()
+	private heads = new Map<string, SVGPathElement>()
+	private labels = new Map<string, HTMLElement>()
+	private handleLayer: HTMLElement
+	private handles: HTMLElement[] = []
+	private handleOwner: Node | null = null
+	private preview: SVGPathElement
+	selectedEdgeId: string | null = null
+	/** Узлы, которые уезжают с экрана: доигрывают исчезновение и удаляются. */
+	private dying: Node[] = []
+
+	doc: Doc | null = null
+	cam: Camera = { x: 0, y: 0, z: 1 }
+	opts: LayoutOptions = { ...DEFAULTS }
+
+	private raf = 0
+	private animT0 = 0
+	private animating = false
+	private camDirty = true
+	/**
+	 * Геометрия (позиции узлов и форма рёбер) живёт в мировых координатах внутри
+	 * трансформированного контейнера. Поэтому панорама и зум её НЕ меняют —
+	 * достаточно переписать один transform на .mm-world. Перерисовываем узлы и
+	 * рёбра только когда они реально поехали: при анимации и после раскладки.
+	 */
+	private geomDirty = true
+
+	/** Последний замер работы на кадр — для индикатора. */
+	lastFrameMs = 0
+	onFrame: ((ms: number, nodes: number) => void) | null = null
+	/** Панель узла висит в экранных координатах, её надо двигать за камерой. */
+	onCamera: (() => void) | null = null
+
+	constructor(host: HTMLElement) {
+		this.host = host
+		host.classList.add('mm-host')
+
+		this.world = document.createElement('div')
+		this.world.className = 'mm-world'
+
+		this.svg = document.createElementNS(SVG_NS, 'svg')
+		this.svg.setAttribute('class', 'mm-edges')
+		this.edgeLayer = document.createElementNS(SVG_NS, 'g')
+		this.svg.appendChild(this.edgeLayer)
+
+		this.preview = document.createElementNS(SVG_NS, 'path')
+		this.preview.setAttribute('class', 'mm-preview')
+		this.preview.style.display = 'none'
+		this.edgeLayer.appendChild(this.preview)
+
+		this.nodeLayer = document.createElement('div')
+		this.nodeLayer.className = 'mm-nodes'
+		this.labelLayer = document.createElement('div')
+		this.labelLayer.className = 'mm-labels'
+		this.handleLayer = document.createElement('div')
+		this.handleLayer.className = 'mm-handles'
+		for (const side of ['t', 'r', 'b', 'l']) {
+			const h = document.createElement('div')
+			h.className = 'mm-handle'
+			h.dataset.side = side
+			h.style.display = 'none'
+			this.handleLayer.appendChild(h)
+			this.handles.push(h)
+		}
+
+		this.world.append(this.svg, this.labelLayer, this.nodeLayer, this.handleLayer)
+		host.appendChild(this.world)
+	}
+
+	// ───────────────────────── документ ──────────────────────────────────────
+
+	setDoc(doc: Doc) {
+		this.doc = doc
+		this.els.forEach((el) => el.remove())
+		this.labels.forEach((el) => el.remove())
+		this.paths.forEach((el) => el.remove())
+		this.heads.forEach((el) => el.remove())
+		this.hits.forEach((el) => el.remove())
+		this.els.clear()
+		this.labels.clear()
+		this.paths.clear()
+		this.hits.clear()
+		this.heads.clear()
+		this.handleOwner = null
+		this.selectedEdgeId = null
+		this.dying = []
+		this.syncDom()
+		this.relayout(false)
+	}
+
+	private allNodes(): Node[] {
+		const out: Node[] = []
+		for (const b of this.doc?.blocks ?? []) {
+			if (b.kind === 'mindmap' && b.root) collectVisible(b.root, out)
+			else for (const n of b.nodes) if (!n.dummy) out.push(n)
+		}
+		return out
+	}
+
+	private allEdges(): { block: Block; edge: Edge }[] {
+		const out: { block: Block; edge: Edge }[] = []
+		for (const b of this.doc?.blocks ?? []) {
+			const live = new Set(
+				b.kind === 'mindmap' && b.root ? collectVisible(b.root, []).map((n) => n.id) : b.nodes.map((n) => n.id)
+			)
+			for (const e of b.edges) {
+				if (!live.has(e.from.id) || !live.has(e.to.id)) continue
+				out.push({ block: b, edge: e })
+			}
+		}
+		return out
+	}
+
+	/** Приводит DOM в соответствие с моделью: создаёт новое, помечает ушедшее. */
+	private syncDom() {
+		const seen = new Set<string>()
+
+		for (const b of this.doc?.blocks ?? []) {
+			const nodes = b.kind === 'mindmap' && b.root ? collectVisible(b.root, []) : b.nodes.filter((n) => !n.dummy)
+			for (const n of nodes) {
+				seen.add(n.id)
+				let el = this.els.get(n.id)
+				if (!el) {
+					el = document.createElement('div')
+					el.className = 'mm-node'
+					el.dataset.id = n.id
+					const span = document.createElement('span')
+					span.className = 'mm-text'
+					el.appendChild(span)
+					this.nodeLayer.appendChild(el)
+					this.els.set(n.id, el)
+				}
+				el.dataset.shape = n.shape
+				el.dataset.kind = b.kind
+				// Глубина красит только mindmap: в схеме depth — это номер слоя,
+				// и красить по нему значило бы придумывать смысл, которого нет.
+				if (b.kind === 'mindmap') el.dataset.depth = String(Math.min(n.depth, 6))
+				else delete el.dataset.depth
+				const span = el.firstElementChild as HTMLElement
+				if (span.textContent !== n.text) span.textContent = n.text
+				el.classList.toggle('mm-collapsed', n.collapsed && n.children.length > 0)
+				el.classList.toggle('mm-haskids', n.children.length > 0)
+			}
+		}
+
+		for (const [id, el] of this.els) {
+			if (seen.has(id)) continue
+			el.remove()
+			this.els.delete(id)
+		}
+
+		const edges = this.allEdges()
+		const seenE = new Set<string>()
+		for (const { block, edge } of edges) {
+			seenE.add(edge.id)
+			if (!this.paths.has(edge.id)) {
+				const p = document.createElementNS(SVG_NS, 'path')
+				p.setAttribute('class', 'mm-edge')
+				this.edgeLayer.appendChild(p)
+				this.paths.set(edge.id, p)
+			}
+			// Рёбра карты не выделяются: они целиком задаются вложенностью списка.
+			if (block.kind === 'flow' && !this.hits.has(edge.id)) {
+				const hp = document.createElementNS(SVG_NS, 'path')
+				hp.setAttribute('class', 'mm-edge-hit')
+				hp.dataset.edge = edge.id
+				this.edgeLayer.appendChild(hp)
+				this.hits.set(edge.id, hp)
+			}
+			this.paths.get(edge.id)!.dataset.style = edge.style
+			if (edge.arrow && !this.heads.has(edge.id)) {
+				const h = document.createElementNS(SVG_NS, 'path')
+				h.setAttribute('class', 'mm-head')
+				this.edgeLayer.appendChild(h)
+				this.heads.set(edge.id, h)
+			}
+			if (edge.label) {
+				let l = this.labels.get(edge.id)
+				if (!l) {
+					l = document.createElement('div')
+					l.className = 'mm-label'
+					l.dataset.edge = edge.id
+					this.labelLayer.appendChild(l)
+					this.labels.set(edge.id, l)
+				}
+				if (l.textContent !== edge.label) l.textContent = edge.label
+			}
+		}
+		for (const [id, p] of this.paths) {
+			if (seenE.has(id)) continue
+			p.remove()
+			this.paths.delete(id)
+			this.hits.get(id)?.remove()
+			this.hits.delete(id)
+			this.heads.get(id)?.remove()
+			this.heads.delete(id)
+			this.labels.get(id)?.remove()
+			this.labels.delete(id)
+		}
+	}
+
+	/**
+	 * Замер размеров: сначала пишем весь текст, потом читаем все размеры.
+	 * Один форсированный пересчёт на всю схему вместо одного на узел.
+	 */
+	private measure() {
+		for (const n of this.allNodes()) {
+			const el = this.els.get(n.id)
+			if (!el) continue
+			el.style.width = ''
+			el.style.height = ''
+		}
+		for (const n of this.allNodes()) {
+			const el = this.els.get(n.id)
+			if (!el) continue
+			// offsetWidth целочисленный и усекает дробь: при 73.4px вернёт 73,
+			// и зафиксированная ширина обрежет текст на перенос. Берём с запасом.
+			n.w = el.offsetWidth + 1
+			n.h = el.offsetHeight
+		}
+		for (const n of this.allNodes()) {
+			const el = this.els.get(n.id)
+			if (!el) continue
+			el.style.width = `${n.w}px`
+			el.style.height = `${n.h}px`
+		}
+	}
+
+	/** Пересчитывает раскладку всех блоков и запускает анимацию перехода. */
+	relayout(animate = true) {
+		if (!this.doc) return
+		this.syncDom()
+		this.measure()
+
+		let cursorY = 0
+		for (const b of this.doc.blocks) {
+			const r: Rect = b.kind === 'mindmap' ? layoutTidy(b, this.opts) : layoutLayered(b, this.opts)
+			b.ox = -r.x
+			b.oy = cursorY - r.y
+			for (const n of b.nodes) {
+				n.x += b.ox
+				n.y += b.oy
+			}
+			for (const e of b.edges) {
+				for (const p of e.bend) {
+					p.x += b.ox
+					p.y += b.oy
+				}
+			}
+			b.bounds = { x: 0, y: cursorY, w: r.w, h: r.h }
+			cursorY += r.h + BLOCK_GAP
+		}
+
+		this.resizeEdgeSurface(cursorY)
+
+		const nodes = this.allNodes()
+		for (const n of nodes) {
+			n.sx = n.alive === 0 ? n.ax : n.ax
+			n.sy = n.ay
+			n.sw = n.alive === 0 ? 0 : n.aw
+			n.sh = n.alive === 0 ? 0 : n.ah
+			n.sAlive = n.alive
+			n.aw = n.w
+			n.ah = n.h
+		}
+
+		if (!animate) {
+			for (const n of nodes) {
+				n.ax = n.x
+				n.ay = n.y
+				n.alive = 1
+			}
+			this.dying = []
+			this.geomDirty = true
+			this.paintOnce()
+			return
+		}
+		this.animT0 = performance.now()
+		this.animating = true
+		this.geomDirty = true
+		this.schedule()
+	}
+
+	/**
+	 * Слою рёбер нужен настоящий размер: у svg нулевой ширины браузер не рисует
+	 * ничего, сколько ему ни ставь overflow: visible. Поле PAD даёт запас под
+	 * отрицательные координаты, группа внутри сдвинута на столько же обратно.
+	 */
+	private resizeEdgeSurface(contentH: number) {
+		const PAD = 2000
+		const b = this.contentBounds()
+		const w = (b ? b.x + b.w : 0) + PAD * 2
+		const h = Math.max(contentH, b ? b.y + b.h : 0) + PAD * 2
+		this.svg.style.left = `${-PAD}px`
+		this.svg.style.top = `${-PAD}px`
+		this.svg.style.width = `${Math.ceil(w)}px`
+		this.svg.style.height = `${Math.ceil(h)}px`
+		this.edgeLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
+	}
+
+	// ───────────────────────── камера ────────────────────────────────────────
+
+	setCamera(c: Partial<Camera>) {
+		Object.assign(this.cam, c)
+		this.camDirty = true
+		this.schedule()
+	}
+
+	panBy(dx: number, dy: number) {
+		this.cam.x += dx
+		this.cam.y += dy
+		this.camDirty = true
+		this.schedule()
+	}
+
+	zoomAt(screenX: number, screenY: number, factor: number) {
+		const z = Math.min(4, Math.max(0.08, this.cam.z * factor))
+		const k = z / this.cam.z
+		this.cam.x = screenX - (screenX - this.cam.x) * k
+		this.cam.y = screenY - (screenY - this.cam.y) * k
+		this.cam.z = z
+		this.camDirty = true
+		this.schedule()
+	}
+
+	screenToWorld(sx: number, sy: number) {
+		const r = this.host.getBoundingClientRect()
+		return { x: (sx - r.left - this.cam.x) / this.cam.z, y: (sy - r.top - this.cam.y) / this.cam.z }
+	}
+
+	contentBounds(): Rect | null {
+		const ns = this.allNodes()
+		if (ns.length === 0) return null
+		let minX = Infinity
+		let minY = Infinity
+		let maxX = -Infinity
+		let maxY = -Infinity
+		for (const n of ns) {
+			minX = Math.min(minX, n.x)
+			minY = Math.min(minY, n.y)
+			maxX = Math.max(maxX, n.x + n.w)
+			maxY = Math.max(maxY, n.y + n.h)
+		}
+		return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+	}
+
+	zoomToFit(padding = 64) {
+		const b = this.contentBounds()
+		if (!b || b.w <= 0 || b.h <= 0) return
+		const r = this.host.getBoundingClientRect()
+		const z = Math.min(2, Math.min((r.width - padding * 2) / b.w, (r.height - padding * 2) / b.h))
+		this.cam.z = Math.max(0.08, z)
+		this.cam.x = r.width / 2 - (b.x + b.w / 2) * this.cam.z
+		this.cam.y = r.height / 2 - (b.y + b.h / 2) * this.cam.z
+		this.camDirty = true
+		this.schedule()
+	}
+
+	// ───────────────────────── отрисовка ─────────────────────────────────────
+
+	private schedule() {
+		if (this.raf) return
+		this.raf = requestAnimationFrame(() => {
+			this.raf = 0
+			this.frame()
+		})
+	}
+
+	private frame() {
+		const t0 = performance.now()
+
+		if (this.animating) {
+			const t = Math.min(1, (performance.now() - this.animT0) / ANIM_MS)
+			const e = ease(t)
+			for (const n of this.allNodes()) {
+				n.ax = lerp(n.sx, n.x, e)
+				n.ay = lerp(n.sy, n.y, e)
+				n.alive = lerp(n.sAlive, 1, e)
+			}
+			for (const n of this.dying) n.alive = lerp(n.sAlive, 0, e)
+			this.geomDirty = true
+			if (t >= 1) {
+				this.animating = false
+				this.dying = []
+			}
+		}
+
+		this.paintOnce()
+
+		this.lastFrameMs = performance.now() - t0
+		this.onFrame?.(this.lastFrameMs, this.els.size)
+		if (this.animating) this.schedule()
+	}
+
+	private paintOnce() {
+		if (this.camDirty) {
+			this.world.style.transform = `translate3d(${this.cam.x}px, ${this.cam.y}px, 0) scale(${this.cam.z})`
+			// Точечная сетка живёт в экранных координатах, поэтому её, в отличие
+			// от содержимого, двигать приходится руками.
+			const step = 26 * this.cam.z
+			this.host.style.backgroundSize = `${step}px ${step}px`
+			this.host.style.backgroundPosition = `${this.cam.x}px ${this.cam.y}px`
+			this.camDirty = false
+			this.positionHandles()
+			this.onCamera?.()
+		}
+		if (!this.geomDirty) return
+		this.geomDirty = false
+
+		for (const n of this.allNodes()) {
+			const el = this.els.get(n.id)
+			if (!el) continue
+			const s = 0.72 + 0.28 * n.alive
+			el.style.transform = `translate3d(${n.ax.toFixed(1)}px, ${n.ay.toFixed(1)}px, 0) scale(${s.toFixed(3)})`
+			el.style.opacity = n.alive < 1 ? n.alive.toFixed(2) : ''
+		}
+		for (const n of this.dying) {
+			const el = this.els.get(n.id)
+			if (!el) continue
+			el.style.opacity = n.alive.toFixed(2)
+		}
+
+		this.positionHandles()
+
+		for (const { block, edge } of this.allEdges()) {
+			const p = this.paths.get(edge.id)
+			if (!p) continue
+			if (block.kind === 'mindmap') {
+				p.setAttribute('d', treePath(edge.from, edge.to))
+				const l = this.labels.get(edge.id)
+				if (l) l.style.display = 'none'
+			} else {
+				const g = flowGeom(edge)
+				p.setAttribute('d', g.d)
+				this.hits.get(edge.id)?.setAttribute('d', g.d)
+				const h = this.heads.get(edge.id)
+				if (h) h.setAttribute('d', arrowHead(g.tip, g.angle))
+				const l = this.labels.get(edge.id)
+				if (l) {
+					l.style.display = ''
+					l.style.transform = `translate3d(${g.mid.x.toFixed(1)}px, ${g.mid.y.toFixed(1)}px, 0) translate(-50%, -50%)`
+				}
+			}
+			const a = Math.min(edge.from.alive, edge.to.alive)
+			p.style.opacity = a < 1 ? a.toFixed(2) : ''
+			const h = this.heads.get(edge.id)
+			if (h) h.style.opacity = a < 1 ? a.toFixed(2) : ''
+		}
+	}
+
+	// ───────────────────────── интерактив ───────────────────────────────────
+
+	selectEdge(id: string | null) {
+		if (this.selectedEdgeId) this.paths.get(this.selectedEdgeId)?.classList.remove('sel')
+		this.selectedEdgeId = id
+		if (id) this.paths.get(id)?.classList.add('sel')
+	}
+
+	/** Показать ручки связи на сторонах узла. */
+	showHandles(n: Node | null) {
+		this.handleOwner = n
+		for (const h of this.handles) h.style.display = n ? '' : 'none'
+		if (n) this.positionHandles()
+	}
+
+	private positionHandles() {
+		const n = this.handleOwner
+		if (!n) return
+		// Ручки должны остаться одного размера на экране, поэтому гасим зум.
+		const k = 1 / this.cam.z
+		const at: Record<string, [number, number]> = {
+			t: [n.ax + n.aw / 2, n.ay],
+			r: [n.ax + n.aw, n.ay + n.ah / 2],
+			b: [n.ax + n.aw / 2, n.ay + n.ah],
+			l: [n.ax, n.ay + n.ah / 2],
+		}
+		for (const h of this.handles) {
+			const [x, y] = at[h.dataset.side!]!
+			h.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(3)})`
+		}
+	}
+
+	/** Линия-подсказка, которая тянется за курсором при создании связи. */
+	setPreview(from: Node | null, to: { x: number; y: number } | null) {
+		if (!from || !to) {
+			this.preview.style.display = 'none'
+			return
+		}
+		const a = borderPoint(from, to)
+		const vertical = Math.abs(to.y - a.y) >= Math.abs(to.x - a.x)
+		const mx = (a.x + to.x) / 2
+		const my = (a.y + to.y) / 2
+		const c1 = vertical ? `${a.x},${my}` : `${mx},${a.y}`
+		const c2 = vertical ? `${to.x},${my}` : `${mx},${to.y}`
+		this.preview.setAttribute('d', `M${a.x},${a.y}C${c1} ${c2} ${to.x},${to.y}`)
+		this.preview.style.display = ''
+	}
+
+	labelOf(edgeId: string) {
+		return this.labels.get(edgeId)
+	}
+
+	/** Мир → экран: для панелей, которые живут вне трансформированного холста. */
+	worldToScreen(x: number, y: number) {
+		const r = this.host.getBoundingClientRect()
+		return { x: r.left + x * this.cam.z + this.cam.x, y: r.top + y * this.cam.z + this.cam.y }
+	}
+
+	nodeTopScreen(n: Node) {
+		return this.worldToScreen(n.ax + n.aw / 2, n.ay)
+	}
+
+	edgeMidScreen(edgeId: string) {
+		for (const { block, edge } of this.allEdges()) {
+			if (edge.id !== edgeId) continue
+			if (block.kind === 'mindmap') return null
+			const g = flowGeom(edge)
+			return this.worldToScreen(g.mid.x, g.mid.y)
+		}
+		return null
+	}
+
+	/** Узел под точкой экрана — для завершения протяжки связи. */
+	nodeAt(clientX: number, clientY: number): string | null {
+		const el = document.elementFromPoint(clientX, clientY)
+		const node = (el as HTMLElement | null)?.closest('.mm-node') as HTMLElement | null
+		return node?.dataset.id ?? null
+	}
+
+	/** Узел готовится исчезнуть: доигрываем и удаляем после анимации. */
+	markDying(nodes: Node[]) {
+		for (const n of nodes) {
+			n.sAlive = n.alive
+			this.dying.push(n)
+		}
+	}
+
+	elementOf(id: string) {
+		return this.els.get(id)
+	}
+}
+
+function collectVisible(n: Node, out: Node[]): Node[] {
+	out.push(n)
+	if (!n.collapsed) for (const c of n.children) collectVisible(c, out)
+	return out
+}
