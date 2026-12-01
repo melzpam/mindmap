@@ -71,6 +71,8 @@ function makeEdge(from: Node, to: Node, label = '', style: EdgeStyle = 'solid', 
 // ───────────────────────────── mindmap: вложенный список ─────────────────────
 
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
+/** `- [ ] текст` и `- [x] текст` — штатный синтаксис списка задач. */
+const TASK = /^\[([ xX])\]\s+(.*)$/
 
 function indentWidth(s: string): number {
 	let n = 0
@@ -84,17 +86,37 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 	const edges: Edge[] = []
 	const stack: { indent: number; node: Node }[] = [{ indent: -Infinity, node: root }]
 
+	let last: Node | null = null
+	let lastContent = 0
+
 	for (const line of lines) {
 		const m = BULLET.exec(line)
-		if (!m) continue
+		if (!m) {
+			// Строка без маркера, вдвинутая под текст предыдущего пункта, —
+			// это его продолжение. Так markdown и задаёт многострочный пункт.
+			const indent = indentWidth(line.match(/^\s*/)![0])
+			if (last && line.trim() && indent >= lastContent) {
+				last.text += `\n${line.trim()}`
+			}
+			continue
+		}
 		const indent = indentWidth(m[1]!)
 		while (stack.length > 1 && indent <= stack[stack.length - 1]!.indent) stack.pop()
 		const parent = stack[stack.length - 1]!.node
-		const node = makeNode(m[2]!.trim(), parent)
+
+		let text = m[2]!.trim()
+		const task = TASK.exec(text)
+		const node = makeNode(task ? task[2]!.trim() : text, parent)
+		if (task) node.checked = task[1]!.toLowerCase() === 'x'
+
 		parent.children.push(node)
 		nodes.push(node)
 		edges.push(makeEdge(parent, node, '', 'solid', false))
 		stack.push({ indent, node })
+		last = node
+		// Колонка, с которой начинается текст пункта: продолжение должно
+		// стоять не левее её, иначе это уже новый пункт верхнего уровня.
+		lastContent = indent + m[0]!.length - m[1]!.length - m[2]!.length
 	}
 
 	return {
@@ -126,7 +148,10 @@ function parseNodeSpec(spec: string): { id: string; text: string; shape: NodeSha
 	const id = m[1]!
 	const rest = m[2]!.trim()
 
-	const unquote = (t: string) => t.trim().replace(/^"(.*)"$/s, '$1').trim()
+	// В подписях mermaid перенос строки пишется как <br/>: это его штатный
+	// способ, и так подпись остаётся многострочной и в GitHub.
+	const unquote = (t: string) =>
+		t.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').trim()
 
 	const table: [RegExp, NodeShape][] = [
 		[/^\(\[([\s\S]*)\]\)$/, 'stadium'],
@@ -335,8 +360,13 @@ export function parseDoc(md: string): Doc {
 		if (BULLET.test(line)) {
 			const start = i
 			const body: string[] = []
-			while (i < lines.length && (BULLET.test(lines[i]!) || !lines[i]!.trim())) {
-				if (!lines[i]!.trim() && !BULLET.test(lines[i + 1] ?? '')) break
+			// Блок карты — это не только строки с маркером: вдвинутые строки
+			// без маркера продолжают предыдущий пункт и должны попасть сюда же,
+			// иначе разбор оборвётся на первой из них.
+			const partOfList = (l: string | undefined) =>
+				l !== undefined && (BULLET.test(l) || /^\s+\S/.test(l))
+			while (i < lines.length && (partOfList(lines[i]) || !lines[i]!.trim())) {
+				if (!lines[i]!.trim() && !partOfList(lines[i + 1])) break
 				body.push(lines[i++]!)
 			}
 			blocks.push(parseMindmap(body, heading || docTitle || 'Карта', start, i))
@@ -381,6 +411,9 @@ export function assignUids(blocks: Block[]) {
 }
 
 // ───────────────────────────── обратно в markdown ────────────────────────────
+
+/** Текст узла схемы в том виде, в каком он уходит в файл. */
+const flowText = (t: string) => t.replace(/\n/g, '<br/>')
 
 const WRAP: Record<NodeShape, [string, string]> = {
 	round: ['(', ')'],
@@ -484,7 +517,13 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		const out: string[] = []
 		const walkTree = (n: Node, level: number) => {
 			for (const c of n.children) {
-				out.push(`${indent.repeat(level)}- ${c.text}`)
+				const pad = indent.repeat(level)
+				const box = c.checked === undefined ? '' : c.checked ? '[x] ' : '[ ] '
+				const [head, ...rest] = c.text.split('\n')
+				out.push(`${pad}- ${box}${head}`)
+				// Продолжение вдвигается до колонки текста, иначе при чтении
+				// оно станет отдельным пунктом.
+				for (const line of rest) out.push(`${pad}  ${box ? '    ' : ''}${line}`)
 				walkTree(c, level + 1)
 			}
 		}
@@ -498,7 +537,7 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		declared.has(n.key || n.id)
 			? n.key || n.id
 			: (declared.add(n.key || n.id),
-				`${n.key || n.id}${WRAP[n.shape][0]}${n.text}${WRAP[n.shape][1]}`)
+				`${n.key || n.id}${WRAP[n.shape][0]}${flowText(n.text)}${WRAP[n.shape][1]}`)
 	// Дорожки объявляются первыми: иначе узел попадёт в файл раньше своей
 	// группы и при следующем чтении потеряет дорожку.
 	;(b.lanes ?? []).forEach((name, i) => {
@@ -513,17 +552,17 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		const l = declared.has(nameOf(e.from))
 			? nameOf(e.from)
 			: (declared.add(nameOf(e.from)),
-				`${nameOf(e.from)}${WRAP[e.from.shape][0]}${e.from.text}${WRAP[e.from.shape][1]}`)
+				`${nameOf(e.from)}${WRAP[e.from.shape][0]}${flowText(e.from.text)}${WRAP[e.from.shape][1]}`)
 		const r = declared.has(nameOf(e.to))
 			? nameOf(e.to)
 			: (declared.add(nameOf(e.to)),
-				`${nameOf(e.to)}${WRAP[e.to.shape][0]}${e.to.text}${WRAP[e.to.shape][1]}`)
+				`${nameOf(e.to)}${WRAP[e.to.shape][0]}${flowText(e.to.text)}${WRAP[e.to.shape][1]}`)
 		out.push(`  ${l} ${connToken(e)} ${r}`)
 	}
 	for (const n of b.nodes) {
 		// Пустышки живут только внутри раскладки; в файле им делать нечего.
 		if (n.dummy || declared.has(nameOf(n))) continue
-		out.push(`  ${nameOf(n)}${WRAP[n.shape][0]}${n.text}${WRAP[n.shape][1]}`)
+		out.push(`  ${nameOf(n)}${WRAP[n.shape][0]}${flowText(n.text)}${WRAP[n.shape][1]}`)
 	}
 	for (const n of b.nodes) {
 		if (n.dummy || !n.color) continue

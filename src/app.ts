@@ -266,6 +266,14 @@ function addMessageAfter(e: Edge) {
 	})
 }
 
+/** Узел становится галочкой, снимает её или меняет состояние. */
+function toggleCheck(n: Node) {
+	mutate(() => {
+		n.checked = n.checked === undefined ? false : n.checked ? undefined : true
+	})
+	select(n)
+}
+
 function setColor(n: Node, color: string | null) {
 	if ((n.color ?? '') === (color ?? '')) return
 	mutate(() => {
@@ -410,7 +418,9 @@ function endEdit(commit: boolean) {
 	editing = null
 	el.removeAttribute('contenteditable')
 	el.classList.remove('editing')
-	const text = (el.textContent ?? '').trim()
+	// В plaintext-only перенос приходит обычным \n, но хвостовые пустые
+	// строки надо срезать: иначе узел тихо растёт при каждой правке.
+	const text = (el.textContent ?? '').replace(/\r/g, '').replace(/\n+$/, '').trim()
 
 	if (node) {
 		if (commit && text && text !== node.text) {
@@ -597,6 +607,14 @@ canvas.addEventListener('pointerdown', (e) => {
 		}
 		capture(e.pointerId)
 		e.preventDefault()
+		return
+	}
+
+	// 1.5. галочка — переключаем, узел при этом не выделяем
+	if (t.classList.contains('mm-box') && nodeEl) {
+		const n = nodeById(nodeEl.dataset.id!)
+		if (n) toggleCheck(n)
+		e.stopPropagation()
 		return
 	}
 
@@ -1124,7 +1142,8 @@ ctx.addEventListener('click', (e) => {
 		const b = blockOf(selected)
 		if (b?.kind === 'flow') addFlowNext(selected, 'next')
 		else addTreeNode(selected, 'child')
-	} else if (act === 'link' && selected) askLink(selected)
+	} else if (act === 'check' && selected) toggleCheck(selected)
+	else if (act === 'link' && selected) askLink(selected)
 	else if (act === 'fold' && selected) toggleCollapse(selected)
 	else if (act === 'dup' && selected) duplicate(selected)
 	else if (act === 'auto' && selected) {
@@ -1172,6 +1191,11 @@ function refreshCtx() {
 		`<button data-mark="*" class="${has('*') && !has('**') ? 'on' : ''}" title="Курсив"><i>I</i></button>` +
 		'<button data-mark="`" title="Код" style="font-family:ui-monospace,monospace">&lt;&gt;</button>' +
 		`<button data-mark="~~" class="${has('~~') ? 'on' : ''}" title="Зачёркнутый"><s>S</s></button>` +
+		(isFlow
+			? ''
+			: `<button data-act="check" class="${n.checked !== undefined ? 'on' : ''}" title="Пункт списка задач">` +
+				'<svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 10l2.5 2.5 5-5"/></svg>' +
+				'</button>') +
 		`<button data-act="link" class="${stripLink(n.text) ? 'on' : ''}" title="Ссылка">` +
 		'<svg viewBox="0 0 20 20"><path d="M8 12a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4l-1 1M12 8a3 3 0 0 0-4 0l-3 3a3 3 0 0 0 4 4l1-1"/></svg>' +
 		'</button>'
@@ -1432,7 +1456,8 @@ hint.innerHTML = `
   <b>Доска:</b> тянуть карточку между колонками<br>
   <b>Гант:</b> тянуть полосу — даты, правый край — длительность<br>
   <b>Sequence:</b> тянуть сообщение вверх-вниз — порядок<br>
-  <b>Общее:</b> двойной клик — правка · <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
+  <b>Общее:</b> двойной клик — правка · <kbd>⇧Enter</kbd> перенос строки ·
+  <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
   <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
 host.appendChild(hint)
 

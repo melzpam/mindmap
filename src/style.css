@@ -790,3 +790,49 @@ kbd {
 .ctx-input:focus {
 	border-color: var(--accent);
 }
+
+/* ── узел-галочка ──────────────────────────────────────────────────────── */
+
+.mm-box {
+	flex: none;
+	width: 13px;
+	height: 13px;
+	margin-right: 7px;
+	border-radius: 3px;
+	border: var(--stroke-strong) solid var(--muted);
+	pointer-events: all;
+	cursor: pointer;
+}
+
+.mm-box[data-on="1"] {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+/* Галочка рисуется самой рамкой, без вложенных элементов. */
+.mm-box[data-on="1"]::after {
+	content: "";
+	display: block;
+	width: 3px;
+	height: 7px;
+	margin: -1px 0 0 3.5px;
+	border: solid var(--paper);
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+
+/* Зачёркиваем выполненное: это то, ради чего галочка и нужна. */
+.mm-box[data-on="1"] ~ .mm-text {
+	color: var(--soft);
+	text-decoration: line-through;
+}
+
+/* Многострочный узел: строки идут влево, а не по центру. */
+.mm-node.mm-multiline {
+	text-align: left;
+	align-items: flex-start;
+}
+
+.mm-node.mm-multiline .mm-text {
+	max-width: 240px;
+}

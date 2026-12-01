@@ -286,11 +286,26 @@ export class View {
 				// и красить по нему значило бы придумывать смысл, которого нет.
 				if (b.kind === 'mindmap') el.dataset.depth = String(Math.min(n.depth, 6))
 				else delete el.dataset.depth
-				const span = el.firstElementChild as HTMLElement
+				// Галочка — отдельный элемент перед текстом: по ней кликают,
+				// а текст остаётся непрозрачным для мыши.
+				const wantBox = n.checked !== undefined
+				let box = el.querySelector('.mm-box') as HTMLElement | null
+				if (wantBox && !box) {
+					box = document.createElement('span')
+					box.className = 'mm-box'
+					el.insertBefore(box, el.firstChild)
+				} else if (!wantBox && box) {
+					box.remove()
+					box = null
+				}
+				if (box) box.dataset.on = n.checked ? '1' : '0'
+
+				const span = el.querySelector('.mm-text') as HTMLElement
 				if (span.dataset.src !== n.text) {
 					span.dataset.src = n.text
 					span.innerHTML = renderInline(n.text)
 				}
+				el.classList.toggle('mm-multiline', n.text.includes('\n'))
 				el.classList.toggle('mm-collapsed', n.collapsed && n.children.length > 0)
 				el.classList.toggle('mm-haskids', n.children.length > 0)
 			}
