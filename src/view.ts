@@ -52,6 +52,7 @@ export class View {
 	/** Черта, показывающая, между какими соседями встанет узел. */
 	private dropLine: HTMLElement
 	private cellBox: HTMLElement
+	private marquee: HTMLElement
 	selectedEdgeId: string | null = null
 	/** Узлы, которые уезжают с экрана: доигрывают исчезновение и удаляются. */
 	private dying: Node[] = []
@@ -158,6 +159,11 @@ export class View {
 		this.ghost = document.createElement('div')
 		this.ghost.className = 'mm-ghost'
 		this.ghost.style.display = 'none'
+		this.marquee = document.createElement('div')
+		this.marquee.className = 'mm-marquee'
+		this.marquee.style.display = 'none'
+		host.appendChild(this.marquee)
+
 		this.cellBox = document.createElement('div')
 		this.cellBox.className = 'mm-cellbox'
 		this.cellBox.style.display = 'none'
@@ -197,6 +203,7 @@ export class View {
 			this.heads.clear()
 			this.memory.clear()
 			this.collapsedUids.clear()
+			this.selectedUids.clear()
 		}
 		this.syncDom()
 		this.relayout(animate)
@@ -842,6 +849,43 @@ export class View {
 			`M${x1.toFixed(1)},${y1.toFixed(1)}C${(x1 + bend * side).toFixed(1)},${y1.toFixed(1)} ${(x2 - bend * side).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
 		)
 		this.stub.style.display = ''
+	}
+
+	/**
+	 * Выделение целиком живёт здесь: приложение сообщает набор uid, вид сам
+	 * снимает старые отметки и ставит новые. Раньше класс навешивало
+	 * приложение, и при переходе на устойчивые uid оно осталось на старом
+	 * ключе — кольцо выделения не рисовалось вообще, а казалось, что рисуется,
+	 * из-за панели и точек рядом с узлом.
+	 */
+	setSelected(uids: string[]) {
+		const next = new Set(uids)
+		for (const uid of this.selectedUids) {
+			if (!next.has(uid)) this.els.get(uid)?.classList.remove('selected')
+		}
+		for (const uid of next) this.els.get(uid)?.classList.add('selected')
+		this.selectedUids = next
+	}
+
+	private selectedUids = new Set<string>()
+
+	/** Прямоугольник рамки выделения, в экранных координатах. */
+	setMarquee(r: { x: number; y: number; w: number; h: number } | null) {
+		if (!r) {
+			this.marquee.style.display = 'none'
+			return
+		}
+		this.marquee.style.display = ''
+		this.marquee.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`
+		this.marquee.style.width = `${r.w}px`
+		this.marquee.style.height = `${r.h}px`
+	}
+
+	/** Видимые узлы, попавшие в мировой прямоугольник. */
+	nodesInRect(r: { x: number; y: number; w: number; h: number }): Node[] {
+		return this.allNodes().filter(
+			(n) => n.x < r.x + r.w && r.x < n.x + n.w && n.y < r.y + r.h && r.y < n.y + n.h
+		)
 	}
 
 	/** Гасит сообщение, которое сейчас переставляют. */

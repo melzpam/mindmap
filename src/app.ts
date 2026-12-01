@@ -28,6 +28,12 @@ const view = new View(canvas)
 const history = new History()
 
 let doc: Doc = parseDoc(exampleMd)
+/**
+ * Выделение — список, а `selected` это его последний элемент: тот, на который
+ * нацелены одиночные действия (добавить ребёнка, пройти стрелками). Групповые
+ * идут по всему списку.
+ */
+let selection: Node[] = []
 let selected: Node | null = null
 let selectedEdge: Edge | null = null
 let fileHandle: FileSystemFileHandle | null = null
@@ -54,19 +60,40 @@ function edgeById(id: string): Edge | null {
 
 // ───────────────────────────── выделение ─────────────────────────────────────
 
-function select(n: Node | null) {
-	if (selected) view.elementOf(selected.uid)?.classList.remove('selected')
-	selected = n
+function select(n: Node | null, additive = false) {
+	if (!n) selection = []
+	else if (!additive) selection = [n]
+	else {
+		const i = selection.indexOf(n)
+		if (i >= 0) selection.splice(i, 1)
+		else selection.push(n)
+	}
+	syncSelection()
+}
+
+/** Заменить выделение целиком — для рамки и «выбрать всё». */
+function selectMany(ns: Node[]) {
+	selection = [...ns]
+	syncSelection()
+}
+
+function syncSelection() {
+	selected = selection[selection.length - 1] ?? null
 	selectedEdge = null
 	view.selectEdge(null)
-	if (n) view.elementOf(n.id)?.classList.add('selected')
-	view.showHandles(n, blockOf(n!)?.kind === 'mindmap' ? 'mindmap' : 'flow')
+	view.setSelected(selection.map((x) => x.uid))
+	// Ручки ведут связь от одного узла, поэтому при групповом выделении их нет.
+	view.showHandles(
+		selection.length === 1 ? selected : null,
+		selected && blockOf(selected)?.kind === 'mindmap' ? 'mindmap' : 'flow'
+	)
 	refreshCtx()
 }
 
 function selectEdge(e: Edge | null) {
-	if (selected) view.elementOf(selected.uid)?.classList.remove('selected')
+	selection = []
 	selected = null
+	view.setSelected([])
 	view.showHandles(null)
 	selectedEdge = e
 	view.selectEdge(e?.uid ?? null)
@@ -89,6 +116,7 @@ function mutate(fn: () => void, mergeKey?: string) {
 
 function applyDoc(next: Doc, fit = false) {
 	doc = next
+	selection = []
 	selected = null
 	selectedEdge = null
 	view.setDoc(doc)
@@ -178,11 +206,10 @@ function addFlowNext(from: Node, mode: 'next' | 'parallel') {
  * здесь текст узла это строка markdown, и правка куска сводилась бы к работе
  * с позициями каретки внутри contenteditable ради редкого случая.
  */
-function toggleMark(n: Node, mark: string) {
-	mutate(() => {
+function toggleMark(_n: Node, mark: string) {
+	forSelection((n) => {
 		n.text = toggleWrap(n.text, mark)
 	})
-	select(n)
 }
 
 function duplicate(n: Node) {
@@ -268,27 +295,38 @@ function addMessageAfter(e: Edge) {
 
 /** Узел становится галочкой, снимает её или меняет состояние. */
 function toggleCheck(n: Node) {
-	mutate(() => {
-		n.checked = n.checked === undefined ? false : n.checked ? undefined : true
+	// Состояние берётся у того, по кому щёлкнули, и ставится всем: иначе
+	// половина выделения включится, а половина выключится.
+	const next = n.checked === undefined ? false : n.checked ? undefined : true
+	forSelection((x) => {
+		x.checked = next
 	})
-	select(n)
 }
 
-function setColor(n: Node, color: string | null) {
-	if ((n.color ?? '') === (color ?? '')) return
+/**
+ * Применить правку ко всему выделению одним шагом истории. По шагу на узел
+ * означало бы, что отмена разбирает групповое действие по частям.
+ */
+function forSelection(fn: (n: Node) => void, mergeKey?: string) {
+	const targets = [...selection]
+	if (targets.length === 0) return
 	mutate(() => {
+		for (const n of targets) fn(n)
+	}, mergeKey)
+	selectMany(targets)
+}
+
+function setColor(_n: Node, color: string | null) {
+	forSelection((n) => {
 		if (color) n.color = color
 		else delete n.color
 	})
-	select(n)
 }
 
-function setShape(n: Node, shape: NodeShape) {
-	if (n.shape === shape) return
-	mutate(() => {
+function setShape(_n: Node, shape: NodeShape) {
+	forSelection((n) => {
 		n.shape = shape
 	})
-	select(n)
 }
 
 /** Возврат схемы к автоматической раскладке: ручные координаты выбрасываются. */
@@ -328,6 +366,24 @@ function deleteSelection() {
 		selectEdge(null)
 		return
 	}
+	if (selection.length > 1) {
+		const doomed = [...selection]
+		mutate(() => {
+			for (const n of doomed) {
+				const b = blockOf(n)
+				if (!b) continue
+				if (b.kind === 'mindmap') {
+					if (!n.parent) continue
+					n.parent.children.splice(n.parent.children.indexOf(n), 1)
+					rebuildTree(b)
+				} else removeFlowNode(b, n)
+			}
+			view.markDying(doomed)
+		})
+		select(null)
+		return
+	}
+
 	if (!selected) return
 	const n = selected
 	const b = blockOf(n)
@@ -454,17 +510,19 @@ type Drag =
 	/** Перенос узла карты: меняется место в дереве, не координата. */
 	| { kind: 'reorder'; id: number; node: Node; banned: Set<string>; drop: Drop | null }
 	/** Перенос узла схемы: меняется координата. */
-	| { kind: 'move'; id: number; node: Node; gx: number; gy: number }
+	| { kind: 'move'; id: number; node: Node; gx: number; gy: number; group: { n: Node; dx: number; dy: number }[] }
 	/** Карточка доски: меняется ячейка, а не координата. */
 	| { kind: 'card'; id: number; node: Node; cell: { lane: number; col: number } | null }
 	/** Полоса Ганта: сдвиг по времени и смена секции. */
-	| { kind: 'bar'; id: number; node: Node; x0: number; start: number; end: number }
+	| { kind: 'bar'; id: number; node: Node; x0: number; start: number; end: number; group: { n: Node; s: number; e: number }[] }
 	/** Правый край полосы Ганта: длительность. */
 	| { kind: 'barResize'; id: number; node: Node; x0: number; end: number }
 	/** Нажали на сообщение sequence: клик это или перестановка — решит движение. */
 	| { kind: 'maybeMsg'; id: number; edge: Edge; sx: number; sy: number }
 	/** Перестановка сообщения по вертикали: меняется его место в порядке. */
 	| { kind: 'msg'; id: number; edge: Edge; slot: number }
+	/** Рамка выделения: тянется по фону с зажатым Shift. */
+	| { kind: 'marquee'; id: number; sx: number; sy: number; add: Node[] }
 
 let drag: Drag | null = null
 const DRAG_THRESHOLD = 5
@@ -621,7 +679,11 @@ canvas.addEventListener('pointerdown', (e) => {
 	// 2. узел — выделяем и запоминаем как кандидата на перенос
 	if (nodeEl && !nodeEl.hasAttribute('contenteditable')) {
 		const n = nodeById(nodeEl.dataset.id!)
-		select(n)
+		// Shift добавляет к выделению или убирает из него; обычный клик по уже
+		// выделенному узлу выделение не сбрасывает — иначе групповой перенос
+		// был бы невозможен: нажатие само бы его и разрушило.
+		if (e.shiftKey) select(n, true)
+		else if (!n || !selection.includes(n)) select(n)
 		if (n) {
 			drag = { kind: 'maybe', id: e.pointerId, node: n, sx: e.clientX, sy: e.clientY }
 			capture(e.pointerId)
@@ -648,7 +710,12 @@ canvas.addEventListener('pointerdown', (e) => {
 
 	if (t.closest('.mm-label')) return
 
-	// 4. фон — панорама
+	// 4. фон: с Shift — рамка выделения, иначе панорама
+	if (e.shiftKey) {
+		drag = { kind: 'marquee', id: e.pointerId, sx: e.clientX, sy: e.clientY, add: [...selection] }
+		capture(e.pointerId)
+		return
+	}
 	drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }
 	canvas.classList.add('panning')
 	capture(e.pointerId)
@@ -700,10 +767,19 @@ canvas.addEventListener('pointermove', (e) => {
 		} else if (b?.kind === 'gantt') {
 			history.push(doc, `bar:${n.uid}`)
 			const edge = RESIZE_EDGE / view.cam.z
+			const peers = selection.filter((m) => m !== n && blockOf(m) === b && m.ganttStart !== undefined)
 			drag =
 				w0.x > n.ax + n.aw - edge
 					? { kind: 'barResize', id: drag.id, node: n, x0: w0.x, end: n.ganttEnd! }
-					: { kind: 'bar', id: drag.id, node: n, x0: w0.x, start: n.ganttStart!, end: n.ganttEnd! }
+					: {
+							kind: 'bar',
+							id: drag.id,
+							node: n,
+							x0: w0.x,
+							start: n.ganttStart!,
+							end: n.ganttEnd!,
+							group: peers.map((m) => ({ n: m, s: m.ganttStart!, e: m.ganttEnd! })),
+						}
 		} else if (b?.kind === 'mindmap' && n.parent) {
 			drag = { kind: 'reorder', id: drag.id, node: n, banned: subtreeUids(n), drop: null }
 		} else if (b?.kind === 'flow') {
@@ -719,12 +795,38 @@ canvas.addEventListener('pointermove', (e) => {
 					m.my = m.y
 				}
 			}
-			drag = { kind: 'move', id: drag.id, node: n, gx: w.x - n.x, gy: w.y - n.y }
+			// Остальные выделенные едут тем же смещением, сохраняя взаимное
+			// расположение: иначе групповой перенос схлопнул бы их в точку.
+			const peers = selection.filter((m) => m !== n && blockOf(m) === b)
+			drag = {
+				kind: 'move',
+				id: drag.id,
+				node: n,
+				gx: w.x - n.x,
+				gy: w.y - n.y,
+				group: peers.map((m) => ({ n: m, dx: m.x - n.x, dy: m.y - n.y })),
+			}
 		} else {
 			drag = null
 			canvas.classList.remove('dragging-node')
 			return
 		}
+	}
+
+	if (drag.kind === 'marquee') {
+		const r = {
+			x: Math.min(drag.sx, e.clientX),
+			y: Math.min(drag.sy, e.clientY),
+			w: Math.abs(e.clientX - drag.sx),
+			h: Math.abs(e.clientY - drag.sy),
+		}
+		const host = canvas.getBoundingClientRect()
+		view.setMarquee({ x: r.x - host.left, y: r.y - host.top, w: r.w, h: r.h })
+		const a = view.screenToWorld(r.x, r.y)
+		const b2 = view.screenToWorld(r.x + r.w, r.y + r.h)
+		const hit = view.nodesInRect({ x: a.x, y: a.y, w: b2.x - a.x, h: b2.y - a.y })
+		selectMany([...drag.add.filter((n) => !hit.includes(n)), ...hit])
+		return
 	}
 
 	if (drag.kind === 'card') {
@@ -744,6 +846,10 @@ canvas.addEventListener('pointermove', (e) => {
 		if (drag.kind === 'bar') {
 			drag.node.ganttStart = drag.start + days * DAY
 			drag.node.ganttEnd = drag.end + days * DAY
+			for (const g of drag.group) {
+				g.n.ganttStart = g.s + days * DAY
+				g.n.ganttEnd = g.e + days * DAY
+			}
 		} else {
 			// Минимум сутки: полоса нулевой длины неотличима от вехи.
 			drag.node.ganttEnd = Math.max(drag.node.ganttStart! + DAY, drag.end + days * DAY)
@@ -771,6 +877,10 @@ canvas.addEventListener('pointermove', (e) => {
 		const w = view.screenToWorld(e.clientX, e.clientY)
 		drag.node.mx = w.x - drag.gx
 		drag.node.my = w.y - drag.gy
+		for (const g of drag.group) {
+			g.n.mx = drag.node.mx + g.dx
+			g.n.my = drag.node.my + g.dy
+		}
 		// Без повторного замера: размеры при переносе не меняются.
 		view.relayout(false, false)
 		refreshCtx()
@@ -805,6 +915,11 @@ function endDrag(e: PointerEvent) {
 	canvas.classList.remove('dragging-node')
 
 	if (d.kind === 'maybe' || d.kind === 'maybeMsg') return // был обычный клик
+
+	if (d.kind === 'marquee') {
+		view.setMarquee(null)
+		return
+	}
 
 	if (d.kind === 'msg') {
 		view.setDropLine(null)
@@ -849,8 +964,12 @@ function endDrag(e: PointerEvent) {
 		view.elementOf(d.node.uid)?.classList.remove('dragging')
 		if (d.cell) {
 			const w = view.screenToWorld(e.clientX, e.clientY)
-			dropCard(blockOf(d.node)!, d.node, d.cell.lane, d.cell.col, w.y)
-			select(d.node)
+			const b = blockOf(d.node)!
+			const moving = selection.includes(d.node)
+				? selection.filter((m) => blockOf(m) === b)
+				: [d.node]
+			for (const m of moving) dropCard(b, m, d.cell.lane, d.cell.col, w.y)
+			selectMany(moving)
 		}
 		return
 	}
@@ -992,6 +1111,12 @@ window.addEventListener('keydown', (e) => {
 	if (mod && e.key.toLowerCase() === 's') {
 		e.preventDefault()
 		void save()
+		return
+	}
+	if (mod && e.key.toLowerCase() === 'a') {
+		e.preventDefault()
+		const b = selected ? blockOf(selected) : doc.blocks[0]
+		if (b) selectMany(b.nodes.filter((n) => !n.dummy))
 		return
 	}
 	if (e.key === 'f' && !mod) {
@@ -1288,8 +1413,18 @@ function refreshCtx() {
 		`<button data-act="dup" title="Дублировать">${dupIcon}</button>` +
 		`<button data-act="del" class="danger" title="Удалить">${delIcon}</button>`
 
-	const p = view.nodeTopScreen(n)
-	if (p) place(p.x, p.y)
+	// При группе панель встаёт над всем выделением, а не над последним узлом:
+	// иначе она прыгает в сторону от того, что человек видит выбранным.
+	let left = Infinity
+	let right = -Infinity
+	let top = Infinity
+	for (const m of selection) {
+		left = Math.min(left, m.ax)
+		right = Math.max(right, m.ax + m.aw)
+		top = Math.min(top, m.ay)
+	}
+	const p = view.worldToScreen((left + right) / 2, top)
+	place(p.x, p.y)
 }
 
 /**
@@ -1456,6 +1591,8 @@ hint.innerHTML = `
   <b>Доска:</b> тянуть карточку между колонками<br>
   <b>Гант:</b> тянуть полосу — даты, правый край — длительность<br>
   <b>Sequence:</b> тянуть сообщение вверх-вниз — порядок<br>
+  <b>Выделение:</b> <kbd>⇧</kbd>+клик — добавить · <kbd>⇧</kbd>+тянуть фон — рамка ·
+  <kbd>⌘A</kbd> — всё<br>
   <b>Общее:</b> двойной клик — правка · <kbd>⇧Enter</kbd> перенос строки ·
   <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
   <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
@@ -1515,6 +1652,7 @@ function applyFromText() {
 	const keepUid = selected?.uid ?? null
 	const next = parseDoc(ta.value)
 	doc = next
+	selection = []
 	selected = null
 	selectedEdge = null
 	// Камеру не трогаем: человек печатает и смотрит на то же место.
