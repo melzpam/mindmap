@@ -8,10 +8,10 @@ import type { Block, Deco, Rect } from '../types'
  * размер блока здесь вычисляется, а не измеряется по тексту.
  */
 
-const ROW_H = 34
+const ROW_H = 32
 const ROW_GAP = 8
 const SECTION_GAP = 16
-const LABEL_W = 170
+const LABEL_W = 172
 const AXIS_H = 28
 const MIN_PX_DAY = 3
 const MAX_PX_DAY = 60

@@ -1,23 +1,66 @@
+/*
+ * Оформление построено на семантических ролях, а не на конкретных цветах.
+ * Правило простое: ниже не должно быть ни одного hex — только var(--role).
+ * Тогда смена шкуры это замена одной таблицы, а не вычёсывание значений
+ * по всему файлу.
+ *
+ * Роли, пороги контраста, токены штриха и шаг сетки взяты из системы
+ * diagram-design; разбор — в docs/diagram-types.md.
+ */
+
+/* ── токены ────────────────────────────────────────────────────────────── */
+
+.skin-dark {
+	--paper: #2d3142;
+	--paper-2: #393e53;
+	--ink: #f5f5f5;
+	--muted: #bfc0c0;
+	--soft: #949eb2;
+	--rule: rgb(245 245 245 / 0.12);
+	--rule-solid: rgb(191 192 192 / 0.25);
+	--accent: #f08a59;
+	--accent-tint: rgb(240 138 89 / 0.1);
+	--link: #739fdf;
+
+	/* Производные. Правило инверсии: те же прозрачности, RGB наоборот. */
+	--fill-node: rgb(245 245 245 / 0.05);
+	--fill-hover: rgb(245 245 245 / 0.09);
+	--dots: rgb(245 245 245 / 0.1);
+}
+
+.skin-light {
+	--paper: #f5f5f5;
+	--paper-2: #ececec;
+	--ink: #2d3142;
+	--muted: #4f5d75;
+	--soft: #5a6580;
+	--rule: rgb(45 49 66 / 0.12);
+	--rule-solid: #bfc0c0;
+	--accent: #bf4520;
+	--accent-tint: rgb(191 69 32 / 0.08);
+	--link: #2e5aa8;
+
+	--fill-node: rgb(45 49 66 / 0.05);
+	--fill-hover: rgb(45 49 66 / 0.09);
+	--dots: rgb(45 49 66 / 0.1);
+}
+
 :root {
-	--bg: #0e1014;
-	--grid: #1a1f28;
-	--ink: #e8ecf3;
-	--ink-dim: #8b94a6;
-	--line: #697691;
-	--panel: #161a21;
-	--panel-br: #262c38;
+	/* Шаг 4 — жёсткое правило системы: каждый размер и зазор кратен четырём. */
+	--stroke-thin: 0.8px;
+	--stroke-default: 1px;
+	--stroke-strong: 1.2px;
+	--radius-sm: 4px;
+	--radius-md: 6px;
+	--radius-lg: 8px;
+	--grid: 4px;
 
-	--d0: #7c5cff;
-	--d1: #3b82f6;
-	--d2: #14b8a6;
-	--d3: #f59e0b;
-	--d4: #ec4899;
-	--d5: #8b5cf6;
-	--d6: #64748b;
-
-	--flow: #2a3340;
-	--flow-br: #3d4a5c;
-	--accent: #7c5cff;
+	/* Три семейства, не больше. Веб-шрифты не подключаются: приложение
+	   работает без сети, поэтому каждый стек заканчивается системным
+	   начертанием, а установленные Geist и Instrument Serif подхватятся сами. */
+	--font-title: "Instrument Serif", "Noto Serif", Georgia, serif;
+	--font-sans: "Geist", ui-sans-serif, -apple-system, system-ui, sans-serif;
+	--font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 * {
@@ -28,9 +71,7 @@ html,
 body {
 	margin: 0;
 	height: 100%;
-	background: var(--bg);
-	color: var(--ink);
-	font: 14px/1.4 ui-sans-serif, -apple-system, "Inter", "Segoe UI", system-ui, sans-serif;
+	font: 400 13px/1.45 var(--font-sans);
 	overscroll-behavior: none;
 }
 
@@ -38,6 +79,9 @@ body {
 	position: fixed;
 	inset: 0;
 	overflow: hidden;
+	background: var(--paper);
+	color: var(--ink);
+	--pane: 0px;
 }
 
 /* ── холст ─────────────────────────────────────────────────────────────── */
@@ -45,9 +89,9 @@ body {
 .mm-host {
 	position: absolute;
 	inset: 0;
+	right: var(--pane);
 	overflow: hidden;
-	cursor: default;
-	background-image: radial-gradient(var(--grid) 1px, transparent 1px);
+	background-image: radial-gradient(var(--dots) 1px, transparent 1px);
 	background-position: 0 0;
 	touch-action: none;
 	user-select: none;
@@ -55,6 +99,11 @@ body {
 
 .mm-host.panning {
 	cursor: grabbing;
+}
+
+.mm-host.dragging-node,
+.mm-host.dragging-node * {
+	cursor: grabbing !important;
 }
 
 .mm-world {
@@ -71,34 +120,87 @@ body {
 	pointer-events: none;
 }
 
-.mm-edge {
-	fill: none;
-	stroke: var(--line);
-	stroke-width: 2;
-	stroke-linecap: round;
-}
-
-.mm-edge[data-style="dashed"] {
-	stroke-dasharray: 7 6;
-}
-
-.mm-edge[data-style="thick"] {
-	stroke-width: 3.5;
-	stroke: #6b7a94;
-}
-
-.mm-head {
-	fill: var(--line);
-	stroke: none;
-}
-
 .mm-nodes,
-.mm-labels {
+.mm-labels,
+.mm-handles {
 	position: absolute;
 	top: 0;
 	left: 0;
 	width: 0;
 	height: 0;
+}
+
+/* ── связи ─────────────────────────────────────────────────────────────── */
+
+.mm-edge {
+	fill: none;
+	stroke: var(--muted);
+	stroke-width: var(--stroke-strong);
+	stroke-linecap: round;
+}
+
+.mm-edge[data-style="dashed"] {
+	stroke-dasharray: 4 3;
+}
+
+.mm-edge[data-style="thick"] {
+	stroke-width: calc(var(--stroke-strong) * 2);
+}
+
+.mm-edge.sel {
+	stroke: var(--accent);
+	stroke-width: calc(var(--stroke-strong) * 2);
+}
+
+.mm-head {
+	fill: var(--muted);
+	stroke: none;
+}
+
+/* Широкая прозрачная копия ребра: попадание ловит браузер, считать
+   расстояние до кривой вручную не приходится. */
+.mm-edge-hit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 16;
+	pointer-events: stroke;
+	cursor: pointer;
+}
+
+.mm-preview,
+.mm-stub {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: calc(var(--stroke-strong) * 2);
+	stroke-linecap: round;
+	pointer-events: none;
+}
+
+.mm-preview {
+	stroke-dasharray: 6 5;
+}
+
+.mm-label {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: max-content;
+	padding: 2px 6px;
+	border-radius: var(--radius-sm);
+	background: var(--paper);
+	color: var(--soft);
+	font: 400 9px/1.3 var(--font-mono);
+	letter-spacing: 0.06em;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.mm-label.editing {
+	pointer-events: all;
+	background: var(--paper-2);
+	outline: var(--stroke-strong) solid var(--accent);
+	cursor: text;
+	user-select: text;
 }
 
 /* ── узлы ──────────────────────────────────────────────────────────────── */
@@ -110,37 +212,35 @@ body {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	/* Узлы абсолютны внутри контейнера нулевой ширины, поэтому auto-ширина
-	   схлопнулась бы в минимум. max-content считает ширину по тексту. */
+	/* Абсолютный блок внутри контейнера нулевой ширины схлопнулся бы
+	   в минимум, поэтому ширину считает max-content. */
 	width: max-content;
 	max-width: 260px;
-	min-height: 38px;
-	padding: 9px 15px;
+	min-height: 36px;
+	padding: 8px 12px;
 	transform-origin: 50% 50%;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	text-align: center;
 	cursor: default;
-	background: var(--flow);
+	background: var(--fill-node);
 	color: var(--ink);
-	border-radius: 10px;
-	box-shadow:
-		inset 0 0 0 1.5px var(--flow-br),
-		0 2px 10px rgb(0 0 0 / 0.32);
-	transition: box-shadow 0.14s ease, background 0.14s ease;
+	border: var(--stroke-strong) solid var(--muted);
+	border-radius: var(--radius-md);
+	font: 600 12px/1.35 var(--font-sans);
+	transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .mm-node:hover {
-	box-shadow:
-		inset 0 0 0 1.5px var(--accent),
-		0 4px 16px rgb(0 0 0 / 0.42);
+	background: var(--fill-hover);
+	border-color: var(--muted);
 }
 
+/* Выделение контуром: он не входит в размер блока и не сдвигает раскладку. */
 .mm-node.selected {
-	box-shadow:
-		inset 0 0 0 2px var(--accent),
-		0 0 0 4px rgb(124 92 255 / 0.22),
-		0 4px 16px rgb(0 0 0 / 0.42);
+	border-color: var(--accent);
+	outline: var(--stroke-strong) solid var(--accent);
+	outline-offset: 2px;
 }
 
 .mm-node[contenteditable="true"] {
@@ -152,245 +252,226 @@ body {
 	pointer-events: none;
 }
 
-/* Глубина mindmap красит узел — читается структура, а не только связи. */
-.mm-node[data-kind="mindmap"][data-depth="0"] {
-	background: var(--d0);
-	box-shadow: 0 3px 14px rgb(124 92 255 / 0.4);
-	font-weight: 600;
-	font-size: 15px;
-}
-.mm-node[data-depth="1"] { --tint: var(--d1); }
-.mm-node[data-depth="2"] { --tint: var(--d2); }
-.mm-node[data-depth="3"] { --tint: var(--d3); }
-.mm-node[data-depth="4"] { --tint: var(--d4); }
-.mm-node[data-depth="5"] { --tint: var(--d5); }
-.mm-node[data-depth="6"] { --tint: var(--d6); }
-
-.mm-node[data-kind="mindmap"][data-shape="round"]:not([data-depth="0"]) {
-	background: color-mix(in oklab, var(--tint, var(--d6)) 16%, var(--flow));
-	box-shadow:
-		inset 0 0 0 1.5px color-mix(in oklab, var(--tint, var(--d6)) 55%, transparent),
-		0 2px 10px rgb(0 0 0 / 0.32);
+.mm-text code {
+	padding: 0 3px;
+	border-radius: var(--radius-sm);
+	background: var(--fill-hover);
+	font: 400 0.92em var(--font-mono);
 }
 
-/* Формы алгоритмических схем. clip-path съедает рамку, поэтому у таких
-   фигур заливка плотная, а контур не рисуется — иначе он обрежется. */
+/* Формы. clip-path срезает рамку, поэтому у таких фигур контур не рисуется —
+   роль обводки берёт на себя более плотная заливка. */
 .mm-node[data-shape="rect"] {
-	border-radius: 5px;
-}
-
-.mm-node[data-kind="flow"][data-shape="round"],
-.mm-node[data-kind="flow"][data-shape="rect"] {
-	background: var(--flow);
-	box-shadow:
-		inset 0 0 0 1.5px var(--flow-br),
-		0 2px 10px rgb(0 0 0 / 0.32);
+	border-radius: var(--radius-sm);
 }
 
 .mm-node[data-shape="stadium"] {
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--d2) 26%, var(--flow));
-	box-shadow:
-		inset 0 0 0 1.5px color-mix(in oklab, var(--d2) 60%, transparent),
-		0 2px 10px rgb(0 0 0 / 0.32);
 }
 
 .mm-node[data-shape="circle"] {
 	border-radius: 50%;
-	padding: 14px;
+	padding: 12px;
 }
 
 .mm-node[data-shape="diamond"] {
 	clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
-	padding: 20px 34px;
-	background: color-mix(in oklab, var(--d3) 30%, var(--flow));
-	box-shadow: none;
+	padding: 20px 32px;
+	border: none;
+	background: var(--accent-tint);
 }
 
 .mm-node[data-shape="parallelogram"] {
 	clip-path: polygon(13% 0%, 100% 0%, 87% 100%, 0% 100%);
-	padding: 10px 28px;
-	background: color-mix(in oklab, var(--d1) 26%, var(--flow));
-	box-shadow: none;
+	padding: 8px 28px;
+	border: none;
+	background: var(--fill-hover);
 }
 
 .mm-node[data-shape="hexagon"] {
 	clip-path: polygon(12% 0%, 88% 0%, 100% 50%, 88% 100%, 12% 100%, 0% 50%);
-	padding: 10px 26px;
-	background: color-mix(in oklab, var(--d5) 26%, var(--flow));
-	box-shadow: none;
+	padding: 8px 24px;
+	border: none;
+	background: var(--fill-hover);
 }
 
-/* Свёрнутая ветка: точка-индикатор, что внутри что-то есть. */
-.mm-node.mm-collapsed::after {
-	content: "";
-	position: absolute;
-	right: -7px;
-	top: 50%;
-	width: 9px;
-	height: 9px;
-	border-radius: 50%;
-	background: var(--accent);
-	transform: translateY(-50%);
-	box-shadow: 0 0 0 3px var(--bg);
-}
-
-.mm-label {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: max-content;
-	padding: 2px 7px;
-	border-radius: 5px;
-	background: var(--bg);
-	color: var(--ink-dim);
-	font-size: 11.5px;
-	white-space: nowrap;
-	pointer-events: none;
-}
-
-/* ── панель ────────────────────────────────────────────────────────────── */
-
-.bar {
-	position: absolute;
-	z-index: 10;
-	display: flex;
-	gap: 6px;
-	align-items: center;
-	padding: 7px 9px;
-	border-radius: 11px;
-	background: color-mix(in oklab, var(--panel) 92%, transparent);
-	border: 1px solid var(--panel-br);
-	backdrop-filter: blur(8px);
-	box-shadow: 0 8px 28px rgb(0 0 0 / 0.4);
-}
-
-.bar.top {
-	top: 12px;
-	left: 12px;
-}
-
-.bar.bottom {
-	bottom: 12px;
-	left: 50%;
-	transform: translateX(-50%);
-}
-
-.bar button {
-	padding: 5px 10px;
-	border-radius: 7px;
-	border: 1px solid transparent;
-	background: transparent;
-	color: var(--ink);
-	font: inherit;
+/* Корень карты — единственный фокальный элемент, поэтому акцент. */
+.mm-node[data-kind="mindmap"][data-depth="0"] {
+	background: var(--accent-tint);
+	border-color: var(--accent);
 	font-size: 13px;
-	cursor: pointer;
 }
 
-.bar button:hover {
-	background: #222836;
-	border-color: var(--panel-br);
+.mm-node[data-kind="sequence"] {
+	font-weight: 600;
 }
 
-.bar .sep {
-	width: 1px;
-	height: 20px;
-	background: var(--panel-br);
-}
-
-.bar .stat {
-	color: var(--ink-dim);
-	font-size: 12px;
-	font-variant-numeric: tabular-nums;
-	padding: 0 4px;
-}
-
-.hint {
-	position: absolute;
-	right: 12px;
-	bottom: 12px;
-	z-index: 10;
-	max-width: 290px;
-	padding: 10px 12px;
-	border-radius: 10px;
-	background: color-mix(in oklab, var(--panel) 92%, transparent);
-	border: 1px solid var(--panel-br);
-	color: var(--ink-dim);
-	font-size: 12px;
-	line-height: 1.6;
-}
-
-.hint b {
-	color: var(--ink);
+/* Полоса Ганта: ширину задаёт длительность, текст её не растягивает. */
+.mm-node[data-kind="gantt"] {
+	width: auto !important;
+	max-width: none;
+	justify-content: flex-start;
+	padding: 0 8px;
+	white-space: nowrap;
+	overflow: hidden;
+	border-radius: var(--radius-sm);
 	font-weight: 500;
 }
 
-kbd {
-	padding: 1px 5px;
-	border-radius: 4px;
-	background: #222836;
-	border: 1px solid var(--panel-br);
-	font: inherit;
-	font-size: 11px;
-	color: var(--ink);
+/* Явно заданный цвет перекрывает всё: это выбор автора схемы. */
+.mm-node[data-color] {
+	background: var(--nfill) !important;
+	border-color: var(--nstroke) !important;
 }
 
-/* ── интерактив схем ───────────────────────────────────────────────────── */
+.mm-node[data-color][data-shape="diamond"],
+.mm-node[data-color][data-shape="parallelogram"],
+.mm-node[data-color][data-shape="hexagon"] {
+	border: none !important;
+}
 
-/* Широкая прозрачная копия ребра: попадание курсора ловит браузер,
-   считать расстояние до кривой вручную не приходится. */
-.mm-edge-hit {
+/* Свёрнутая ветка: точка-признак, что внутри что-то есть. */
+.mm-node.mm-collapsed::after {
+	content: "";
+	position: absolute;
+	right: -6px;
+	top: 50%;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--accent);
+	transform: translateY(-50%);
+	box-shadow: 0 0 0 2px var(--paper);
+}
+
+/* ── оформление «ветки»: текст без рамок, цвет по ветви ────────────────── */
+
+.mm-host.theme-branch .mm-node[data-kind="mindmap"] {
+	background: none;
+	border-color: transparent;
+	padding: 2px 6px;
+	min-height: 0;
+	font: 500 15px/1.3 var(--font-sans);
+}
+
+.mm-host.theme-branch .mm-node[data-kind="mindmap"][data-depth="0"] {
+	padding: 14px 18px;
+	font: 400 20px/1.2 var(--font-title);
+	background: var(--accent-tint);
+	border: var(--stroke-strong) solid var(--accent);
+	border-radius: var(--radius-sm);
+}
+
+.mm-host.theme-branch .mm-node[data-kind="mindmap"]:hover {
+	background: none;
+	border-color: transparent;
+	color: var(--accent);
+}
+
+.mm-host.theme-branch .mm-node[data-kind="mindmap"].selected {
+	background: none;
+	border-color: transparent;
+	outline: var(--stroke-strong) solid var(--accent);
+}
+
+/* ── украшения: линии жизни, полосы секций, шкала ──────────────────────── */
+
+.mm-d-line {
+	stroke: var(--soft);
+	stroke-width: var(--stroke-default);
+}
+
+.mm-d-line.dashed {
+	stroke-dasharray: 4 3;
+}
+
+.mm-d-band {
+	fill: var(--fill-node);
+}
+
+.mm-d-band.odd {
+	fill: var(--fill-hover);
+}
+
+.mm-d-frame {
 	fill: none;
-	stroke: transparent;
-	stroke-width: 16;
-	pointer-events: stroke;
-	cursor: pointer;
+	stroke: var(--soft);
+	stroke-width: var(--stroke-default);
 }
 
-.mm-edges {
-	pointer-events: none;
+.mm-d-text {
+	fill: var(--ink);
+	font: 500 11px var(--font-sans);
 }
 
-.mm-edges .mm-edge-hit {
-	pointer-events: stroke;
+/* Оси и подписи строк — технический регистр, поэтому моноширинный. */
+.mm-d-text.dim {
+	fill: var(--soft);
+	font: 400 9px var(--font-mono);
+	letter-spacing: 0.06em;
 }
 
-.mm-edge.sel {
-	stroke: var(--accent);
-	stroke-width: 3;
-}
+/* ── перетаскивание ────────────────────────────────────────────────────── */
 
-.mm-preview {
-	fill: none;
-	stroke: var(--accent);
-	stroke-width: 2.5;
-	stroke-dasharray: 6 5;
-	pointer-events: none;
-}
-
-.mm-handles {
+.mm-ghost {
 	position: absolute;
 	top: 0;
 	left: 0;
-	width: 0;
-	height: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 8px 12px;
+	text-align: center;
+	white-space: pre-wrap;
+	background: var(--fill-hover);
+	color: var(--ink);
+	border: var(--stroke-strong) solid var(--accent);
+	border-radius: var(--radius-md);
+	font: 600 12px/1.35 var(--font-sans);
+	opacity: 0.7;
+	pointer-events: none;
+}
+
+.mm-host.theme-branch .mm-ghost {
+	background: none;
+	border-color: transparent;
+	font: 500 15px/1.3 var(--font-sans);
+}
+
+.mm-dropline {
+	position: absolute;
+	top: 0;
+	left: 0;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--accent);
+	pointer-events: none;
+}
+
+.mm-node.dragging {
+	opacity: 0.35;
+}
+
+.mm-node.droptarget {
+	border-color: var(--accent) !important;
+	outline: calc(var(--stroke-strong) * 2) solid var(--accent-tint);
 }
 
 .mm-handle {
 	position: absolute;
 	top: 0;
 	left: 0;
-	width: 11px;
-	height: 11px;
+	width: 10px;
+	height: 10px;
 	border-radius: 50%;
-	background: #6b8afd;
+	background: var(--accent);
 	cursor: pointer;
 	transform-origin: 50% 50%;
-	transition: transform 0.12s ease, background 0.12s ease;
+	transition: background 0.12s ease;
 }
 
+/* Площадь нажатия больше самой точки: попасть мышью в 10 пикселей трудно. */
 .mm-handle::after {
-	/* Площадь нажатия больше самой точки: попасть мышью в 11 пикселей трудно. */
 	content: "";
 	position: absolute;
 	inset: -7px;
@@ -398,29 +479,75 @@ kbd {
 }
 
 .mm-handle:hover {
-	background: #93aaff;
+	background: var(--link);
 }
 
-.mm-node.droptarget {
-	box-shadow:
-		inset 0 0 0 2.5px #22c55e,
-		0 0 0 5px rgb(34 197 94 / 0.22) !important;
+/* ── панели ────────────────────────────────────────────────────────────── */
+
+.bar,
+.hint,
+.ctx {
+	position: absolute;
+	z-index: 10;
+	background: var(--paper-2);
+	border: var(--stroke-default) solid var(--rule);
+	border-radius: var(--radius-lg);
+}
+
+.bar {
+	display: flex;
+	gap: var(--grid);
+	align-items: center;
+	padding: 6px 8px;
+	top: 12px;
+	left: 12px;
+}
+
+.bar button,
+.ctx button {
+	border: var(--stroke-default) solid transparent;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	cursor: pointer;
+}
+
+.bar button {
+	padding: 4px 8px;
+	border-radius: var(--radius-sm);
+	font-size: 12px;
+}
+
+.bar button:hover,
+.ctx button:hover {
+	background: var(--fill-hover);
+	border-color: var(--rule);
+}
+
+.bar .sep,
+.ctx .sep {
+	width: 1px;
+	height: 18px;
+	margin: 0 2px;
+	background: var(--rule-solid);
+}
+
+.bar .stat {
+	padding: 0 var(--grid);
+	color: var(--soft);
+	font: 400 10px var(--font-mono);
+	letter-spacing: 0.06em;
+	font-variant-numeric: tabular-nums;
 }
 
 /* ── панель выделенного узла ───────────────────────────────────────────── */
 
 .ctx {
-	position: absolute;
 	z-index: 20;
 	display: none;
 	gap: 3px;
 	align-items: center;
-	padding: 5px 6px;
-	border-radius: 10px;
-	background: color-mix(in oklab, var(--panel) 95%, transparent);
-	border: 1px solid var(--panel-br);
-	box-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
-	backdrop-filter: blur(8px);
+	padding: 4px 5px;
 }
 
 .ctx.on {
@@ -430,39 +557,27 @@ kbd {
 .ctx button {
 	display: grid;
 	place-items: center;
-	width: 28px;
-	height: 26px;
+	width: 26px;
+	height: 24px;
 	padding: 0;
-	border-radius: 6px;
-	border: 1px solid transparent;
-	background: transparent;
-	color: var(--ink-dim);
-	cursor: pointer;
+	border-radius: var(--radius-sm);
+	color: var(--soft);
 }
 
 .ctx button:hover {
-	background: #222836;
 	color: var(--ink);
 }
 
 .ctx button.on {
-	background: #2b2250;
+	background: var(--accent-tint);
 	border-color: var(--accent);
 	color: var(--ink);
 }
 
 .ctx button.wide {
 	width: auto;
-	padding: 0 9px;
-	font: inherit;
-	font-size: 12px;
-}
-
-.ctx .sep {
-	width: 1px;
-	height: 18px;
-	margin: 0 2px;
-	background: var(--panel-br);
+	padding: 0 8px;
+	font: 500 11px var(--font-mono);
 }
 
 .ctx svg {
@@ -474,78 +589,67 @@ kbd {
 }
 
 .ctx .danger:hover {
-	background: #4a1f2a;
-	color: #fca5a5;
+	color: var(--accent);
 }
 
-.mm-label.editing {
-	pointer-events: all;
-	background: var(--panel);
-	outline: 2px solid var(--accent);
-	cursor: text;
-	user-select: text;
-}
-
-/* ── перетаскивание ────────────────────────────────────────────────────── */
-
-/* Призрак повторяет оформление узла — к нему применяются те же правила
-   по data-shape и data-depth, — но полупрозрачен и не ловит мышь. */
-.mm-ghost {
-	position: absolute;
-	top: 0;
-	left: 0;
+.ctx-colors {
 	display: flex;
+	gap: 3px;
 	align-items: center;
-	justify-content: center;
-	padding: 9px 15px;
-	box-sizing: border-box;
-	text-align: center;
-	white-space: pre-wrap;
-	border-radius: 10px;
-	background: var(--flow);
+}
+
+.ctx-colors button {
+	width: 18px;
+	height: 18px;
+	min-width: 18px;
+	padding: 0;
+	border-radius: 50%;
+	border: var(--stroke-strong) solid var(--sw-stroke, transparent);
+	background: var(--sw-fill, transparent);
+}
+
+.ctx-colors button.on {
+	outline: var(--stroke-strong) solid var(--ink);
+	outline-offset: 2px;
+}
+
+.ctx-colors button.none {
+	background: var(--fill-node);
+	border-color: var(--rule-solid);
+}
+
+/* ── подсказка ─────────────────────────────────────────────────────────── */
+
+.hint {
+	right: 12px;
+	bottom: 12px;
+	max-width: 290px;
+	padding: 10px 12px;
+	color: var(--soft);
+	font-size: 11px;
+	line-height: 1.65;
+}
+
+.hint b {
 	color: var(--ink);
-	box-shadow: inset 0 0 0 1.5px var(--flow-br);
-	opacity: 0.72;
-	pointer-events: none;
+	font-weight: 500;
 }
 
-.mm-stub {
-	fill: none;
-	stroke: var(--accent);
-	stroke-width: 2.5;
-	stroke-linecap: round;
-	pointer-events: none;
+.hint code {
+	font: 400 10px var(--font-mono);
+	color: var(--muted);
 }
 
-.mm-dropline {
-	position: absolute;
-	top: 0;
-	left: 0;
-	height: 3px;
-	border-radius: 2px;
-	background: #22c55e;
-	box-shadow: 0 0 0 3px rgb(34 197 94 / 0.22);
-	pointer-events: none;
+kbd {
+	padding: 1px 4px;
+	border-radius: var(--radius-sm);
+	background: var(--fill-hover);
+	border: var(--stroke-default) solid var(--rule);
+	font: 500 10px var(--font-mono);
+	color: var(--ink);
 }
 
-.mm-node.dragging {
-	opacity: 0.4;
-}
-
-.mm-host.dragging-node,
-.mm-host.dragging-node * {
-	cursor: grabbing !important;
-}
-
-/* ── панель markdown ───────────────────────────────────────────────────── */
-
-#app {
-	--pane: 0px;
-}
-
-.mm-host {
-	right: var(--pane);
-}
+/* ── редактор markdown ─────────────────────────────────────────────────── */
 
 .mdpane {
 	position: absolute;
@@ -556,8 +660,8 @@ kbd {
 	display: none;
 	flex-direction: column;
 	width: var(--pane);
-	background: #0b0d11;
-	border-left: 1px solid var(--panel-br);
+	background: var(--paper-2);
+	border-left: var(--stroke-default) solid var(--rule);
 }
 
 .mdpane.on {
@@ -575,192 +679,51 @@ kbd {
 }
 
 .mdpane-grip:hover {
-	background: linear-gradient(to right, transparent, rgb(124 92 255 / 0.35), transparent);
+	background: var(--accent-tint);
 }
 
 .mdpane-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 9px 12px;
-	border-bottom: 1px solid var(--panel-br);
-	color: var(--ink-dim);
-	font-size: 12px;
-	letter-spacing: 0.04em;
+	padding: 8px 12px;
+	border-bottom: var(--stroke-default) solid var(--rule);
+	color: var(--soft);
+	font: 500 8px var(--font-mono);
+	letter-spacing: 0.18em;
 	text-transform: uppercase;
 }
 
 .mdpane-head button {
-	padding: 2px 7px;
+	padding: 2px 6px;
 	border: none;
-	border-radius: 5px;
+	border-radius: var(--radius-sm);
 	background: transparent;
-	color: var(--ink-dim);
+	color: var(--soft);
 	font: inherit;
+	letter-spacing: 0;
 	cursor: pointer;
 }
 
 .mdpane-head button:hover {
-	background: #222836;
+	background: var(--fill-hover);
 	color: var(--ink);
 }
 
 .mdpane textarea {
 	flex: 1;
-	padding: 14px 16px;
+	padding: 12px 16px;
 	border: none;
 	outline: none;
 	resize: none;
 	background: transparent;
-	color: #c8d2e0;
-	font: 13px/1.65 ui-monospace, "SF Mono", Menlo, monospace;
+	color: var(--ink);
+	font: 400 12px/1.7 var(--font-mono);
 	tab-size: 2;
 	white-space: pre;
 	overflow: auto;
 }
 
 .mdpane textarea::selection {
-	background: rgb(124 92 255 / 0.4);
-}
-
-/* Явно заданный цвет перекрывает окраску по форме и по глубине. */
-.mm-node[data-color] {
-	background: var(--nfill) !important;
-	color: var(--ntext) !important;
-	box-shadow:
-		inset 0 0 0 1.5px var(--nstroke),
-		0 2px 10px rgb(0 0 0 / 0.32) !important;
-}
-
-.mm-node[data-color][data-shape="diamond"],
-.mm-node[data-color][data-shape="parallelogram"],
-.mm-node[data-color][data-shape="hexagon"] {
-	box-shadow: none !important;
-}
-
-.ctx-colors {
-	display: flex;
-	gap: 4px;
-	align-items: center;
-}
-
-.ctx-colors button {
-	width: 19px;
-	height: 19px;
-	min-width: 19px;
-	padding: 0;
-	border-radius: 50%;
-	border: 1.5px solid var(--sw-stroke, transparent);
-	background: var(--sw-fill, transparent);
-}
-
-.ctx-colors button.on {
-	outline: 2px solid var(--ink);
-	outline-offset: 1.5px;
-}
-
-.ctx-colors button.none {
-	background:
-		linear-gradient(45deg, transparent 44%, #8b94a6 44%, #8b94a6 56%, transparent 56%),
-		var(--flow);
-	border-color: var(--flow-br);
-}
-
-/* ── оформление «ветки»: текст без рамок, цвет по ветви ────────────────── */
-
-.mm-host.theme-branch .mm-node[data-kind="mindmap"] {
-	background: none !important;
-	box-shadow: none !important;
-	padding: 2px 6px;
-	min-height: 0;
-	font-size: 16px;
-	color: var(--ink);
-}
-
-/* Корень остаётся плашкой: это якорь всей карты. */
-.mm-host.theme-branch .mm-node[data-kind="mindmap"][data-depth="0"] {
-	padding: 16px 20px;
-	font-size: 20px;
-	font-weight: 500;
-	background: var(--flow) !important;
-	box-shadow: inset 0 0 0 1.5px #7fa2d8 !important;
-	border-radius: 3px;
-}
-
-.mm-host.theme-branch .mm-node[data-kind="mindmap"]:hover {
-	box-shadow: none !important;
-	color: #fff;
-}
-
-.mm-host.theme-branch .mm-node[data-kind="mindmap"].selected {
-	box-shadow: none !important;
-	outline: 2px solid var(--branch, var(--accent));
-	outline-offset: 2px;
-	border-radius: 4px;
-}
-
-/* Связи рисуются встык к тексту, поэтому им нужны круглые торцы. */
-.mm-host.theme-branch .mm-edge {
-	stroke-linecap: round;
-}
-
-.mm-host.theme-branch .mm-ghost {
-	background: none;
-	box-shadow: none;
-	opacity: 0.6;
-}
-
-/* ── украшения: линии жизни, полосы секций, шкала ──────────────────────── */
-
-.mm-d-line {
-	stroke: var(--line);
-	stroke-width: 1.4;
-	opacity: 0.85;
-}
-
-.mm-d-line.dashed {
-	stroke-dasharray: 5 6;
-}
-
-.mm-d-band {
-	fill: #ffffff;
-	opacity: 0.025;
-}
-
-.mm-d-band.odd {
-	opacity: 0.05;
-}
-
-.mm-d-frame {
-	fill: none;
-	stroke: var(--line);
-	stroke-width: 1.2;
-}
-
-.mm-d-text {
-	fill: var(--ink);
-	font: 500 12px ui-sans-serif, system-ui, sans-serif;
-}
-
-.mm-d-text.dim {
-	fill: var(--ink-dim);
-	font-size: 11px;
-	font-weight: 400;
-}
-
-/* Полоса Ганта: ширина задаётся длительностью, поэтому текст не должен
-   её растягивать — он просто обрезается. */
-.mm-node[data-kind="gantt"] {
-	width: auto !important;
-	max-width: none;
-	justify-content: flex-start;
-	padding: 0 10px;
-	font-size: 12px;
-	white-space: nowrap;
-	overflow: hidden;
-	border-radius: 5px;
-}
-
-.mm-node[data-kind="sequence"] {
-	font-weight: 500;
+	background: var(--accent-tint);
 }
