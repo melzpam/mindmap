@@ -4,12 +4,15 @@ import { History } from './history'
 import {
 	addFlowBlock,
 	addFlowNode,
+	assignUids,
 	connect,
 	disconnect,
 	makeNode,
 	parseDoc,
+	rebuildTree,
 	removeFlowNode,
 	serializeDoc,
+	subtreeUids,
 } from './md'
 import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types'
 import { View } from './view'
@@ -37,18 +40,18 @@ function blockOfEdge(e: Edge): Block | null {
 	return null
 }
 function nodeById(id: string): Node | null {
-	for (const b of doc.blocks) for (const n of b.nodes) if (n.id === id) return n
+	for (const b of doc.blocks) for (const n of b.nodes) if (n.uid === id) return n
 	return null
 }
 function edgeById(id: string): Edge | null {
-	for (const b of doc.blocks) for (const e of b.edges) if (e.id === id) return e
+	for (const b of doc.blocks) for (const e of b.edges) if (e.uid === id) return e
 	return null
 }
 
 // ───────────────────────────── выделение ─────────────────────────────────────
 
 function select(n: Node | null) {
-	if (selected) view.elementOf(selected.id)?.classList.remove('selected')
+	if (selected) view.elementOf(selected.uid)?.classList.remove('selected')
 	selected = n
 	selectedEdge = null
 	view.selectEdge(null)
@@ -59,11 +62,11 @@ function select(n: Node | null) {
 }
 
 function selectEdge(e: Edge | null) {
-	if (selected) view.elementOf(selected.id)?.classList.remove('selected')
+	if (selected) view.elementOf(selected.uid)?.classList.remove('selected')
 	selected = null
 	view.showHandles(null)
 	selectedEdge = e
-	view.selectEdge(e?.id ?? null)
+	view.selectEdge(e?.uid ?? null)
 	refreshCtx()
 }
 
@@ -72,9 +75,13 @@ function selectEdge(e: Edge | null) {
 function mutate(fn: () => void, mergeKey?: string) {
 	history.push(doc, mergeKey)
 	fn()
+	// uid карты зависит от места в дереве, поэтому после любой перестройки
+	// их надо проставить заново — иначе DOM переиспользуется не для тех узлов.
+	assignUids(doc.blocks)
 	view.relayout(true)
 	refreshCtx()
 	updateStats()
+	syncTextFromDoc()
 }
 
 function applyDoc(next: Doc, fit = false) {
@@ -85,6 +92,7 @@ function applyDoc(next: Doc, fit = false) {
 	if (fit) view.zoomToFit()
 	refreshCtx()
 	updateStats()
+	syncTextFromDoc()
 }
 
 function undo() {
@@ -169,10 +177,31 @@ function setShape(n: Node, shape: NodeShape) {
 	select(n)
 }
 
+/** Возврат схемы к автоматической раскладке: ручные координаты выбрасываются. */
+function relayoutBlock(b: Block) {
+	if (!b.manual) return
+	mutate(() => {
+		b.manual = false
+		for (const n of b.nodes) {
+			n.mx = undefined
+			n.my = undefined
+		}
+	})
+}
+
 function setDirection(b: Block, dir: FlowDirection) {
 	if (b.dir === dir) return
 	mutate(() => {
 		b.dir = dir
+		// Направление задаёт поток слоёв, поэтому смена направления возвращает
+		// схему к автоматической раскладке — иначе кнопка не делала бы ничего.
+		if (b.manual) {
+			b.manual = false
+			for (const n of b.nodes) {
+				n.mx = undefined
+				n.my = undefined
+			}
+		}
 	})
 }
 
@@ -206,13 +235,13 @@ function deleteSelection() {
 		for (const c of x.children) collect(c)
 	}
 	collect(n)
-	const ids = new Set(doomed.map((d) => d.id))
+	const ids = new Set(doomed.map((d) => d.uid))
 	const next = n.parent
 
 	mutate(() => {
 		next.children.splice(next.children.indexOf(n), 1)
-		b.nodes = b.nodes.filter((x) => !ids.has(x.id))
-		b.edges = b.edges.filter((e) => !ids.has(e.from.id) && !ids.has(e.to.id))
+		b.nodes = b.nodes.filter((x) => !ids.has(x.uid))
+		b.edges = b.edges.filter((e) => !ids.has(e.from.uid) && !ids.has(e.to.uid))
 		view.markDying(doomed)
 	})
 	select(next)
@@ -229,9 +258,9 @@ function toggleCollapse(n: Node) {
 let editing: { node?: Node; edge?: Edge; el: HTMLElement } | null = null
 
 function startEdit(n: Node, all = false) {
-	const el = view.elementOf(n.id)
+	const el = view.elementOf(n.uid)
 	if (!el) return
-	history.push(doc, `text:${n.id}`)
+	history.push(doc, `text:${n.uid}`)
 	editing = { node: n, el }
 	beginContentEdit(el, el.firstElementChild as HTMLElement, all)
 }
@@ -244,9 +273,9 @@ function startEdgeEdit(e: Edge) {
 			e.label = 'текст'
 		})
 	}
-	history.push(doc, `label:${e.id}`)
+	history.push(doc, `label:${e.uid}`)
 	requestAnimationFrame(() => {
-		const el = view.labelOf(e.id)
+		const el = view.labelOf(e.uid)
 		if (!el) return
 		editing = { edge: e, el }
 		el.classList.add('editing')
@@ -295,17 +324,89 @@ function endEdit(commit: boolean) {
 
 // ───────────────────────────── указатель ─────────────────────────────────────
 
+type Drop = { target: Node; mode: 'child' | 'before' | 'after' }
+
 type Drag =
 	| { kind: 'pan'; id: number; x: number; y: number; moved: number }
 	| { kind: 'link'; id: number; from: Node; over: string | null }
+	/** Нажали на узел, но ещё не решили: клик это или перетаскивание. */
+	| { kind: 'maybe'; id: number; node: Node; sx: number; sy: number }
+	/** Перенос узла карты: меняется место в дереве, не координата. */
+	| { kind: 'reorder'; id: number; node: Node; banned: Set<string>; drop: Drop | null }
+	/** Перенос узла схемы: меняется координата. */
+	| { kind: 'move'; id: number; node: Node; gx: number; gy: number }
 
 let drag: Drag | null = null
+const DRAG_THRESHOLD = 5
+
+/**
+ * Куда встанет перетаскиваемый узел карты.
+ *
+ * Правило взято у Whimsical: верхняя и нижняя трети узла означают «стать
+ * соседом до/после», середина — «стать ребёнком». Корень соседа иметь не может,
+ * поэтому над ним любая зона читается как «ребёнок».
+ */
+function computeDrop(dragged: Node, wx: number, wy: number): Drop | null {
+	const b = blockOf(dragged)
+	if (!b || b.kind !== 'mindmap') return null
+	const banned = subtreeUids(dragged)
+	let best: Drop | null = null
+	for (const n of view.visibleNodes()) {
+		if (banned.has(n.uid)) continue
+		if (!b.nodes.includes(n)) continue
+		if (wx < n.x - 24 || wx > n.x + n.w + 24) continue
+		if (wy < n.y - 12 || wy > n.y + n.h + 12) continue
+		const t = (wy - n.y) / Math.max(n.h, 1)
+		let mode: Drop['mode'] = t < 0.3 ? 'before' : t > 0.7 ? 'after' : 'child'
+		if (!n.parent && mode !== 'child') mode = 'child'
+		best = { target: n, mode }
+	}
+	return best
+}
+
+function showDrop(d: Drop | null, prev: Drop | null) {
+	if (prev) view.elementOf(prev.target.uid)?.classList.remove('droptarget')
+	if (!d) {
+		view.setDropLine(null)
+		return
+	}
+	if (d.mode === 'child') {
+		view.elementOf(d.target.uid)?.classList.add('droptarget')
+		view.setDropLine(null)
+	} else {
+		view.setDropLine({
+			x: d.target.x,
+			y: d.mode === 'before' ? d.target.y - 5 : d.target.y + d.target.h + 2,
+			w: d.target.w,
+		})
+	}
+}
+
+function applyDrop(dragged: Node, d: Drop) {
+	const b = blockOf(dragged)
+	if (!b || !dragged.parent) return
+	mutate(() => {
+		const from = dragged.parent!
+		from.children.splice(from.children.indexOf(dragged), 1)
+		if (d.mode === 'child') {
+			d.target.children.push(dragged)
+			dragged.parent = d.target
+			d.target.collapsed = false
+		} else {
+			const p = d.target.parent!
+			const i = p.children.indexOf(d.target) + (d.mode === 'after' ? 1 : 0)
+			p.children.splice(i, 0, dragged)
+			dragged.parent = p
+		}
+		rebuildTree(b)
+	})
+}
 
 canvas.addEventListener('pointerdown', (e) => {
 	const t = e.target as HTMLElement
 	const nodeEl = t.closest('.mm-node') as HTMLElement | null
 
-	if (editing && nodeEl?.dataset.id !== editing.node?.id) endEdit(true)
+	if (editing && nodeEl?.dataset.id !== editing.node?.uid) endEdit(true)
 	else if (editing && t.closest('.mm-label') !== editing.el) endEdit(true)
 
 	// 1. ручка — тянем новую связь
@@ -316,9 +417,14 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
-	// 2. узел — выделяем
+	// 2. узел — выделяем и запоминаем как кандидата на перенос
 	if (nodeEl && !nodeEl.hasAttribute('contenteditable')) {
-		select(nodeById(nodeEl.dataset.id!))
+		const n = nodeById(nodeEl.dataset.id!)
+		select(n)
+		if (n) {
+			drag = { kind: 'maybe', id: e.pointerId, node: n, sx: e.clientX, sy: e.clientY }
+			canvas.setPointerCapture(e.pointerId)
+		}
 		e.stopPropagation()
 		return
 	}
@@ -342,6 +448,57 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
 	if (!drag || e.pointerId !== drag.id) return
 
+	// Порог: пока палец не ушёл дальше нескольких пикселей, это ещё клик.
+	if (drag.kind === 'maybe') {
+		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < DRAG_THRESHOLD) return
+		const n = drag.node
+		const b = blockOf(n)
+		canvas.classList.add('dragging-node')
+		view.elementOf(n.uid)?.classList.add('dragging')
+		if (b?.kind === 'mindmap' && n.parent) {
+			drag = { kind: 'reorder', id: drag.id, node: n, banned: subtreeUids(n), drop: null }
+		} else if (b?.kind === 'flow') {
+			const w = view.screenToWorld(e.clientX, e.clientY)
+			history.push(doc, `move:${n.uid}`)
+			if (!b.manual) {
+				// Первый перенос переводит всю схему на ручную раскладку:
+				// смешивать алгоритм и руками расставленные узлы — верный способ
+				// получить непредсказуемый результат.
+				b.manual = true
+				for (const m of b.nodes) {
+					m.mx = m.x
+					m.my = m.y
+				}
+			}
+			drag = { kind: 'move', id: drag.id, node: n, gx: w.x - n.x, gy: w.y - n.y }
+		} else {
+			drag = null
+			canvas.classList.remove('dragging-node')
+			return
+		}
+	}
+
+	if (drag.kind === 'reorder') {
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		view.setGhost(drag.node, w.x - drag.node.aw / 2, w.y - drag.node.ah / 2)
+		const next = computeDrop(drag.node, w.x, w.y)
+		if (next?.target !== drag.drop?.target || next?.mode !== drag.drop?.mode) {
+			showDrop(next, drag.drop)
+			drag.drop = next
+		}
+		return
+	}
+
+	if (drag.kind === 'move') {
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		drag.node.mx = w.x - drag.gx
+		drag.node.my = w.y - drag.gy
+		// Без повторного замера: размеры при переносе не меняются.
+		view.relayout(false, false)
+		refreshCtx()
+		return
+	}
+
 	if (drag.kind === 'pan') {
 		const dx = e.clientX - drag.x
 		const dy = e.clientY - drag.y
@@ -357,7 +514,7 @@ canvas.addEventListener('pointermove', (e) => {
 	const overId = view.nodeAt(e.clientX, e.clientY)
 	if (overId !== drag.over) {
 		if (drag.over) view.elementOf(drag.over)?.classList.remove('droptarget')
-		drag.over = overId && overId !== drag.from.id ? overId : null
+		drag.over = overId && overId !== drag.from.uid ? overId : null
 		if (drag.over) view.elementOf(drag.over)?.classList.add('droptarget')
 	}
 })
@@ -367,6 +524,29 @@ function endDrag(e: PointerEvent) {
 	const d = drag
 	drag = null
 	canvas.releasePointerCapture?.(e.pointerId)
+	canvas.classList.remove('dragging-node')
+
+	if (d.kind === 'maybe') return // был обычный клик
+
+	if (d.kind === 'reorder') {
+		view.setGhost(null)
+		showDrop(null, d.drop)
+		view.elementOf(d.node.uid)?.classList.remove('dragging')
+		if (d.drop) {
+			applyDrop(d.node, d.drop)
+			select(d.node)
+		}
+		return
+	}
+
+	if (d.kind === 'move') {
+		view.elementOf(d.node.uid)?.classList.remove('dragging')
+		assignUids(doc.blocks)
+		view.relayout(true)
+		syncTextFromDoc()
+		updateStats()
+		return
+	}
 
 	if (d.kind === 'pan') {
 		canvas.classList.remove('panning')
@@ -445,6 +625,20 @@ canvas.addEventListener('dblclick', (e) => {
 // ───────────────────────────── клавиатура ────────────────────────────────────
 
 window.addEventListener('keydown', (e) => {
+	// Пока курсор в редакторе markdown, холсту клавиши не достаются —
+	// кроме двух общих, которые работают везде.
+	if (e.target === ta) {
+		const m = e.metaKey || e.ctrlKey
+		if (m && e.key === '\\') {
+			e.preventDefault()
+			setPane(false)
+		} else if (m && e.key.toLowerCase() === 's') {
+			e.preventDefault()
+			void save()
+		}
+		return
+	}
+
 	if (editing) {
 		if (e.key === 'Enter' && !e.shiftKey) {
 			e.preventDefault()
@@ -463,6 +657,11 @@ window.addEventListener('keydown', (e) => {
 		e.preventDefault()
 		if (e.shiftKey) redo()
 		else undo()
+		return
+	}
+	if (mod && e.key === '\\') {
+		e.preventDefault()
+		setPane(!paneOpen)
 		return
 	}
 	if (mod && e.key.toLowerCase() === 's') {
@@ -574,12 +773,15 @@ ctx.addEventListener('click', (e) => {
 		const b = blockOf(selected)
 		if (b) setDirection(b, dir as FlowDirection)
 	} else if (act === 'del') deleteSelection()
-	else if (act === 'label' && selectedEdge) startEdgeEdit(selectedEdge)
+	else if (act === 'auto' && selected) {
+		const b = blockOf(selected)
+		if (b) relayoutBlock(b)
+	} else if (act === 'label' && selectedEdge) startEdgeEdit(selectedEdge)
 })
 
 function refreshCtx() {
 	if (selectedEdge) {
-		const g = view.edgeMidScreen(selectedEdge.id)
+		const g = view.edgeMidScreen(selectedEdge.uid)
 		if (!g) {
 			ctx.classList.remove('on')
 			return
@@ -609,6 +811,9 @@ function refreshCtx() {
 		DIRS.map(
 			(d) => `<button data-dir="${d}" class="wide ${b.dir === d ? 'on' : ''}" title="Направление потока">${d}</button>`
 		).join('') +
+		(b.manual
+			? '<span class="sep"></span><button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
+			: '') +
 		`<span class="sep"></span>
 		 <button data-act="del" class="danger" title="Удалить узел">
 			<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
@@ -694,6 +899,7 @@ bar.innerHTML = `
   <button data-a="redo" title="⌘⇧Z">Вернуть</button>
   <span class="sep"></span>
   <button data-a="newflow">Новая схема</button>
+  <button data-a="md" title="⌘\\">Код .md</button>
   <button data-a="sides">Две стороны</button>
   <button data-a="fit">По размеру</button>
   <span class="sep"></span>
@@ -702,7 +908,8 @@ host.appendChild(bar)
 
 bar.addEventListener('click', (e) => {
 	const a = (e.target as HTMLElement).dataset.a
-	if (a === 'open') void open()
+	if (a === 'md') setPane(!paneOpen)
+	else if (a === 'open') void open()
 	else if (a === 'save') void save()
 	else if (a === 'undo') undo()
 	else if (a === 'redo') redo()
@@ -744,6 +951,100 @@ function updateStats() {
 	const stat = document.getElementById('stat')
 	if (stat) stat.textContent = `${doc.blocks.length} схем · ${nodes} узлов · ${edges} связей`
 }
+
+// ───────────────────────────── панель markdown ───────────────────────────────
+
+/**
+ * Редактор исходника рядом с холстом. Связь двусторонняя: правка текста
+ * перерисовывает схему, правка схемы переписывает текст.
+ *
+ * Без петли это работает за счёт двух вещей: текст из документа не пишется,
+ * пока поле в фокусе (иначе курсор прыгал бы на каждом символе), а разбор
+ * отложен — он идёт не на каждую букву, а когда печатать перестали.
+ */
+const pane = document.createElement('aside')
+pane.className = 'mdpane'
+pane.innerHTML = `
+  <div class="mdpane-grip"></div>
+  <div class="mdpane-head"><span>markdown</span><button data-a="close" title="Скрыть">✕</button></div>
+  <textarea spellcheck="false"></textarea>`
+host.appendChild(pane)
+
+const ta = pane.querySelector('textarea')!
+let paneWidth = 420
+let paneOpen = false
+let applyTimer = 0
+
+function setPane(open: boolean) {
+	paneOpen = open
+	host.style.setProperty('--pane', open ? `${paneWidth}px` : '0px')
+	pane.classList.toggle('on', open)
+	if (open) syncTextFromDoc(true)
+}
+
+function syncTextFromDoc(force = false) {
+	if (!paneOpen) return
+	if (!force && document.activeElement === ta) return
+	const md = serializeDoc(doc)
+	if (ta.value !== md) ta.value = md
+}
+
+function applyFromText() {
+	const keepUid = selected?.uid ?? null
+	const next = parseDoc(ta.value)
+	doc = next
+	selected = null
+	selectedEdge = null
+	// Камеру не трогаем: человек печатает и смотрит на то же место.
+	view.setDoc(doc, true)
+	if (keepUid) {
+		for (const b of doc.blocks) {
+			const n = b.nodes.find((x) => x.uid === keepUid)
+			if (n) {
+				select(n)
+				break
+			}
+		}
+	}
+	refreshCtx()
+	updateStats()
+}
+
+ta.addEventListener('input', () => {
+	clearTimeout(applyTimer)
+	applyTimer = window.setTimeout(() => {
+		history.push(doc, 'md-edit')
+		applyFromText()
+	}, 220)
+})
+
+ta.addEventListener('keydown', (e) => {
+	// Tab внутри редактора — это отступ, а не переход по фокусу.
+	if (e.key !== 'Tab') return
+	e.preventDefault()
+	const { selectionStart: a, selectionEnd: b } = ta
+	ta.setRangeText('  ', a, b, 'end')
+	ta.dispatchEvent(new Event('input'))
+})
+
+pane.querySelector('[data-a="close"]')!.addEventListener('click', () => setPane(false))
+
+// ручка ширины
+const grip = pane.querySelector('.mdpane-grip') as HTMLElement
+grip.addEventListener('pointerdown', (e) => {
+	grip.setPointerCapture(e.pointerId)
+	const move = (ev: PointerEvent) => {
+		paneWidth = Math.max(260, Math.min(900, window.innerWidth - ev.clientX))
+		host.style.setProperty('--pane', `${paneWidth}px`)
+	}
+	const up = (ev: PointerEvent) => {
+		grip.releasePointerCapture(ev.pointerId)
+		grip.removeEventListener('pointermove', move)
+		grip.removeEventListener('pointerup', up)
+	}
+	grip.addEventListener('pointermove', move)
+	grip.addEventListener('pointerup', up)
+})
 
 // ───────────────────────────── старт ─────────────────────────────────────────
 

@@ -292,6 +292,24 @@ export function layoutLayered(block: Block, o: LayoutOptions): Rect {
 	const real = block.nodes
 	if (real.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
 
+	// Схему разложили руками — алгоритм молчит, координаты берём из файла.
+	if (block.manual) {
+		let minX = Infinity
+		let minY = Infinity
+		let maxX = -Infinity
+		let maxY = -Infinity
+		for (const n of real) {
+			n.x = n.mx ?? n.x
+			n.y = n.my ?? n.y
+			minX = Math.min(minX, n.x)
+			minY = Math.min(minY, n.y)
+			maxX = Math.max(maxX, n.x + n.w)
+			maxY = Math.max(maxY, n.y + n.h)
+		}
+		for (const e of edges) e.bend = []
+		return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+	}
+
 	const reversed = breakCycles(real, edges)
 	const layers = assignLayers(real, edges, reversed)
 	const segs = addDummies(layers, edges, reversed)
