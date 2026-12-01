@@ -812,6 +812,13 @@ export class View {
 		this.stub.style.display = ''
 	}
 
+	/** Гасит сообщение, которое сейчас переставляют. */
+	markEdgeDragging(uid: string, on: boolean) {
+		this.paths.get(uid)?.classList.toggle('dragging', on)
+		this.heads.get(uid)?.classList.toggle('dragging', on)
+		this.labels.get(uid)?.classList.toggle('dragging', on)
+	}
+
 	/** Подсветка ячейки, в которую ляжет карточка. */
 	setCellBox(r: { x: number; y: number; w: number; h: number } | null) {
 		if (!r) {

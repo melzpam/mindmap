@@ -70,3 +70,39 @@ export function sequenceGeom(block: Block, edge: { from: Node; to: Node; row?: n
 	const x2 = edge.to.ax + edge.to.aw / 2
 	return { x1, x2, y, selfW: SELF_W }
 }
+
+
+/** Низ полосы участников в мировых координатах — от него считаются строки. */
+function headBottomOf(block: Block): number {
+	let h = 0
+	for (const p of block.nodes) if (!p.dummy) h = Math.max(h, p.ay + p.ah)
+	return h
+}
+
+/** Горизонтальный размах диаграммы — ширина черты места вставки. */
+export function sequenceSpan(block: Block) {
+	let min = Infinity
+	let max = -Infinity
+	for (const p of block.nodes) {
+		if (p.dummy) continue
+		min = Math.min(min, p.ax)
+		max = Math.max(max, p.ax + p.aw)
+	}
+	return { x: min, w: max - min }
+}
+
+/**
+ * Номер места вставки по вертикали: 0 — перед первым сообщением,
+ * n — после последнего. Считается по границам между строками, а не по их
+ * серединам, иначе сообщение не удаётся положить в самый конец.
+ */
+export function sequenceSlotAt(block: Block, worldY: number): number {
+	const top = headBottomOf(block) + HEAD_GAP
+	const raw = Math.round((worldY - top) / ROW_H)
+	return Math.min(block.edges.length, Math.max(0, raw))
+}
+
+/** Высота черты для места вставки с данным номером. */
+export function sequenceSlotY(block: Block, slot: number): number {
+	return headBottomOf(block) + HEAD_GAP + slot * ROW_H
+}
