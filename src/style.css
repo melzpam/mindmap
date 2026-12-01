@@ -836,3 +836,15 @@ kbd {
 .mm-node.mm-multiline .mm-text {
 	max-width: 240px;
 }
+
+/* Рамка выделения живёт в экранных координатах: она не часть схемы. */
+.mm-marquee {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 5;
+	border: var(--stroke-strong) solid var(--accent);
+	background: var(--accent-tint);
+	border-radius: var(--radius-sm);
+	pointer-events: none;
+}
