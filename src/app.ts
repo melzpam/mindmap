@@ -18,6 +18,7 @@ import {
 import { toggleWrap } from './inline'
 import { PALETTE, PALETTE_NAMES } from './palette'
 import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types'
+import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence'
 import { View } from './view'
 
 const host = document.getElementById('app')!
@@ -450,6 +451,10 @@ type Drag =
 	| { kind: 'bar'; id: number; node: Node; x0: number; start: number; end: number }
 	/** Правый край полосы Ганта: длительность. */
 	| { kind: 'barResize'; id: number; node: Node; x0: number; end: number }
+	/** Нажали на сообщение sequence: клик это или перестановка — решит движение. */
+	| { kind: 'maybeMsg'; id: number; edge: Edge; sx: number; sy: number }
+	/** Перестановка сообщения по вертикали: меняется его место в порядке. */
+	| { kind: 'msg'; id: number; edge: Edge; slot: number }
 
 let drag: Drag | null = null
 const DRAG_THRESHOLD = 5
@@ -560,6 +565,19 @@ function capture(id: number) {
 	}
 }
 
+/**
+ * Освобождение тоже должно быть безобидным. `?.` здесь не спасает: метод есть
+ * всегда, но бросает, если захвата не было, — и тогда исключение обрывало бы
+ * завершение жеста, то есть саму правку, ради которой жест и затевался.
+ */
+function release(id: number) {
+	try {
+		canvas.releasePointerCapture(id)
+	} catch {
+		/* захвата не было — освобождать нечего */
+	}
+}
+
 canvas.addEventListener('pointerdown', (e) => {
 	const t = e.target as HTMLElement
 	const nodeEl = t.closest('.mm-node') as HTMLElement | null
@@ -598,7 +616,15 @@ canvas.addEventListener('pointerdown', (e) => {
 	// 3. ребро — выделяем (ловим по широкой прозрачной копии)
 	const hit = t.closest('.mm-edge-hit') as SVGPathElement | null
 	if (hit?.dataset.edge) {
-		selectEdge(edgeById(hit.dataset.edge))
+		const edge = edgeById(hit.dataset.edge)
+		selectEdge(edge)
+		// Порядок сообщений — это содержание диаграммы, поэтому их можно
+		// переставлять; у схем вертикаль ничего не значит, и там перетаскивать
+		// связь незачем.
+		if (edge && blockOfEdge(edge)?.kind === 'sequence') {
+			drag = { kind: 'maybeMsg', id: e.pointerId, edge, sx: e.clientX, sy: e.clientY }
+			capture(e.pointerId)
+		}
 		return
 	}
 
@@ -621,6 +647,22 @@ canvas.addEventListener('pointermove', (e) => {
 			return
 		}
 		drag = { kind: 'link', id: drag.id, from: drag.from, over: null }
+	}
+
+	if (drag.kind === 'maybeMsg') {
+		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < DRAG_THRESHOLD) return
+		canvas.classList.add('dragging-node')
+		view.markEdgeDragging(drag.edge.uid, true)
+		drag = { kind: 'msg', id: drag.id, edge: drag.edge, slot: -1 }
+	}
+
+	if (drag.kind === 'msg') {
+		const b = blockOfEdge(drag.edge)!
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		drag.slot = sequenceSlotAt(b, w.y)
+		const span = sequenceSpan(b)
+		view.setDropLine({ x: span.x, y: sequenceSlotY(b, drag.slot), w: span.w })
+		return
 	}
 
 	// Порог: пока палец не ушёл дальше нескольких пикселей, это ещё клик.
@@ -741,10 +783,28 @@ function endDrag(e: PointerEvent) {
 	if (!drag || e.pointerId !== drag.id) return
 	const d = drag
 	drag = null
-	canvas.releasePointerCapture?.(e.pointerId)
+	release(e.pointerId)
 	canvas.classList.remove('dragging-node')
 
-	if (d.kind === 'maybe') return // был обычный клик
+	if (d.kind === 'maybe' || d.kind === 'maybeMsg') return // был обычный клик
+
+	if (d.kind === 'msg') {
+		view.setDropLine(null)
+		view.markEdgeDragging(d.edge.uid, false)
+		const b = blockOfEdge(d.edge)!
+		const from = b.edges.indexOf(d.edge)
+		// Место вставки считается по исходному списку, поэтому при переносе
+		// вниз индекс сдвигается на единицу после изъятия самого сообщения.
+		const to = d.slot > from ? d.slot - 1 : d.slot
+		if (d.slot >= 0 && to !== from) {
+			mutate(() => {
+				b.edges.splice(from, 1)
+				b.edges.splice(to, 0, d.edge)
+			})
+		}
+		selectEdge(d.edge)
+		return
+	}
 
 	// Точку нажали, но не потянули — значит, просят создать ребёнка.
 	if (d.kind === 'maybeLink') {
@@ -1295,6 +1355,7 @@ hint.innerHTML = `
   <b>Схема:</b> <kbd>Tab</kbd> шаг · <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь<br>
   <b>Доска:</b> тянуть карточку между колонками<br>
   <b>Гант:</b> тянуть полосу — даты, правый край — длительность<br>
+  <b>Sequence:</b> тянуть сообщение вверх-вниз — порядок<br>
   <b>Общее:</b> двойной клик — правка · <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
   <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
 host.appendChild(hint)
@@ -1398,7 +1459,11 @@ grip.addEventListener('pointerdown', (e) => {
 		host.style.setProperty('--pane', `${paneWidth}px`)
 	}
 	const up = (ev: PointerEvent) => {
-		grip.releasePointerCapture(ev.pointerId)
+		try {
+			grip.releasePointerCapture(ev.pointerId)
+		} catch {
+			/* захвата не было */
+		}
 		grip.removeEventListener('pointermove', move)
 		grip.removeEventListener('pointerup', up)
 	}

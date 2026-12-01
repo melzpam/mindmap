@@ -760,3 +760,9 @@ kbd {
 .mm-node[data-kind="gantt"]:hover {
 	cursor: grab;
 }
+
+.mm-edge.dragging,
+.mm-head.dragging,
+.mm-label.dragging {
+	opacity: 0.3;
+}
