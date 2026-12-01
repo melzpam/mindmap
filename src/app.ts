@@ -5,6 +5,7 @@ import {
 	addFlowBlock,
 	addFlowNode,
 	assignUids,
+	freshKey,
 	connect,
 	disconnect,
 	makeNode,
@@ -208,6 +209,62 @@ function duplicate(n: Node) {
 	if (made) select(made)
 }
 
+const DAY_MS = 86400000
+
+/** Tab в доске, Ганте и sequence добавляет следующий элемент того же рода. */
+function addNext(n: Node) {
+	const b = blockOf(n)
+	if (!b) return
+	let made: Node | null = null
+
+	mutate(() => {
+		if (b.kind === 'board' || b.board === 'swimlane') {
+			const copy = makeNode('Новая карточка', null, 'rect', freshKey(b))
+			copy.lane = n.lane
+			copy.col = n.col
+			copy.ax = n.ax
+			copy.ay = n.ay
+			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
+			if (b.board === 'journey') {
+				copy.score = n.score ?? 3
+				// В journey колонка это шаг, поэтому новый шаг сдвигает хвост.
+				copy.col = (n.col ?? 0) + 1
+				for (const m of b.nodes) if (m !== copy && (m.col ?? 0) > (n.col ?? 0)) m.col = (m.col ?? 0) + 1
+				b.columns = b.columns ?? []
+				b.columns.splice((n.col ?? 0) + 1, 0, b.columns[n.col ?? 0] ?? '')
+			}
+			made = copy
+		} else if (b.kind === 'gantt') {
+			const copy = makeNode('Новая задача', null, 'rect', freshKey(b))
+			copy.ganttStart = n.ganttEnd ?? Date.now()
+			copy.ganttEnd = copy.ganttStart + 7 * DAY_MS
+			copy.ganttSection = n.ganttSection
+			copy.ganttTags = []
+			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
+			made = copy
+		} else if (b.kind === 'sequence') {
+			const copy = makeNode('Участник', null, 'rect', freshKey(b))
+			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
+			made = copy
+		}
+	})
+
+	if (made) {
+		select(made)
+		requestAnimationFrame(() => startEdit(made!, true))
+	}
+}
+
+/** Сообщение после выделенного, между теми же участниками. */
+function addMessageAfter(e: Edge) {
+	const b = blockOfEdge(e)
+	if (!b || b.kind !== 'sequence') return
+	mutate(() => {
+		const copy = { ...e, id: `${e.id}x`, uid: '', label: 'сообщение', bend: [] }
+		b.edges.splice(b.edges.indexOf(e) + 1, 0, copy)
+	})
+}
+
 function setColor(n: Node, color: string | null) {
 	if ((n.color ?? '') === (color ?? '')) return
 	mutate(() => {
@@ -267,7 +324,8 @@ function deleteSelection() {
 	const b = blockOf(n)
 	if (!b) return
 
-	if (b.kind === 'flow') {
+	// Везде, кроме карты, узел самостоятелен: достаточно убрать его и связи.
+	if (b.kind !== 'mindmap') {
 		mutate(() => {
 			view.markDying([n])
 			removeFlowNode(b, n)
@@ -386,9 +444,50 @@ type Drag =
 	| { kind: 'reorder'; id: number; node: Node; banned: Set<string>; drop: Drop | null }
 	/** Перенос узла схемы: меняется координата. */
 	| { kind: 'move'; id: number; node: Node; gx: number; gy: number }
+	/** Карточка доски: меняется ячейка, а не координата. */
+	| { kind: 'card'; id: number; node: Node; cell: { lane: number; col: number } | null }
+	/** Полоса Ганта: сдвиг по времени и смена секции. */
+	| { kind: 'bar'; id: number; node: Node; x0: number; start: number; end: number }
+	/** Правый край полосы Ганта: длительность. */
+	| { kind: 'barResize'; id: number; node: Node; x0: number; end: number }
 
 let drag: Drag | null = null
 const DRAG_THRESHOLD = 5
+const DAY = 86400000
+/**
+ * Зона у правого края полосы Ганта, за которую её растягивают, — в пикселях
+ * ЭКРАНА. В мировых единицах она сжималась бы вместе с масштабом и на
+ * отдалении становилась недосягаемой.
+ */
+const RESIZE_EDGE = 12
+
+/** Ячейка доски под мировой точкой. */
+function cellAt(b: Block, wx: number, wy: number) {
+	for (const c of b.cells ?? []) {
+		if (wx >= c.x && wx <= c.x + c.w && wy >= c.y && wy <= c.y + c.h) return c
+	}
+	return null
+}
+
+/**
+ * Кладёт карточку в ячейку и восстанавливает порядок внутри неё по высоте,
+ * чтобы соседи не прыгали относительно того, куда её отпустили.
+ */
+function dropCard(b: Block, node: Node, lane: number, col: number, wy: number) {
+	const isSwimlane = b.board === 'swimlane'
+	mutate(() => {
+		node.lane = lane
+		// У дорожек колонка это слой графа, её назначает раскладка: перенос
+		// шага в другую дорожку меняет исполнителя, а не место в потоке.
+		if (!isSwimlane) node.col = col
+		const peers = b.nodes.filter((n) => n !== node && n.lane === lane && n.col === (isSwimlane ? n.col : col))
+		const before = peers.filter((n) => n.y + n.h / 2 < wy).length
+		const rest = b.nodes.filter((n) => n !== node)
+		const at = rest.indexOf(peers[before] ?? peers[peers.length - 1] ?? node)
+		rest.splice(at < 0 ? rest.length : at + (before >= peers.length ? 1 : 0), 0, node)
+		b.nodes = rest
+	})
+}
 
 /**
  * Куда встанет перетаскиваемый узел карты.
@@ -453,6 +552,14 @@ function applyDrop(dragged: Node, d: Drop) {
 	})
 }
 
+function capture(id: number) {
+	try {
+		canvas.setPointerCapture(id)
+	} catch {
+		/* захват не обязателен: без него жест просто не переживёт уход курсора */
+	}
+}
+
 canvas.addEventListener('pointerdown', (e) => {
 	const t = e.target as HTMLElement
 	const nodeEl = t.closest('.mm-node') as HTMLElement | null
@@ -470,7 +577,7 @@ canvas.addEventListener('pointerdown', (e) => {
 			sx: e.clientX,
 			sy: e.clientY,
 		}
-		canvas.setPointerCapture(e.pointerId)
+		capture(e.pointerId)
 		e.preventDefault()
 		return
 	}
@@ -481,7 +588,7 @@ canvas.addEventListener('pointerdown', (e) => {
 		select(n)
 		if (n) {
 			drag = { kind: 'maybe', id: e.pointerId, node: n, sx: e.clientX, sy: e.clientY }
-			canvas.setPointerCapture(e.pointerId)
+			capture(e.pointerId)
 		}
 		e.stopPropagation()
 		return
@@ -500,7 +607,7 @@ canvas.addEventListener('pointerdown', (e) => {
 	// 4. фон — панорама
 	drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }
 	canvas.classList.add('panning')
-	canvas.setPointerCapture(e.pointerId)
+	capture(e.pointerId)
 })
 
 canvas.addEventListener('pointermove', (e) => {
@@ -523,7 +630,21 @@ canvas.addEventListener('pointermove', (e) => {
 		const b = blockOf(n)
 		canvas.classList.add('dragging-node')
 		view.elementOf(n.uid)?.classList.add('dragging')
-		if (b?.kind === 'mindmap' && n.parent) {
+		// Отсчёт берётся от точки НАЖАТИЯ, а не от первого движения: иначе
+		// сдвиг теряет порог в несколько пикселей, а при одном событии
+		// движения получается ровно ноль.
+		const w0 = view.screenToWorld(drag.sx, drag.sy)
+
+		if (b?.kind === 'board' || b?.board === 'swimlane') {
+			drag = { kind: 'card', id: drag.id, node: n, cell: null }
+		} else if (b?.kind === 'gantt') {
+			history.push(doc, `bar:${n.uid}`)
+			const edge = RESIZE_EDGE / view.cam.z
+			drag =
+				w0.x > n.ax + n.aw - edge
+					? { kind: 'barResize', id: drag.id, node: n, x0: w0.x, end: n.ganttEnd! }
+					: { kind: 'bar', id: drag.id, node: n, x0: w0.x, start: n.ganttStart!, end: n.ganttEnd! }
+		} else if (b?.kind === 'mindmap' && n.parent) {
 			drag = { kind: 'reorder', id: drag.id, node: n, banned: subtreeUids(n), drop: null }
 		} else if (b?.kind === 'flow') {
 			const w = view.screenToWorld(e.clientX, e.clientY)
@@ -544,6 +665,32 @@ canvas.addEventListener('pointermove', (e) => {
 			canvas.classList.remove('dragging-node')
 			return
 		}
+	}
+
+	if (drag.kind === 'card') {
+		const b = blockOf(drag.node)!
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		view.setGhost(drag.node, w.x - drag.node.aw / 2, w.y - drag.node.ah / 2)
+		const c = cellAt(b, w.x, w.y)
+		drag.cell = c ? { lane: c.lane, col: c.col } : null
+		view.setCellBox(c)
+		return
+	}
+
+	if (drag.kind === 'bar' || drag.kind === 'barResize') {
+		const b = blockOf(drag.node)!
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		const days = Math.round((w.x - drag.x0) / (b.pxDay ?? 1))
+		if (drag.kind === 'bar') {
+			drag.node.ganttStart = drag.start + days * DAY
+			drag.node.ganttEnd = drag.end + days * DAY
+		} else {
+			// Минимум сутки: полоса нулевой длины неотличима от вехи.
+			drag.node.ganttEnd = Math.max(drag.node.ganttStart! + DAY, drag.end + days * DAY)
+		}
+		view.relayout(false, false)
+		refreshCtx()
+		return
 	}
 
 	if (drag.kind === 'reorder') {
@@ -615,6 +762,27 @@ function endDrag(e: PointerEvent) {
 			applyDrop(d.node, d.drop)
 			select(d.node)
 		}
+		return
+	}
+
+	if (d.kind === 'card') {
+		view.setGhost(null)
+		view.setCellBox(null)
+		view.elementOf(d.node.uid)?.classList.remove('dragging')
+		if (d.cell) {
+			const w = view.screenToWorld(e.clientX, e.clientY)
+			dropCard(blockOf(d.node)!, d.node, d.cell.lane, d.cell.col, w.y)
+			select(d.node)
+		}
+		return
+	}
+
+	if (d.kind === 'bar' || d.kind === 'barResize') {
+		view.elementOf(d.node.uid)?.classList.remove('dragging')
+		assignUids(doc.blocks)
+		view.relayout(true)
+		syncTextFromDoc()
+		updateStats()
 		return
 	}
 
@@ -754,7 +922,10 @@ window.addEventListener('keydown', (e) => {
 	}
 
 	if (selectedEdge) {
-		if (e.key === 'Enter') {
+		if (e.key === 'Tab') {
+			e.preventDefault()
+			addMessageAfter(selectedEdge)
+		} else if (e.key === 'Enter') {
 			e.preventDefault()
 			startEdgeEdit(selectedEdge)
 		} else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -778,7 +949,9 @@ window.addEventListener('keydown', (e) => {
 	switch (e.key) {
 		case 'Tab':
 			e.preventDefault()
-			if (isFlow) addFlowNext(selected, 'next')
+			if (b && (b.kind === 'board' || b.kind === 'gantt' || b.kind === 'sequence' || b.board === 'swimlane'))
+				addNext(selected)
+			else if (isFlow) addFlowNext(selected, 'next')
 			else addTreeNode(selected, 'child')
 			break
 		case 'Enter':
@@ -846,9 +1019,28 @@ ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
 ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
-	const { shape, dir, act, mark } = btn.dataset
+	const { shape, dir, act, mark, tag, score } = btn.dataset
 	const color = btn.getAttribute('data-color')
-	if (color !== null && selected) setColor(selected, color || null)
+	if (tag && selected) {
+		const n = selected
+		mutate(() => {
+			const list = n.ganttTags ?? []
+			n.ganttTags = list.includes(tag) ? list.filter((t) => t !== tag) : [...list, tag]
+			// Цвет полосы следует из отметки, поэтому пересчитываем его здесь.
+			const t = n.ganttTags
+			if (t.includes('crit')) n.color = 'clay'
+			else if (t.includes('active')) n.color = 'blue'
+			else if (t.includes('done')) n.color = 'steel'
+			else delete n.color
+		})
+		select(n)
+	} else if (score && selected) {
+		const n = selected
+		mutate(() => {
+			n.score = Number(score)
+		})
+		select(n)
+	} else if (color !== null && selected) setColor(selected, color || null)
 	else if (mark && selected) toggleMark(selected, mark)
 	else if (shape && selected) setShape(selected, shape as NodeShape)
 	else if (dir && selected) {
@@ -864,6 +1056,12 @@ ctx.addEventListener('click', (e) => {
 	else if (act === 'auto' && selected) {
 		const b = blockOf(selected)
 		if (b) relayoutBlock(b)
+	} else if (act === 'dash' && selectedEdge) {
+		const edge = selectedEdge
+		mutate(() => {
+			edge.style = edge.style === 'dashed' ? 'solid' : 'dashed'
+		})
+		selectEdge(edge)
 	} else if (act === 'label' && selectedEdge) startEdgeEdit(selectedEdge)
 })
 
@@ -874,8 +1072,10 @@ function refreshCtx() {
 			ctx.classList.remove('on')
 			return
 		}
+		const seq = blockOfEdge(selectedEdge)?.kind === 'sequence'
 		ctx.innerHTML = `
 			<button data-act="label" class="wide">Подпись</button>
+			${seq ? `<button data-act="dash" class="wide ${selectedEdge.style === 'dashed' ? 'on' : ''}" title="Ответ пунктиром">- -</button>` : ''}
 			<span class="sep"></span>
 			<button data-act="del" class="danger" title="Удалить связь">
 				<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
@@ -917,6 +1117,32 @@ function refreshCtx() {
 			'</span>'
 		: ''
 
+	const GANTT_TAGS: [string, string][] = [
+		['done', 'Сделано'],
+		['active', 'В работе'],
+		['crit', 'Критично'],
+		['milestone', 'Веха'],
+	]
+	const tags =
+		b.kind === 'gantt'
+			? '<span class="sep"></span>' +
+				GANTT_TAGS.map(
+					([t, title]) =>
+						`<button data-tag="${t}" class="wide ${n.ganttTags?.includes(t) ? 'on' : ''}" title="${title}">${t}</button>`
+				).join('')
+			: ''
+
+	const scores =
+		b.board === 'journey'
+			? '<span class="sep"></span>' +
+				[1, 2, 3, 4, 5]
+					.map(
+						(v) =>
+							`<button data-score="${v}" class="${n.score === v ? 'on' : ''}" title="Настроение ${v}">${v}</button>`
+					)
+					.join('')
+			: ''
+
 	const addIcon = '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
 	const dupIcon = '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
 	const delIcon = '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>'
@@ -932,7 +1158,9 @@ function refreshCtx() {
 			? '<button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
 			: '') +
 		colors +
-		(isFlow ? '<span class="sep"></span>' : '') +
+		tags +
+		scores +
+		'<span class="sep"></span>' +
 		`<button data-act="add" title="${isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)'}">${addIcon}</button>` +
 		(!isFlow && n.children.length
 			? `<button data-act="fold" title="Свернуть / развернуть (Space)">${foldIcon}</button>`
@@ -1064,10 +1292,11 @@ const hint = document.createElement('div')
 hint.className = 'hint'
 hint.innerHTML = `
   <b>Карта:</b> <kbd>Tab</kbd> ребёнок · <kbd>Enter</kbd> сосед · <kbd>Space</kbd> свернуть<br>
-  <b>Схема:</b> <kbd>Tab</kbd> следующий шаг · <kbd>Enter</kbd> ветка рядом ·
-  <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь<br>
-  <b>Общее:</b> двойной клик — правка · <kbd>⌫</kbd> удалить · <kbd>F</kbd> вписать ·
-  <kbd>⌘</kbd>+колесо — зум`
+  <b>Схема:</b> <kbd>Tab</kbd> шаг · <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь<br>
+  <b>Доска:</b> тянуть карточку между колонками<br>
+  <b>Гант:</b> тянуть полосу — даты, правый край — длительность<br>
+  <b>Общее:</b> двойной клик — правка · <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
+  <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
 host.appendChild(hint)
 
 function flash(text: string) {

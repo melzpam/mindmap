@@ -306,10 +306,12 @@ body {
 	font-weight: 600;
 }
 
-/* Полоса Ганта: ширину задаёт длительность, текст её не растягивает. */
+/* Полоса Ганта: ширину задаёт длительность, поэтому её выставляет раскладка
+   инлайном. Снимаем потолок в 260px и запрещаем тексту растягивать блок,
+   но саму ширину не трогаем — !important здесь перебил бы раскладку. */
 .mm-node[data-kind="gantt"] {
-	width: auto !important;
 	max-width: none;
+	min-width: 0;
 	justify-content: flex-start;
 	padding: 0 8px;
 	white-space: nowrap;
@@ -742,4 +744,19 @@ kbd {
 
 .mm-d-dot {
 	fill: var(--accent);
+}
+
+.mm-cellbox {
+	position: absolute;
+	top: 0;
+	left: 0;
+	border: var(--stroke-strong) dashed var(--accent);
+	border-radius: var(--radius-md);
+	background: var(--accent-tint);
+	pointer-events: none;
+}
+
+/* Правый край полосы Ганта тянется: подсказываем курсором. */
+.mm-node[data-kind="gantt"]:hover {
+	cursor: grab;
 }

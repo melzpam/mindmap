@@ -43,6 +43,7 @@ export class View {
 	private stub: SVGPathElement
 	/** Черта, показывающая, между какими соседями встанет узел. */
 	private dropLine: HTMLElement
+	private cellBox: HTMLElement
 	selectedEdgeId: string | null = null
 	/** Узлы, которые уезжают с экрана: доигрывают исчезновение и удаляются. */
 	private dying: Node[] = []
@@ -143,10 +144,13 @@ export class View {
 		this.ghost = document.createElement('div')
 		this.ghost.className = 'mm-ghost'
 		this.ghost.style.display = 'none'
+		this.cellBox = document.createElement('div')
+		this.cellBox.className = 'mm-cellbox'
+		this.cellBox.style.display = 'none'
 		this.dropLine = document.createElement('div')
 		this.dropLine.className = 'mm-dropline'
 		this.dropLine.style.display = 'none'
-		this.handleLayer.append(this.ghost, this.dropLine)
+		this.handleLayer.append(this.ghost, this.dropLine, this.cellBox)
 
 		this.world.append(this.svg, this.labelLayer, this.nodeLayer, this.handleLayer)
 		host.appendChild(this.world)
@@ -394,6 +398,11 @@ export class View {
 					p.y += b.oy
 				}
 			}
+			for (const c of b.cells ?? []) {
+				c.x += b.ox
+				c.y += b.oy
+			}
+			if (b.timeStart !== undefined) b.ganttX0 = b.ox
 			for (const d of b.deco) {
 				if (d.kind === 'vline') {
 					d.x += b.ox
@@ -801,6 +810,18 @@ export class View {
 			`M${x1.toFixed(1)},${y1.toFixed(1)}C${(x1 + bend * side).toFixed(1)},${y1.toFixed(1)} ${(x2 - bend * side).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`
 		)
 		this.stub.style.display = ''
+	}
+
+	/** Подсветка ячейки, в которую ляжет карточка. */
+	setCellBox(r: { x: number; y: number; w: number; h: number } | null) {
+		if (!r) {
+			this.cellBox.style.display = 'none'
+			return
+		}
+		this.cellBox.style.display = ''
+		this.cellBox.style.width = `${r.w}px`
+		this.cellBox.style.height = `${r.h}px`
+		this.cellBox.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0)`
 	}
 
 	/** Горизонтальная черта места вставки между соседями. */

@@ -151,6 +151,13 @@ export interface Block {
 	columns?: string[]
 	/** Доска: что это за доска — от этого зависят мелочи отрисовки. */
 	board?: 'swimlane' | 'kanban' | 'journey' | 'story'
+	/** Доска: прямоугольники ячеек — по ним ищется цель перетаскивания. */
+	cells?: Cell[]
+	/** gantt: пикселей на сутки и начало шкалы — для перевода сдвига в даты. */
+	pxDay?: number
+	timeStart?: number
+	/** gantt: смещение блока по горизонтали, учитывается при переводе в даты. */
+	ganttX0?: number
 	/** Схему разложили руками: позиции узлов берутся из файла, а не из алгоритма. */
 	manual: boolean
 	/** Исходные строки файла — чтобы переписать только свой кусок. */
@@ -163,6 +170,15 @@ export interface Doc {
 	blocks: Block[]
 	/** Исходный текст — то, что не является схемой, сохраняется как есть. */
 	lines: string[]
+}
+
+export interface Cell {
+	lane: number
+	col: number
+	x: number
+	y: number
+	w: number
+	h: number
 }
 
 export interface Rect {
