@@ -1,4 +1,4 @@
-import type { Block, Deco, Node, Rect } from '../types'
+import type { Block, Cell, Deco, Node, Rect } from '../types'
 
 /**
  * Раскладка доски: строки × колонки с карточками в ячейках.
@@ -95,6 +95,16 @@ export function layoutBoard(block: Block): Rect {
 			}
 		}
 	}
+
+	// Прямоугольники ячеек нужны перетаскиванию: по ним ищется, куда ляжет
+	// карточка. Считаются здесь, потому что только тут известны колонки и строки.
+	const cells: Cell[] = []
+	for (let r = 0; r < nRows; r++) {
+		for (let c = 0; c < nCols; c++) {
+			cells.push({ lane: r, col: c, x: colX[c]!, y: rowY[r]!, w: colW[c]!, h: rowH[r]! })
+		}
+	}
+	block.cells = cells
 
 	const deco: Deco[] = []
 

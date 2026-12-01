@@ -19,6 +19,8 @@ const TARGET_W = 1100
 
 const DAY = 86400000
 
+export const LABEL_WIDTH = LABEL_W
+
 export const parseDate = (s: string): number | null => {
 	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim())
 	if (!m) return null
@@ -109,6 +111,10 @@ export function layoutGantt(block: Block): Rect {
 	}
 	deco.push({ kind: 'hline', y: AXIS_H - 6, x1: LABEL_W, x2: xOf(max) })
 
+	// Масштаб запоминаем: перетаскивание переводит сдвиг в пикселях обратно
+	// в даты, и делать это оно должно тем же масштабом, что и раскладка.
+	block.pxDay = pxDay
+	block.timeStart = min
 	block.deco = deco
 	return { x: 0, y: 0, w: LABEL_W + days * pxDay + 20, h: y }
 }
