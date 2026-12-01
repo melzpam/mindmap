@@ -15,6 +15,7 @@ import {
 	subtreeUids,
 } from './md'
 import { toggleWrap } from './inline'
+import { PALETTE, PALETTE_NAMES } from './palette'
 import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types'
 import { View } from './view'
 
@@ -205,6 +206,15 @@ function duplicate(n: Node) {
 		}
 	})
 	if (made) select(made)
+}
+
+function setColor(n: Node, color: string | null) {
+	if ((n.color ?? '') === (color ?? '')) return
+	mutate(() => {
+		if (color) n.color = color
+		else delete n.color
+	})
+	select(n)
 }
 
 function setShape(n: Node, shape: NodeShape) {
@@ -837,7 +847,9 @@ ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
 	const { shape, dir, act, mark } = btn.dataset
-	if (mark && selected) toggleMark(selected, mark)
+	const color = btn.getAttribute('data-color')
+	if (color !== null && selected) setColor(selected, color || null)
+	else if (mark && selected) toggleMark(selected, mark)
 	else if (shape && selected) setShape(selected, shape as NodeShape)
 	else if (dir && selected) {
 		const b = blockOf(selected)
@@ -895,6 +907,16 @@ function refreshCtx() {
 		(d) => `<button data-dir="${d}" class="wide ${b.dir === d ? 'on' : ''}" title="Направление потока">${d}</button>`
 	).join('')
 
+	const colors = isFlow
+		? '<span class="sep"></span><span class="ctx-colors">' +
+			`<button data-color="" class="none ${!n.color ? 'on' : ''}" title="Без цвета"></button>` +
+			PALETTE_NAMES.map(
+				(c) =>
+					`<button data-color="${c}" class="${n.color === c ? 'on' : ''}" title="${c}" style="--sw-fill:${PALETTE[c]!.fill};--sw-stroke:${PALETTE[c]!.stroke}"></button>`
+			).join('') +
+			'</span>'
+		: ''
+
 	const addIcon = '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
 	const dupIcon = '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
 	const delIcon = '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>'
@@ -909,6 +931,7 @@ function refreshCtx() {
 		(isFlow && b.manual
 			? '<button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
 			: '') +
+		colors +
 		(isFlow ? '<span class="sep"></span>' : '') +
 		`<button data-act="add" title="${isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)'}">${addIcon}</button>` +
 		(!isFlow && n.children.length
@@ -998,6 +1021,7 @@ bar.innerHTML = `
   <span class="sep"></span>
   <button data-a="newflow">Новая схема</button>
   <button data-a="md" title="⌘\\">Код .md</button>
+  <button data-a="theme">Оформление</button>
   <button data-a="sides">Две стороны</button>
   <button data-a="fit">По размеру</button>
   <span class="sep"></span>
@@ -1011,7 +1035,11 @@ bar.addEventListener('click', (e) => {
 	else if (a === 'save') void save()
 	else if (a === 'undo') undo()
 	else if (a === 'redo') redo()
-	else if (a === 'fit') view.zoomToFit()
+	else if (a === 'theme') {
+		const next = view.theme === 'card' ? 'branch' : 'card'
+		view.setTheme(next)
+		localStorage.setItem('mm-theme', next)
+	} else if (a === 'fit') view.zoomToFit()
 	else if (a === 'sides') {
 		view.opts.twoSided = !view.opts.twoSided
 		view.relayout(true)
@@ -1146,6 +1174,7 @@ grip.addEventListener('pointerdown', (e) => {
 
 // ───────────────────────────── старт ─────────────────────────────────────────
 
+view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch') ?? 'card')
 view.setDoc(doc)
 view.zoomToFit()
 updateStats()

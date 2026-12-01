@@ -61,6 +61,17 @@ function sumExtents(ns: Node[], gapY: number): number {
 export function layoutTidy(block: Block, o: LayoutOptions): Rect {
 	const root = block.root!
 
+	// Ветка первого уровня задаёт цвет всему своему поддереву — так карта
+	// читается по крупным кускам, а не по оттенкам глубины.
+	root.branch = -1
+	root.children.forEach((c, i) => {
+		const paint = (n: Node, b: number) => {
+			n.branch = b
+			for (const k of n.children) paint(k, b)
+		}
+		paint(c, i)
+	})
+
 	if (!o.twoSided) {
 		measure(root, o)
 		place(root, 0, 0, 1, o)

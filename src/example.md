@@ -55,3 +55,54 @@ flowchart LR
   fetch --> merge
   merge --> out[/Ответ/]
 ```
+
+## Взаимодействие сервисов
+
+```mermaid
+sequenceDiagram
+  participant U as Клиент
+  participant A as API
+  participant Q as Очередь
+  participant W as Воркер
+  U ->> A: POST /jobs
+  A ->> Q: Поставить задачу
+  A -->> U: 202 Accepted
+  Q ->> W: Забрать задачу
+  W ->> W: Обработать
+  W -->> Q: Готово
+  Q -->> A: Уведомить
+  A -->> U: webhook
+```
+
+## План работ
+
+```mermaid
+gantt
+  title Первый квартал
+  dateFormat YYYY-MM-DD
+  section Ядро
+  Раскладка        :done, a1, 2026-01-06, 14d
+  Рендер           :done, a2, after a1, 10d
+  Анимации         :active, a3, after a2, 12d
+  section Интерфейс
+  Холст            :b1, after a2, 16d
+  Редактор .md     :b2, after b1, 10d
+  section Запуск
+  Бета             :crit, c1, after b2, 7d
+  Публикация       :milestone, c2, after c1, 1d
+```
+
+## Карта в синтаксисе mermaid
+
+```mermaid
+mindmap
+  root((Продукт))
+    Рынок
+      Сегменты
+      Конкуренты
+    Техника
+      Раскладка
+      Рендер
+    Запуск
+      Каналы
+```
