@@ -1,4 +1,4 @@
-import type { Edge, Node } from '../types'
+import type { Edge, Node } from '../types.ts'
 
 export interface Pt {
 	x: number

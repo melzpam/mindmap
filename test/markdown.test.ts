@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parseDoc, serializeDoc } from '../src/md.ts'
+import type { Block, Node } from '../src/types.ts'
+
+/**
+ * Главное свойство формата: разбор и запись обратны друг другу.
+ *
+ * Проверять выход против выхода мало: кусок, который разбор вообще не узнал,
+ * сохраняется как есть и круг всё равно сходится. Поэтому почти каждый тест
+ * сначала сверяет РАЗОБРАННОЕ с исходником, и только потом круг.
+ */
+
+const norm = (t: string) => t.trim().replace(/[ \t]+$/gm, '')
+
+/** Текст → документ → текст → документ: второй текст должен совпасть с первым. */
+function roundTrip(src: string): string {
+	const once = serializeDoc(parseDoc(src))
+	const twice = serializeDoc(parseDoc(once))
+	assert.equal(norm(twice), norm(once), 'повторная запись разошлась с первой')
+	return once
+}
+
+const kidsOf = (b: Block): Node[] => b.root!.children
+
+// ───────────────────────────── карта ─────────────────────────────────────────
+
+test('карта: вложенность задаёт дерево', () => {
+	const d = parseDoc(['# t', '', '- a', '  - b', '    - c', '- d'].join('\n'))
+	const k = kidsOf(d.blocks[0]!)
+	assert.deepEqual(
+		k.map((n) => n.text),
+		['a', 'd']
+	)
+	assert.equal(k[0]!.children[0]!.text, 'b')
+	assert.equal(k[0]!.children[0]!.children[0]!.text, 'c')
+	assert.equal(k[1]!.children.length, 0)
+})
+
+test('карта: отступ любой ширины, лишь бы рос', () => {
+	for (const pad of ['  ', '   ', '    ', '\t']) {
+		const d = parseDoc(`# t\n\n- a\n${pad}- b\n`)
+		assert.equal(kidsOf(d.blocks[0]!)[0]!.children[0]!.text, 'b', `отступ ${JSON.stringify(pad)}`)
+	}
+})
+
+test('карта: многострочный узел собирается из строк-продолжений', () => {
+	// Регрессия: сканер документа обрывал блок на первой строке без маркера,
+	// и остаток списка молча уходил в обычный текст.
+	const src = ['# t', '', '- Узел', '  вторая', '  третья', '- Второй'].join('\n')
+	const k = kidsOf(parseDoc(src).blocks[0]!)
+	assert.equal(k.length, 2)
+	assert.equal(k[0]!.text, 'Узел\nвторая\nтретья')
+	assert.equal(k[1]!.text, 'Второй')
+	assert.equal(norm(roundTrip(src)).includes('  вторая'), true)
+})
+
+test('карта: галочки читаются и пишутся', () => {
+	const src = ['# t', '', '- [ ] Открыт', '- [x] Закрыт', '- Обычный'].join('\n')
+	const k = kidsOf(parseDoc(src).blocks[0]!)
+	assert.deepEqual(
+		k.map((n) => n.checked),
+		[false, true, undefined]
+	)
+	assert.deepEqual(
+		k.map((n) => n.text),
+		['Открыт', 'Закрыт', 'Обычный']
+	)
+	const out = roundTrip(src)
+	assert.match(out, /- \[ \] Открыт/)
+	assert.match(out, /- \[x\] Закрыт/)
+	assert.match(out, /^- Обычный$/m)
+})
+
+test('карта: ребёнок и строка-продолжение различаются', () => {
+	// Строка с маркером — ребёнок, без маркера — продолжение текста.
+	const d = parseDoc(['# t', '', '- a', '  - ребёнок', '- b', '  продолжение'].join('\n'))
+	const k = kidsOf(d.blocks[0]!)
+	assert.equal(k[0]!.children.length, 1)
+	assert.equal(k[1]!.children.length, 0)
+	assert.equal(k[1]!.text, 'b\nпродолжение')
+})
+
+// ───────────────────────────── flowchart ─────────────────────────────────────
+
+const flow = (body: string) => `# t\n\n\`\`\`mermaid\n${body}\n\`\`\`\n`
+
+test('схема: формы узлов', () => {
+	const src = flow(
+		['flowchart TD', '  a[рект] --> b{ромб}', '  b --> c([стадион])', '  c --> d[/ввод/]', '  d --> e((круг))', '  e --> f{{шестиугольник}}'].join('\n')
+	)
+	const b = parseDoc(src).blocks[0]!
+	assert.deepEqual(
+		b.nodes.map((n) => n.shape),
+		['rect', 'diamond', 'stadium', 'parallelogram', 'circle', 'hexagon']
+	)
+	roundTrip(src)
+})
+
+test('схема: подписи связей в обеих формах', () => {
+	const b = parseDoc(flow(['flowchart TD', '  a -->|да| b', '  a -- нет --> c'].join('\n'))).blocks[0]!
+	assert.deepEqual(
+		b.edges.map((e) => e.label),
+		['да', 'нет']
+	)
+})
+
+test('схема: пунктирное ребро с подписью не теряется', () => {
+	// Регрессия: форма `-. текст .->` не ловилась ни одним шаблоном,
+	// и ребро пропадало целиком.
+	const src = flow(['flowchart TD', '  a --> b', '  b -.откат.-> a'].join('\n'))
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.edges.length, 2)
+	assert.equal(b.edges[1]!.style, 'dashed')
+	assert.equal(b.edges[1]!.label, 'откат')
+	assert.match(roundTrip(src), /откат/)
+})
+
+test('схема: имена узлов переживают сохранение', () => {
+	// Регрессия: имена перегенерировались, и диффы становились нечитаемы.
+	const out = roundTrip(flow(['flowchart TD', '  start([Начало]) --> check{Готово?}'].join('\n')))
+	assert.match(out, /\bstart\(\[Начало\]\)/)
+	assert.match(out, /\bcheck\{Готово\?\}/)
+})
+
+test('схема: цвет пишется директивой style и читается обратно', () => {
+	const src = flow(['flowchart TD', '  a[раз] --> b[два]', '  style a fill:#7c8f6f33,stroke:#7c8f6f'].join('\n'))
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.nodes[0]!.color, 'sage')
+	assert.equal(b.nodes[1]!.color, undefined)
+	assert.match(roundTrip(src), /style a fill:#7c8f6f33,stroke:#7c8f6f/)
+})
+
+test('схема: ручные позиции ездят через комментарий mermaid', () => {
+	const src = flow(['flowchart TD', '  a[раз] --> b[два]', '  %% pos a 10 20', '  %% pos b 30 40'].join('\n'))
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.manual, true)
+	assert.deepEqual([b.nodes[0]!.mx, b.nodes[0]!.my], [10, 20])
+	assert.match(roundTrip(src), /%% pos a 10 20/)
+})
+
+test('схема: перенос строки в подписи ходит как <br/>', () => {
+	const src = flow(['flowchart TD', '  a[Первая<br/>Вторая] --> b[Одна]'].join('\n'))
+	assert.equal(parseDoc(src).blocks[0]!.nodes[0]!.text, 'Первая\nВторая')
+	assert.match(roundTrip(src), /<br\/>/)
+})
+
+test('схема: subgraph читается как дорожки', () => {
+	const src = flow(
+		['flowchart LR', '  subgraph Клиент', '    a[Заявка]', '  end', '  subgraph Склад', '    b[Сборка]', '  end', '  a --> b'].join('\n')
+	)
+	const b = parseDoc(src).blocks[0]!
+	assert.deepEqual(b.lanes, ['Клиент', 'Склад'])
+	assert.equal(b.board, 'swimlane')
+	assert.deepEqual(
+		b.nodes.map((n) => n.lane),
+		[0, 1]
+	)
+	assert.match(roundTrip(src), /subgraph Клиент/)
+})
+
+// ───────────────────────────── остальные типы ────────────────────────────────
+
+test('sequence: участники, сообщения и пунктир', () => {
+	const src = flow(['sequenceDiagram', '  participant U as Клиент', '  participant A as API', '  U ->> A: Запрос', '  A -->> U: Ответ'].join('\n'))
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.kind, 'sequence')
+	assert.deepEqual(
+		b.nodes.map((n) => n.text),
+		['Клиент', 'API']
+	)
+	assert.deepEqual(
+		b.edges.map((e) => e.style),
+		['solid', 'dashed']
+	)
+	roundTrip(src)
+})
+
+test('sequence: несколько связей между одной парой различимы', () => {
+	// Регрессия: uid строился из пары узлов, повторная пара затирала первую.
+	const b = parseDoc(flow(['sequenceDiagram', '  A ->> B: раз', '  A ->> B: два'].join('\n'))).blocks[0]!
+	assert.equal(b.edges.length, 2)
+	assert.notEqual(b.edges[0]!.uid, b.edges[1]!.uid)
+})
+
+test('gantt: даты, длительности и after', () => {
+	const src = flow(
+		['gantt', '  title План', '  dateFormat YYYY-MM-DD', '  section Один', '  Первая :a1, 2026-01-06, 14d', '  Вторая :after a1, 10d'].join('\n')
+	)
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.kind, 'gantt')
+	assert.equal(b.caption, 'План')
+	const [t1, t2] = b.nodes
+	assert.equal(new Date(t1!.ganttStart!).toISOString().slice(0, 10), '2026-01-06')
+	assert.equal((t1!.ganttEnd! - t1!.ganttStart!) / 86400000, 14)
+	// `after` разрешается в конкретную дату — она же уходит в файл.
+	assert.equal(t2!.ganttStart, t1!.ganttEnd)
+	roundTrip(src)
+})
+
+test('gantt: отметки задают цвет', () => {
+	const b = parseDoc(flow(['gantt', '  dateFormat YYYY-MM-DD', '  A :crit, x1, 2026-01-01, 1d'].join('\n'))).blocks[0]!
+	assert.deepEqual(b.nodes[0]!.ganttTags, ['crit'])
+	assert.equal(b.nodes[0]!.color, 'clay')
+})
+
+test('kanban: колонки и карточки', () => {
+	const src = flow(['kanban', '  Сделать', '    k1[Раз]', '    k2[Два]', '  Готово', '    k3[Три]'].join('\n'))
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.board, 'kanban')
+	assert.deepEqual(b.columns, ['Сделать', 'Готово'])
+	assert.deepEqual(
+		b.nodes.map((n) => n.col),
+		[0, 0, 1]
+	)
+	roundTrip(src)
+})
+
+test('journey: шаги, оценки и разделы', () => {
+	const src = flow(['journey', '  title Путь', '  section Старт', '    Пришёл: 3: Гость', '    Понял: 5: Гость'].join('\n'))
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.board, 'journey')
+	assert.deepEqual(
+		b.nodes.map((n) => n.score),
+		[3, 5]
+	)
+	roundTrip(src)
+})
+
+test('mermaid mindmap: отступы задают дерево', () => {
+	const src = flow(['mindmap', '  root((Корень))', '    Ветка', '      Лист'].join('\n'))
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.kind, 'mindmap')
+	assert.equal(b.syntax, 'mermaid')
+	assert.equal(b.root!.text, 'Корень')
+	assert.equal(b.root!.children[0]!.children[0]!.text, 'Лист')
+	roundTrip(src)
+})
+
+// ───────────────────────────── документ целиком ──────────────────────────────
+
+test('документ: типы блоков определяются и сохраняются', () => {
+	const src = [
+		'# Всё сразу',
+		'',
+		'## Карта',
+		'',
+		'- Раз',
+		'  - Два',
+		'',
+		'## Схема',
+		'',
+		'```mermaid',
+		'flowchart TD',
+		'  a[Раз] --> b[Два]',
+		'```',
+		'',
+		'## Время',
+		'',
+		'```mermaid',
+		'sequenceDiagram',
+		'  A ->> B: привет',
+		'```',
+		'',
+	].join('\n')
+	const kinds = (t: string) => parseDoc(t).blocks.map((b) => b.board ?? b.kind)
+	assert.deepEqual(kinds(src), ['mindmap', 'flow', 'sequence'])
+	assert.deepEqual(kinds(roundTrip(src)), ['mindmap', 'flow', 'sequence'])
+})
+
+test('документ: текст вне схем сохраняется дословно', () => {
+	const src = ['# Заголовок', '', 'Обычный абзац, который не схема.', '', '- Узел', '', '> Цитата после.', ''].join('\n')
+	const out = roundTrip(src)
+	assert.match(out, /Обычный абзац, который не схема\./)
+	assert.match(out, /> Цитата после\./)
+})
+
+test('документ: узлы-пустышки не попадают в файл', () => {
+	// Регрессия: пустышки длинных рёбер утекали в markdown как `n80(())`.
+	const src = flow(['flowchart TD', '  a --> b', '  b --> c', '  a --> c'].join('\n'))
+	const doc = parseDoc(src)
+	// Пустышки появляются только в раскладке, но запись не должна их знать.
+	const out = serializeDoc(doc)
+	assert.doesNotMatch(out, /\(\(\)\)/)
+	roundTrip(src)
+})
+
+test('пустой документ не роняет разбор', () => {
+	for (const src of ['', '\n\n', '# Только заголовок\n']) {
+		assert.doesNotThrow(() => serializeDoc(parseDoc(src)))
+	}
+})

@@ -1,6 +1,6 @@
 import './style.css'
 import exampleMd from './example.md?raw'
-import { History } from './history'
+import { History } from './history.ts'
 import {
 	addFlowBlock,
 	addFlowNode,
@@ -14,12 +14,12 @@ import {
 	removeFlowNode,
 	serializeDoc,
 	subtreeUids,
-} from './md'
-import { stripLink, toggleWrap } from './inline'
-import { PALETTE, PALETTE_NAMES } from './palette'
-import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types'
-import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence'
-import { View } from './view'
+} from './md.ts'
+import { stripLink, toggleWrap } from './inline.ts'
+import { PALETTE, PALETTE_NAMES } from './palette.ts'
+import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types.ts'
+import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
+import { View } from './view.ts'
 
 const host = document.getElementById('app')!
 const canvas = document.createElement('div')

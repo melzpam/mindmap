@@ -22,15 +22,21 @@ export function escapeHtml(s: string): string {
 
 export function renderInline(src: string): string {
 	let s = escapeHtml(src)
-	// Код раньше остальных: внутри обратных кавычек звёздочки не разметка.
-	s = s.replace(/`([^`]+)`/g, '<code>$1</code>')
+
+	// Код вынимается целиком и возвращается в конце. Просто обернуть его
+	// первым мало: звёздочки внутри остаются в строке, и следующие замены
+	// всё равно сделают из них курсив.
+	const code: string[] = []
+	s = s.replace(/`([^`]+)`/g, (_, body) => `\u0000${code.push(body) - 1}\u0000`)
+
 	s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
 	s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<i>$2</i>')
 	s = s.replace(/~~([^~]+)~~/g, '<s>$1</s>')
 	s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, href) =>
 		safeHref(href) ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>` : text
 	)
-	return s
+
+	return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[Number(i)]}</code>`)
 }
 
 /**

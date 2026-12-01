@@ -1,4 +1,4 @@
-import type { Block, Cell, Deco, Node, Rect } from '../types'
+import type { Block, Cell, Deco, Node, Rect } from '../types.ts'
 
 /**
  * Раскладка доски: строки × колонки с карточками в ячейках.

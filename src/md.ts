@@ -1,6 +1,6 @@
-import { parseDate, parseDuration } from './layout/gantt'
-import { colorFromFill, swatchOf } from './palette'
-import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types'
+import { parseDate, parseDuration } from './layout/gantt.ts'
+import { colorFromFill, swatchOf } from './palette.ts'
+import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
 
 /**
  * Документ — это обычный .md файл. В нём могут жить схемы двух видов:

@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { treePath } from '../src/layout/edges.ts'
+import { layoutBoard } from '../src/layout/board.ts'
+import { layoutGantt, parseDuration } from '../src/layout/gantt.ts'
+import { assignFlowColumns, layoutLayered } from '../src/layout/layered.ts'
+import { layoutSequence } from '../src/layout/sequence.ts'
+import { layoutTidy } from '../src/layout/tidy.ts'
+import { parseDoc } from '../src/md.ts'
+import type { Block, LayoutOptions, Node } from '../src/types.ts'
+
+/**
+ * Раскладки — чистая арифметика, их можно считать без браузера. В обычной
+ * работе размеры узлов приходят замером DOM, поэтому здесь они проставляются
+ * руками: это единственное, что раскладка берёт извне.
+ */
+
+const OPTS: LayoutOptions = {
+	gapX: 56,
+	gapY: 20,
+	laneGap: 64,
+	nodeGap: 48,
+	twoSided: false,
+	vertical: false,
+	lines: 'curvy',
+}
+
+function sized(b: Block, w = 100, h = 40): Block {
+	for (const n of b.nodes) {
+		n.w = w
+		n.h = h
+		n.aw = w
+		n.ah = h
+	}
+	return b
+}
+
+const visible = (n: Node, out: Node[] = []): Node[] => {
+	out.push(n)
+	if (!n.collapsed) for (const c of n.children) visible(c, out)
+	return out
+}
+
+const overlap = (a: Node, b: Node) =>
+	a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+const mapBlock = (src: string) => sized(parseDoc(`# t\n\n${src}\n`).blocks[0]!)
+const flowBlock = (body: string) => sized(parseDoc(`# t\n\n\`\`\`mermaid\n${body}\n\`\`\`\n`).blocks[0]!)
+
+// ───────────────────────────── дерево ────────────────────────────────────────
+
+const TREE = ['- a', '  - a1', '  - a2', '    - a21', '- b', '  - b1', '- c'].join('\n')
+
+test('дерево: узлы не накладываются', () => {
+	const b = mapBlock(TREE)
+	layoutTidy(b, OPTS)
+	const ns = visible(b.root!)
+	for (let i = 0; i < ns.length; i++) {
+		for (let j = i + 1; j < ns.length; j++) {
+			assert.equal(overlap(ns[i]!, ns[j]!), false, `${ns[i]!.text} и ${ns[j]!.text} налезли друг на друга`)
+		}
+	}
+})
+
+test('дерево: ребёнок правее родителя, зазор выдержан', () => {
+	const b = mapBlock(TREE)
+	layoutTidy(b, OPTS)
+	for (const n of visible(b.root!)) {
+		for (const c of n.children) {
+			assert.ok(c.x >= n.x + n.w + OPTS.gapX - 0.5, `${c.text} стоит слишком близко к ${n.text}`)
+		}
+	}
+})
+
+test('дерево: родитель посередине между первым и последним ребёнком', () => {
+	const b = mapBlock(TREE)
+	layoutTidy(b, OPTS)
+	const a = b.root!.children[0]!
+	const mid = (a.children[0]!.y + a.children[a.children.length - 1]!.y + a.children[0]!.h) / 2
+	assert.ok(Math.abs(a.y + a.h / 2 - mid) < 0.5, 'родитель не по центру детей')
+})
+
+test('дерево: вертикальное — это то же дерево с переставленными осями', () => {
+	// Узлы квадратные намеренно: только тогда поворот даёт точное зеркало.
+	// На прямоугольных шаг между уровнями и шаг между соседями опираются
+	// на разные стороны узла, и габариты закономерно расходятся.
+	const h = sized(mapBlock(TREE), 60, 60)
+	const v = sized(mapBlock(TREE), 60, 60)
+	const rh = layoutTidy(h, OPTS)
+	const rv = layoutTidy(v, { ...OPTS, vertical: true })
+	assert.ok(Math.abs(rh.w - rv.h) < 1, `ширина ${rh.w} против высоты ${rv.h}`)
+	assert.ok(Math.abs(rh.h - rv.w) < 1, `высота ${rh.h} против ширины ${rv.w}`)
+	for (const n of visible(v.root!)) {
+		for (const c of n.children) {
+			assert.ok(c.y > n.y, `${c.text} должен быть ниже ${n.text}`)
+		}
+	}
+})
+
+test('дерево: свёрнутая ветка не занимает места', () => {
+	const b = mapBlock(TREE)
+	const full = layoutTidy(b, OPTS)
+	b.root!.children[0]!.collapsed = true
+	const small = layoutTidy(b, OPTS)
+	assert.ok(small.h < full.h, 'свёртка не уменьшила высоту')
+})
+
+test('дерево: двусторонняя раскладка разводит ветки по обе стороны', () => {
+	const b = mapBlock(TREE)
+	layoutTidy(b, { ...OPTS, twoSided: true })
+	const sides = new Set(b.root!.children.map((c) => c.side))
+	assert.deepEqual([...sides].sort(), [-1, 1])
+})
+
+// ───────────────────────────── рёбра ─────────────────────────────────────────
+
+test('рёбра дерева: все четыре сочетания дают корректный путь', () => {
+	const b = mapBlock('- a\n  - b')
+	layoutTidy(b, OPTS)
+	const [p, c] = [b.root!.children[0]!, b.root!.children[0]!.children[0]!]
+	for (const n of [p, c]) {
+		n.ax = n.x
+		n.ay = n.y
+	}
+	for (const vertical of [false, true]) {
+		for (const angular of [false, true]) {
+			const d = treePath(p, c, vertical, angular)
+			assert.match(d, /^M[-\d.]+,[-\d.]+/, `путь не начинается с M: ${d}`)
+			assert.doesNotMatch(d, /NaN|Infinity/, `в пути мусор: ${d}`)
+		}
+	}
+})
+
+// ───────────────────────────── слои ──────────────────────────────────────────
+
+test('схема: слой ребёнка больше слоя родителя', () => {
+	const b = flowBlock(['flowchart TD', '  a --> b', '  b --> c', '  a --> c'].join('\n'))
+	layoutLayered(b, OPTS)
+	const by = new Map(b.nodes.filter((n) => !n.dummy).map((n) => [n.key, n.depth]))
+	assert.ok(by.get('b')! > by.get('a')!)
+	assert.ok(by.get('c')! > by.get('b')!)
+})
+
+test('схема: длинное ребро получает точки изгиба', () => {
+	// a → c перепрыгивает слой, значит между ними встаёт пустышка.
+	const b = flowBlock(['flowchart TD', '  a --> b', '  b --> c', '  a --> c'].join('\n'))
+	layoutLayered(b, OPTS)
+	const long = b.edges.find((e) => e.from.key === 'a' && e.to.key === 'c')!
+	assert.ok(long.bend.length > 0, 'у длинного ребра нет изгиба')
+})
+
+test('схема: цикл не вешает раскладку', () => {
+	const b = flowBlock(['flowchart TD', '  a --> b', '  b --> c', '  c --> a'].join('\n'))
+	const r = layoutLayered(b, OPTS)
+	assert.ok(Number.isFinite(r.w) && Number.isFinite(r.h))
+	assert.equal(b.nodes.filter((n) => !n.dummy).length, 3)
+})
+
+test('схема: ручные позиции алгоритм не трогает', () => {
+	const b = flowBlock(['flowchart TD', '  a --> b', '  %% pos a 11 22', '  %% pos b 33 44'].join('\n'))
+	layoutLayered(b, OPTS)
+	const a = b.nodes.find((n) => n.key === 'a')!
+	assert.deepEqual([a.x, a.y], [11, 22])
+})
+
+test('схема: LR кладёт слои вбок, а не вниз', () => {
+	const td = flowBlock(['flowchart TD', '  a --> b'].join('\n'))
+	const lr = flowBlock(['flowchart LR', '  a --> b'].join('\n'))
+	layoutLayered(td, OPTS)
+	layoutLayered(lr, OPTS)
+	const d = (bl: Block) => {
+		const [x, y] = [bl.nodes[0]!, bl.nodes[1]!]
+		return { dx: Math.abs(y.x - x.x), dy: Math.abs(y.y - x.y) }
+	}
+	assert.ok(d(td).dy > d(td).dx, 'TD должен расти вниз')
+	assert.ok(d(lr).dx > d(lr).dy, 'LR должен расти вбок')
+})
+
+// ───────────────────────────── доска ─────────────────────────────────────────
+
+test('доска: каждая карточка лежит внутри своей ячейки', () => {
+	const b = flowBlock(['kanban', '  Раз', '    k1[A]', '    k2[B]', '  Два', '    k3[C]'].join('\n'))
+	layoutBoard(b)
+	for (const n of b.nodes) {
+		const cell = b.cells!.find((c) => c.lane === n.lane && c.col === n.col)!
+		assert.ok(n.x >= cell.x - 0.5 && n.x + n.w <= cell.x + cell.w + 0.5, `${n.text} вылез по горизонтали`)
+		assert.ok(n.y >= cell.y - 0.5 && n.y + n.h <= cell.y + cell.h + 0.5, `${n.text} вылез по вертикали`)
+	}
+})
+
+test('доска: карточки в одной ячейке идут стопкой, не внахлёст', () => {
+	const b = flowBlock(['kanban', '  Раз', '    k1[A]', '    k2[B]'].join('\n'))
+	layoutBoard(b)
+	const [a, c] = b.nodes
+	assert.ok(c!.y >= a!.y + a!.h, 'карточки наложились')
+})
+
+test('дорожки: колонка из слоёв, строка из группы', () => {
+	const b = flowBlock(
+		['flowchart LR', '  subgraph Один', '    a[A]', '  end', '  subgraph Два', '    c[C]', '  end', '  a --> c'].join('\n')
+	)
+	assignFlowColumns(b)
+	layoutBoard(b)
+	const a = b.nodes.find((n) => n.key === 'a')!
+	const c = b.nodes.find((n) => n.key === 'c')!
+	assert.equal(a.lane, 0)
+	assert.equal(c.lane, 1)
+	assert.ok(c.col! > a.col!, 'шаг-потомок должен быть в колонке правее')
+})
+
+// ───────────────────────────── время ─────────────────────────────────────────
+
+test('гант: позиция и ширина пропорциональны датам', () => {
+	const b = flowBlock(
+		['gantt', '  dateFormat YYYY-MM-DD', '  A :a1, 2026-01-01, 10d', '  B :b1, 2026-01-11, 20d'].join('\n')
+	)
+	layoutGantt(b)
+	const [a, bb] = b.nodes
+	assert.ok(bb!.x > a!.x, 'вторая задача должна быть правее')
+	// Вдвое длиннее — вдвое шире, с точностью до округления.
+	assert.ok(Math.abs(bb!.w / a!.w - 2) < 0.1, `ширины ${a!.w} и ${bb!.w} не в отношении 1:2`)
+	assert.equal(typeof b.pxDay, 'number')
+})
+
+test('гант: длительности разбираются', () => {
+	assert.equal(parseDuration('3d'), 3 * 86400000)
+	assert.equal(parseDuration('2w'), 14 * 86400000)
+	assert.equal(parseDuration('12h'), 12 * 3600000)
+	assert.equal(parseDuration('ерунда'), null)
+})
+
+test('sequence: сообщения идут строками сверху вниз', () => {
+	const b = flowBlock(['sequenceDiagram', '  A ->> B: раз', '  B ->> A: два', '  A ->> B: три'].join('\n'))
+	const r = layoutSequence(b)
+	assert.deepEqual(
+		b.edges.map((e) => e.row),
+		[0, 1, 2]
+	)
+	// Линии жизни тянутся от участников до низа диаграммы.
+	const lines = b.deco.filter((d) => d.kind === 'vline')
+	assert.equal(lines.length, 2)
+	for (const l of lines) if (l.kind === 'vline') assert.ok(l.y2 <= r.h + 0.5)
+})
+
+test('sequence: сообщение самому себе помечается петлёй', () => {
+	const b = flowBlock(['sequenceDiagram', '  A ->> A: сам себе'].join('\n'))
+	layoutSequence(b)
+	assert.equal(b.edges[0]!.selfLoop, true)
+})

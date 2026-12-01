@@ -1,4 +1,4 @@
-import type { Block, LayoutOptions, Node, Rect } from '../types'
+import type { Block, LayoutOptions, Node, Rect } from '../types.ts'
 
 /**
  * Укладка дерева за два прохода, O(n).

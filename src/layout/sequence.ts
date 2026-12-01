@@ -1,4 +1,4 @@
-import type { Block, Deco, Node, Rect } from '../types'
+import type { Block, Deco, Node, Rect } from '../types.ts'
 
 /**
  * Раскладка диаграммы последовательности.
