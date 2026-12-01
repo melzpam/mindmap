@@ -14,6 +14,7 @@ import {
 	serializeDoc,
 	subtreeUids,
 } from './md'
+import { toggleWrap } from './inline'
 import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types'
 import { View } from './view'
 
@@ -56,8 +57,7 @@ function select(n: Node | null) {
 	selectedEdge = null
 	view.selectEdge(null)
 	if (n) view.elementOf(n.id)?.classList.add('selected')
-	// Ручки связи есть только у схем: в карте структура задаётся вложенностью.
-	view.showHandles(n && blockOf(n)?.kind === 'flow' ? n : null)
+	view.showHandles(n, blockOf(n!)?.kind === 'mindmap' ? 'mindmap' : 'flow')
 	refreshCtx()
 }
 
@@ -169,6 +169,44 @@ function addFlowNext(from: Node, mode: 'next' | 'parallel') {
 	}
 }
 
+/**
+ * Жирный / курсив / код применяются ко всей подписи целиком.
+ * Whimsical умеет к выделенному куску, но там подпись — свой текстовый движок;
+ * здесь текст узла это строка markdown, и правка куска сводилась бы к работе
+ * с позициями каретки внутри contenteditable ради редкого случая.
+ */
+function toggleMark(n: Node, mark: string) {
+	mutate(() => {
+		n.text = toggleWrap(n.text, mark)
+	})
+	select(n)
+}
+
+function duplicate(n: Node) {
+	const b = blockOf(n)
+	if (!b) return
+	let made: Node | null = null
+	mutate(() => {
+		if (b.kind === 'mindmap' && n.parent) {
+			const copy = makeNode(n.text, n.parent)
+			n.parent.children.splice(n.parent.children.indexOf(n) + 1, 0, copy)
+			rebuildTree(b)
+			made = copy
+		} else if (b.kind === 'flow') {
+			const copy = addFlowNode(b, n.text, n.shape)
+			copy.ax = n.ax
+			copy.ay = n.ay
+			if (b.manual) {
+				copy.mx = (n.mx ?? n.x) + 40
+				copy.my = (n.my ?? n.y) + 40
+			}
+			for (const e of b.edges.filter((x) => x.to === n)) connect(b, e.from, copy, e.label, e.style, e.arrow)
+			made = copy
+		}
+	})
+	if (made) select(made)
+}
+
 function setShape(n: Node, shape: NodeShape) {
 	if (n.shape === shape) return
 	mutate(() => {
@@ -262,6 +300,9 @@ function startEdit(n: Node, all = false) {
 	if (!el) return
 	history.push(doc, `text:${n.uid}`)
 	editing = { node: n, el }
+	// В правке показываем исходный markdown: иначе `**жирный**` превратился бы
+	// в «жирный» и разметка потерялась бы при сохранении.
+	view.showRawText(n, true)
 	beginContentEdit(el, el.firstElementChild as HTMLElement, all)
 }
 
@@ -306,9 +347,8 @@ function endEdit(commit: boolean) {
 		if (commit && text && text !== node.text) {
 			node.text = text
 			view.relayout(true)
-		} else {
-			el.firstElementChild!.textContent = node.text
 		}
+		view.showRawText(node, false)
 	} else if (edge) {
 		if (commit && text !== edge.label) {
 			edge.label = text
@@ -328,6 +368,7 @@ type Drop = { target: Node; mode: 'child' | 'before' | 'after' }
 
 type Drag =
 	| { kind: 'pan'; id: number; x: number; y: number; moved: number }
+	| { kind: 'maybeLink'; id: number; from: Node; side: string; sx: number; sy: number }
 	| { kind: 'link'; id: number; from: Node; over: string | null }
 	/** Нажали на узел, но ещё не решили: клик это или перетаскивание. */
 	| { kind: 'maybe'; id: number; node: Node; sx: number; sy: number }
@@ -409,9 +450,16 @@ canvas.addEventListener('pointerdown', (e) => {
 	if (editing && nodeEl?.dataset.id !== editing.node?.uid) endEdit(true)
 	else if (editing && t.closest('.mm-label') !== editing.el) endEdit(true)
 
-	// 1. ручка — тянем новую связь
+	// 1. точка на краю узла: клик создаёт ребёнка, протяжка — рисует связь
 	if (t.classList.contains('mm-handle') && selected) {
-		drag = { kind: 'link', id: e.pointerId, from: selected, over: null }
+		drag = {
+			kind: 'maybeLink',
+			id: e.pointerId,
+			from: selected,
+			side: t.dataset.side ?? 'r',
+			sx: e.clientX,
+			sy: e.clientY,
+		}
 		canvas.setPointerCapture(e.pointerId)
 		e.preventDefault()
 		return
@@ -447,6 +495,16 @@ canvas.addEventListener('pointerdown', (e) => {
 
 canvas.addEventListener('pointermove', (e) => {
 	if (!drag || e.pointerId !== drag.id) return
+
+	if (drag.kind === 'maybeLink') {
+		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < DRAG_THRESHOLD) return
+		const b = blockOf(drag.from)
+		if (b?.kind !== 'flow') {
+			drag = null // в карте связи не рисуют: структура задаётся деревом
+			return
+		}
+		drag = { kind: 'link', id: drag.id, from: drag.from, over: null }
+	}
 
 	// Порог: пока палец не ушёл дальше нескольких пикселей, это ещё клик.
 	if (drag.kind === 'maybe') {
@@ -486,6 +544,9 @@ canvas.addEventListener('pointermove', (e) => {
 			showDrop(next, drag.drop)
 			drag.drop = next
 		}
+		// Культя связи от будущего родителя — видно, куда узел подключится.
+		const parent = next ? (next.mode === 'child' ? next.target : next.target.parent) : null
+		view.setStub(parent, parent ? parent.side : null)
 		return
 	}
 
@@ -527,6 +588,14 @@ function endDrag(e: PointerEvent) {
 	canvas.classList.remove('dragging-node')
 
 	if (d.kind === 'maybe') return // был обычный клик
+
+	// Точку нажали, но не потянули — значит, просят создать ребёнка.
+	if (d.kind === 'maybeLink') {
+		const b = blockOf(d.from)
+		if (b?.kind === 'mindmap') addTreeNode(d.from, 'child')
+		else if (b?.kind === 'flow') addFlowNext(d.from, 'next')
+		return
+	}
 
 	if (d.kind === 'reorder') {
 		view.setGhost(null)
@@ -767,12 +836,19 @@ ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
 ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
-	const { shape, dir, act } = btn.dataset
-	if (shape && selected) setShape(selected, shape as NodeShape)
+	const { shape, dir, act, mark } = btn.dataset
+	if (mark && selected) toggleMark(selected, mark)
+	else if (shape && selected) setShape(selected, shape as NodeShape)
 	else if (dir && selected) {
 		const b = blockOf(selected)
 		if (b) setDirection(b, dir as FlowDirection)
 	} else if (act === 'del') deleteSelection()
+	else if (act === 'add' && selected) {
+		const b = blockOf(selected)
+		if (b?.kind === 'flow') addFlowNext(selected, 'next')
+		else addTreeNode(selected, 'child')
+	} else if (act === 'fold' && selected) toggleCollapse(selected)
+	else if (act === 'dup' && selected) duplicate(selected)
 	else if (act === 'auto' && selected) {
 		const b = blockOf(selected)
 		if (b) relayoutBlock(b)
@@ -797,29 +873,51 @@ function refreshCtx() {
 	}
 
 	const b = selected ? blockOf(selected) : null
-	if (!selected || !b || b.kind !== 'flow') {
+	if (!selected || !b) {
 		ctx.classList.remove('on')
 		return
 	}
+	const n = selected
+	const isFlow = b.kind === 'flow'
+	const has = (m: string) => n.text.trim().startsWith(m) && n.text.trim().endsWith(m)
+
+	const text =
+		`<button data-mark="**" class="${has('**') ? 'on' : ''}" title="Жирный"><b>B</b></button>` +
+		`<button data-mark="*" class="${has('*') && !has('**') ? 'on' : ''}" title="Курсив"><i>I</i></button>` +
+		'<button data-mark="`" title="Код" style="font-family:ui-monospace,monospace">&lt;&gt;</button>'
+
+	const shapes = SHAPES.map(
+		(sh, i) =>
+			`<button data-shape="${sh.id}" class="${n.shape === sh.id ? 'on' : ''}" title="${sh.title} (${i + 1})"><svg viewBox="0 0 20 20">${sh.svg}</svg></button>`
+	).join('')
+
+	const dirs = DIRS.map(
+		(d) => `<button data-dir="${d}" class="wide ${b.dir === d ? 'on' : ''}" title="Направление потока">${d}</button>`
+	).join('')
+
+	const addIcon = '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
+	const dupIcon = '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
+	const delIcon = '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>'
+	const foldIcon = n.collapsed
+		? '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
+		: '<svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg>'
 
 	ctx.innerHTML =
-		SHAPES.map(
-			(s, i) =>
-				`<button data-shape="${s.id}" class="${selected!.shape === s.id ? 'on' : ''}" title="${s.title} (${i + 1})"><svg viewBox="0 0 20 20">${s.svg}</svg></button>`
-		).join('') +
+		text +
 		'<span class="sep"></span>' +
-		DIRS.map(
-			(d) => `<button data-dir="${d}" class="wide ${b.dir === d ? 'on' : ''}" title="Направление потока">${d}</button>`
-		).join('') +
-		(b.manual
-			? '<span class="sep"></span><button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
+		(isFlow ? shapes + '<span class="sep"></span>' + dirs : '') +
+		(isFlow && b.manual
+			? '<button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
 			: '') +
-		`<span class="sep"></span>
-		 <button data-act="del" class="danger" title="Удалить узел">
-			<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
-		 </button>`
+		(isFlow ? '<span class="sep"></span>' : '') +
+		`<button data-act="add" title="${isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)'}">${addIcon}</button>` +
+		(!isFlow && n.children.length
+			? `<button data-act="fold" title="Свернуть / развернуть (Space)">${foldIcon}</button>`
+			: '') +
+		`<button data-act="dup" title="Дублировать">${dupIcon}</button>` +
+		`<button data-act="del" class="danger" title="Удалить">${delIcon}</button>`
 
-	const p = view.nodeTopScreen(selected)
+	const p = view.nodeTopScreen(n)
 	if (p) place(p.x, p.y)
 }
 
