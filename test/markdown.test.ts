@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseDoc, serializeDoc, setBlockTitle } from '../src/md.ts'
+import { findAnchor, parseDoc, serializeDoc, setBlockTitle, slug } from '../src/md.ts'
 import type { Block, Node } from '../src/types.ts'
 
 /**
@@ -346,4 +346,22 @@ test('блоку без заголовка переименование его �
 		['Карта идей', 'Схема']
 	)
 	assert.ok(out.includes('a[Шаг]'), 'схема уехала вместе со сдвигом границ')
+})
+
+test('якорь заголовка делается как в GitHub', () => {
+	assert.equal(slug('Алгоритм публикации'), 'алгоритм-публикации')
+	assert.equal(slug('Дорожки: согласование заявки'), 'дорожки-согласование-заявки')
+	assert.equal(slug('  Два   пробела  '), 'два---пробела')
+})
+
+test('внутренняя ссылка находит схему, а с именем — и узел', () => {
+	const doc = parseDoc(
+		['# Док', '', '## Разбор запроса', '', '```mermaid', 'flowchart LR', '  in[Запрос] --> parse[Разбор]', '```', ''].join('\n')
+	)
+	assert.equal(findAnchor(doc, '#разбор-запроса')?.block.title, 'Разбор запроса')
+	assert.equal(findAnchor(doc, '#разбор-запроса')?.node, null)
+	assert.equal(findAnchor(doc, '#разбор-запроса--parse')?.node?.text, 'Разбор')
+	// Имя узла годится и по тексту: ключи в файле есть не всегда.
+	assert.equal(findAnchor(doc, '#разбор-запроса--запрос')?.node?.text, 'Запрос')
+	assert.equal(findAnchor(doc, '#нет-такого'), null)
 })

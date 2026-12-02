@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { align, distribute } from '../src/layout/arrange.ts'
+import { align, compact, distribute, nearest } from '../src/layout/arrange.ts'
 import type { Rect } from '../src/types.ts'
 
 const r = (x: number, y: number, w = 100, h = 40): Rect => ({ x, y, w, h })
@@ -107,4 +107,104 @@ test('распределение не меняет порядок узлов', (
 	const out = moved(rects, distribute(rects, 'x'))
 	const xs = out.map((q) => q.x)
 	assert.deepEqual([...xs].sort((a, b) => a - b), xs)
+})
+
+// ───────────────────────── переход стрелками ─────────────────────────────────
+
+test('стрелка ведёт к ближайшему в свою сторону', () => {
+	const from = r(0, 0)
+	const right = r(200, 0)
+	const left = r(-200, 0)
+	const down = r(0, 200)
+	assert.equal(nearest(from, [right, left, down], 'r'), 0)
+	assert.equal(nearest(from, [right, left, down], 'l'), 1)
+	assert.equal(nearest(from, [right, left, down], 'd'), 2)
+	assert.equal(nearest(from, [right, left, down], 'u'), -1)
+})
+
+test('позади ничего не находится', () => {
+	assert.equal(nearest(r(0, 0), [r(-300, 0)], 'r'), -1)
+})
+
+test('за конусом не считается своим направлением', () => {
+	// Узел правее на 100 и ниже на 300 — это «вниз», а не «вправо».
+	assert.equal(nearest(r(0, 0), [r(100, 300)], 'r'), -1)
+	assert.equal(nearest(r(0, 0), [r(100, 300)], 'd'), 0)
+})
+
+test('прямо впереди выигрывает у ближнего наискось', () => {
+	// Отклонение вбок дороже движения вперёд, иначе «направо» уводит
+	// по диагонали мимо того, кто прямо справа.
+	const прямо = r(260, 0)
+	const наискось = r(200, 180)
+	assert.equal(nearest(r(0, 0), [прямо, наискось], 'r'), 0)
+})
+
+test('без соседей возвращается ничто', () => {
+	assert.equal(nearest(r(0, 0), [], 'r'), -1)
+})
+
+// ───────────────────────────── убрать пустоты ────────────────────────────────
+
+const packed = (rects: Rect[], axis: 'x' | 'y', gap: number) =>
+	moved(rects, compact(rects, axis, gap))
+
+test('пустоты между слоями становятся штатным зазором', () => {
+	// Три колонки с дырой посередине: 0…100, 400…500, 900…1000.
+	const out = packed([r(0, 0), r(400, 0), r(900, 0)], 'x', 90)
+	assert.deepEqual(
+		out.map((b) => b.x),
+		[0, 190, 380]
+	)
+})
+
+test('первый слой остаётся на месте', () => {
+	const out = packed([r(300, 0), r(900, 0)], 'x', 90)
+	assert.equal(out[0]!.x, 300)
+})
+
+test('узлы одного слоя едут вместе', () => {
+	// Два узла в одной колонке и разных строках — это один слой.
+	const out = packed([r(0, 0), r(500, 0), r(500, 200)], 'x', 90)
+	assert.equal(out[1]!.x, out[2]!.x)
+	assert.deepEqual([out[1]!.y, out[2]!.y], [0, 200])
+})
+
+test('поперёк оси ничего не двигается', () => {
+	const src = [r(0, 0), r(400, 150)]
+	const out = packed(src, 'x', 90)
+	assert.deepEqual(
+		out.map((b) => b.y),
+		[0, 150]
+	)
+})
+
+test('уже плотная схема не трогается', () => {
+	const out = packed([r(0, 0), r(190, 0)], 'x', 90)
+	assert.deepEqual(
+		out.map((b) => b.x),
+		[0, 190]
+	)
+})
+
+test('по вертикали считается так же', () => {
+	const out = packed([r(0, 0), r(0, 400)], 'y', 90)
+	assert.deepEqual(
+		out.map((b) => b.y),
+		[0, 130]
+	)
+})
+
+test('уборка пустот не создаёт наложений', () => {
+	// Слои разъезжаются только вдоль оси, а внутри слоя все едут одинаково —
+	// значит, пересечься после уборки может лишь то, что пересекалось и до неё.
+	const src = [r(0, 0), r(0, 120), r(500, 40), r(500, 300, 60), r(900, 0, 200, 300)]
+	const out = packed(src, 'x', 90)
+	for (let i = 0; i < out.length; i++) {
+		for (let j = i + 1; j < out.length; j++) {
+			const a = out[i]!, b = out[j]!
+			const over = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+			assert.equal(over, false, `${i} и ${j} налезли после уборки`)
+		}
+	}
 })

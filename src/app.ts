@@ -22,12 +22,14 @@ import {
 	removeFlowNode,
 	serializeDoc,
 	setBlockTitle,
+	slug,
+	findAnchor,
 	subtreeUids,
 } from './md.ts'
 import { escapeHtml, stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
 import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
-import { align, distribute, type AlignEdge } from './layout/arrange.ts'
+import { align, compact, distribute, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { GRID, View } from './view.ts'
@@ -185,9 +187,12 @@ function addTreeNode(rel: Node, mode: 'child' | 'sibling') {
 
 // ───────────────────────────── правка схемы ──────────────────────────────────
 
+/** Штатный зазор между шагами схемы: им же меряются «пустоты». */
+const FLOW_GAP = 90
+
 /** Куда смещать новый узел, чтобы он лёг по направлению потока. */
 function flowOffset(dir: FlowDirection, n: Node): { x: number; y: number } {
-	const gap = 90
+	const gap = FLOW_GAP
 	if (dir === 'LR') return { x: n.x + n.w + gap, y: n.y }
 	if (dir === 'RL') return { x: n.x - n.w - gap, y: n.y }
 	if (dir === 'BT') return { x: n.x, y: n.y - n.h - gap }
@@ -393,6 +398,60 @@ function arrangeSelection(kind: AlignEdge | 'dx' | 'dy') {
 	selectMany(nodes)
 }
 
+/**
+ * Убрать пустоты в ручной схеме: слои съезжаются к штатному зазору.
+ *
+ * Автоматической раскладке это не нужно — она перестроится сама. А в ручной
+ * после удаления пары шагов остаётся дыра, и подтягивать хвост руками тоскливо.
+ */
+function compactBlock(b: Block) {
+	const nodes = b.nodes.filter((n) => !n.dummy)
+	if (nodes.length < 2) return
+	const axis = b.dir === 'LR' || b.dir === 'RL' ? 'x' : 'y'
+	const shifts = compact(nodes.map(rectOf), axis, FLOW_GAP)
+	mutate(() => {
+		toManual(b)
+		nodes.forEach((n, i) => {
+			n.mx = n.x + shifts[i]!.dx
+			n.my = n.y + shifts[i]!.dy
+		})
+	})
+}
+
+/**
+ * Переход по внутренней ссылке из текста узла.
+ *
+ * Ссылка на схему работает в любой читалке markdown, а здесь дополнительно
+ * подвозит камеру; ссылка с именем узла — только здесь, и в чужой читалке
+ * она просто не найдёт якоря.
+ */
+function jumpTo(href: string) {
+	const hit = findAnchor(doc, href)
+	if (!hit) {
+		flash('Якоря с таким именем нет')
+		return
+	}
+	const target = hit.node ?? hit.block.nodes.find((n) => !n.dummy)
+	if (!target) return
+	select(target)
+	view.reveal(rectOf(target), 120)
+}
+
+/**
+ * ⌘L — ссылка на схему в буфер. Именно на схему, а не на узел: у пункта
+ * списка в markdown якоря нет, и такая ссылка умерла бы в GitHub и Obsidian.
+ * Заголовок же — обычный якорь, он работает везде.
+ */
+function copyBlockLink() {
+	const b = selected ? blockOf(selected) : null
+	if (!b?.title) return
+	const md = `[${b.title}](#${slug(b.title)})`
+	void navigator.clipboard
+		?.writeText(md)
+		.then(() => flash(`Ссылка на «${b.title}» скопирована`))
+		.catch(() => flash('Буфер недоступен'))
+}
+
 /** Прямоугольник узла в координатах холста. */
 const rectOf = (n: Node): Rect => ({ x: n.x, y: n.y, w: n.w, h: n.h })
 
@@ -432,6 +491,65 @@ function showMeasure() {
 	if (drag || !b || b.kind !== 'flow') return
 	const others = b.nodes.filter((n) => n !== selected && !n.dummy).map(rectOf)
 	view.setGuides(measure(rectOf(selected!), others))
+}
+
+/**
+ * Новый узел встаёт НАД текущим: тот со всем поддеревом уходит на уровень
+ * глубже. В markdown это просто вдвижка, поэтому ничего, кроме связей,
+ * пересобирать не надо — дерево и есть источник.
+ *
+ * Корню родителя не вставить: он идёт от заголовка блока, а не от списка.
+ * Узлу верхнего уровня — можно: новый родитель сам станет пунктом верхнего
+ * уровня, и это законно, их в блоке может быть сколько угодно.
+ */
+function addParent(n: Node) {
+	const b = blockOf(n)
+	const parent = n.parent
+	if (!b || b.kind !== 'mindmap' || !parent) return
+	let created: Node | null = null
+	mutate(() => {
+		const node = makeNode('Новый узел', parent)
+		parent.children.splice(parent.children.indexOf(n), 1, node)
+		node.children = [n]
+		n.parent = node
+		rebuildTree(b)
+		created = node
+	})
+	if (created) {
+		select(created)
+		requestAnimationFrame(() => startEdit(created!, true))
+	}
+}
+
+/**
+ * Сворачивание ветками. Состояние вида, в файл не пишется — как направление
+ * дерева: в markdown ему негде жить.
+ */
+function foldAll(on: boolean) {
+	const b = selected ? blockOf(selected) : null
+	if (!b || b.kind !== 'mindmap') return
+	for (const n of b.nodes) if (n.children.length) n.collapsed = on
+	view.relayout(true)
+	refreshCtx()
+}
+
+/** Свернуть всё глубже выделенного: остаётся его уровень и всё над ним. */
+function foldToLevel() {
+	const b = selected ? blockOf(selected) : null
+	if (!b || b.kind !== 'mindmap' || !selected) return
+	const depth = selected.depth
+	for (const n of b.nodes) if (n.children.length) n.collapsed = n.depth >= depth
+	view.relayout(true)
+	refreshCtx()
+}
+
+/** Свернуть сестёр: самое полезное из сворачиваний — фокус на своей ветке. */
+function foldSiblings() {
+	const p = selected?.parent
+	if (!selected || !p) return
+	for (const s of p.children) if (s !== selected && s.children.length) s.collapsed = true
+	view.relayout(true)
+	refreshCtx()
 }
 
 function relayoutBlock(b: Block) {
@@ -681,6 +799,23 @@ const resizeEdge = () => (matchMedia('(pointer: coarse)').matches ? 22 : 12)
 
 /** Насколько близко к линии соседа узел к ней дотягивается — в пикселях ЭКРАНА. */
 const SNAP_PX = 7
+
+/**
+ * Отклик на прилипание. У Whimsical это стук трекпада в их же приложении;
+ * в браузере такого нет, зато у телефона есть вибромотор — а палец как раз
+ * менее точен, чем мышь.
+ *
+ * Дёргаем по фронту: в момент, когда прилипание появилось. Иначе телефон
+ * гудел бы весь перенос. На iOS `vibrate` не поддерживается, там это просто
+ * ничего не делает, и обещать обратное не надо.
+ */
+let wasSnapped = false
+const hapticsOn = () => localStorage.getItem('mm-haptics') !== 'off'
+
+function buzz(on: boolean) {
+	if (on && !wasSnapped && hapticsOn() && coarse()) navigator.vibrate?.(8)
+	wasSnapped = on
+}
 
 /** Куда сдвигает каждая стрелка. */
 const NUDGE: Record<string, [number, number] | undefined> = {
@@ -1214,6 +1349,7 @@ canvas.addEventListener('pointermove', (e) => {
 			? { dx: 0, dy: 0, guides: [] }
 			: snap(moving, drag.near, SNAP_PX / view.cam.z, gridNow())
 		view.setGuides(s.guides)
+		buzz(s.dx !== 0 || s.dy !== 0)
 		drag.node.mx = moving.x + s.dx
 		drag.node.my = moving.y + s.dy
 		for (const g of drag.group) {
@@ -1325,6 +1461,7 @@ function endDrag(e: PointerEvent) {
 
 	if (d.kind === 'move') {
 		view.setGuides([])
+		wasSnapped = false
 		view.elementOf(d.node.uid)?.classList.remove('dragging')
 		assignUids(doc.blocks)
 		view.relayout(true)
@@ -1403,6 +1540,14 @@ function cancelDrag(): boolean {
 canvas.addEventListener('pointerup', endDrag)
 canvas.addEventListener('pointercancel', endDrag)
 
+// Внутренние ссылки в тексте узла: по ним едем сами, а не отдаём браузеру.
+canvas.addEventListener('click', (e) => {
+	const a = (e.target as HTMLElement).closest('a.mm-jump') as HTMLAnchorElement | null
+	if (!a) return
+	e.preventDefault()
+	jumpTo(a.getAttribute('href') ?? '')
+})
+
 canvas.addEventListener(
 	'wheel',
 	(e) => {
@@ -1442,6 +1587,22 @@ canvas.addEventListener('dblclick', (e) => {
  * Вписать выделенное, а без выделения — схему под серединой экрана. Без этого
  * «по размеру» на документе из пяти схем отъезжает так, что читать нечего.
  */
+/**
+ * Шаг стрелкой по схеме. В карте стрелки ходят по дереву, и это правильно;
+ * в схеме дерева нет, поэтому идём к ближайшему узлу в сторону стрелки —
+ * так же, как это делает глаз.
+ */
+function stepTo(dir: Dir) {
+	const b = selected ? blockOf(selected) : null
+	if (!b || !selected) return
+	const others = b.nodes.filter((n) => n !== selected && !n.dummy)
+	const i = nearest(rectOf(selected), others.map(rectOf), dir)
+	if (i >= 0) {
+		select(others[i]!)
+		view.reveal(rectOf(others[i]!))
+	}
+}
+
 function fitSelection() {
 	const pad = window.innerWidth <= 760 ? 20 : 64
 	const b = union(selection.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
@@ -1507,6 +1668,11 @@ window.addEventListener('keydown', (e) => {
 	if (mod && e.key.toLowerCase() === 'b') {
 		e.preventDefault()
 		library.toggle()
+		return
+	}
+	if (mod && e.key.toLowerCase() === 'l' && selected) {
+		e.preventDefault()
+		copyBlockLink()
 		return
 	}
 	if (mod && e.key.toLowerCase() === 'k') {
@@ -1594,14 +1760,17 @@ window.addEventListener('keydown', (e) => {
 			break
 		case 'Enter':
 			e.preventDefault()
-			if (isFlow) addFlowNext(selected, 'parallel')
+			// ⌥Enter вставляет узел НАД текущим — как у Whimsical.
+			if (e.altKey && !isFlow) addParent(selected)
+			else if (isFlow) addFlowNext(selected, 'parallel')
 			else if (selected.parent) addTreeNode(selected, 'sibling')
 			else addTreeNode(selected, 'child')
 			break
 		case ' ':
 			if (isFlow) break
 			e.preventDefault()
-			toggleCollapse(selected)
+			if (e.shiftKey) foldSiblings()
+			else toggleCollapse(selected)
 			break
 		case 'Delete':
 		case 'Backspace':
@@ -1609,22 +1778,25 @@ window.addEventListener('keydown', (e) => {
 			deleteSelection()
 			break
 		case 'ArrowLeft':
-			if (isFlow) break
 			e.preventDefault()
-			if (selected.parent) select(selected.parent)
+			if (isFlow) stepTo('l')
+			else if (selected.parent) select(selected.parent)
 			break
 		case 'ArrowRight':
-			if (isFlow) break
 			e.preventDefault()
-			if (selected.children.length) {
+			if (isFlow) stepTo('r')
+			else if (selected.children.length) {
 				if (selected.collapsed) toggleCollapse(selected)
 				select(selected.children[0]!)
 			}
 			break
 		case 'ArrowUp':
 		case 'ArrowDown': {
-			if (isFlow) break
 			e.preventDefault()
+			if (isFlow) {
+				stepTo(e.key === 'ArrowUp' ? 'u' : 'd')
+				break
+			}
 			const p = selected.parent
 			if (!p) break
 			const i = p.children.indexOf(selected)
@@ -2197,6 +2369,13 @@ view.onBlockMenu = (i, el) => {
 			options: DIRS.map((d) => ({ value: d, title: d })),
 		})
 	}
+	if (b.kind === 'flow' && b.manual) {
+		items.push({ kind: 'cmd', id: 'compact', title: 'Убрать пустоты' })
+	}
+	if (b.kind === 'mindmap') {
+		items.push({ kind: 'cmd', id: 'fold-all', title: 'Свернуть все ветки' })
+		items.push({ kind: 'cmd', id: 'unfold-all', title: 'Развернуть все ветки' })
+	}
 	items.push({ kind: 'rule' })
 	items.push({
 		kind: 'cmd',
@@ -2211,6 +2390,12 @@ view.onBlockMenu = (i, el) => {
 		else if (p.id === 'layout') {
 			if (p.value === 'auto') relayoutBlock(b)
 			else if (!b.manual) mutate(() => toManual(b))
+		} else if (p.id === 'compact') compactBlock(b)
+		else if (p.id === 'fold-all' || p.id === 'unfold-all') {
+			// Команда берёт блок от выделения — выделим его первый живой узел.
+			const first = b.nodes.find((n) => !n.dummy)
+			if (first) select(first)
+			foldAll(p.id === 'fold-all')
 		} else if (p.id === 'del') {
 			history.push(doc)
 			applyDoc(parseDoc(serializeDoc(doc, b)))
@@ -2762,6 +2947,9 @@ function viewMenu() {
 			itemOf('sides'),
 			itemOf('mini'),
 			itemOf('grid'),
+			// Отклик есть только там, где есть вибромотор: на мыши строка
+			// обещала бы то, чего не будет.
+			...(coarse() ? [itemOf('haptics')] : []),
 			{ kind: 'rule' },
 			itemOf('fit'),
 			itemOf('fitsel'),
@@ -2806,6 +2994,53 @@ cmds.add(
 		run: toggleGrid,
 	},
 	{ id: 'fit', title: 'Вписать всё', keys: 'F', run: () => view.zoomToFit() },
+	{
+		id: 'haptics',
+		title: 'Отклик при прилипании',
+		on: hapticsOn,
+		run: () => localStorage.setItem('mm-haptics', hapticsOn() ? 'off' : 'on'),
+	},
+	{
+		id: 'link-block',
+		title: 'Скопировать ссылку на схему',
+		keys: '⌘L',
+		alt: 'anchor якорь',
+		when: () => !!selected,
+		run: copyBlockLink,
+	},
+	// Первые настоящие `when`: в схеме сворачивать нечего, дерева там нет.
+	{
+		id: 'fold-all',
+		title: 'Свернуть все ветки',
+		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
+		run: () => foldAll(true),
+	},
+	{
+		id: 'unfold-all',
+		title: 'Развернуть все ветки',
+		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
+		run: () => foldAll(false),
+	},
+	{
+		id: 'fold-level',
+		title: 'Свернуть глубже выделенного',
+		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
+		run: foldToLevel,
+	},
+	{
+		id: 'fold-siblings',
+		title: 'Свернуть сестринские ветки',
+		keys: '⇧Space',
+		when: () => !!selected?.parent && blockOf(selected)!.kind === 'mindmap',
+		run: foldSiblings,
+	},
+	{
+		id: 'add-parent',
+		title: 'Вставить узел над этим',
+		keys: '⌥Enter',
+		when: () => !!selected?.parent && blockOf(selected)!.kind === 'mindmap',
+		run: () => selected && addParent(selected),
+	},
 	{ id: 'fitsel', title: 'Вписать выделенное', keys: '⇧F', run: () => fitSelection() },
 	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
 )

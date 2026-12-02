@@ -40,9 +40,13 @@ export function renderInline(src: string): string {
 	s = s.replace(/~~([^~]+)~~/g, '<s>$1</s>')
 	// Перед скобкой не должно быть восклицательного знака: это картинка,
 	// её уже разобрали выше, а отвергнутую — не дело превращать в огрызок.
+	// Внутренняя ссылка (`#якорь`) ведёт по этому же документу, и открывать
+	// её новой вкладкой незачем: по ней едет камера, а не браузер.
 	s = s.replace(/(^|[^!])\[([^\]]+)\]\(([^)\s]+)\)/g, (_, pre, text, href) =>
 		safeHref(href)
-			? `${pre}<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`
+			? href.startsWith('#')
+				? `${pre}<a href="${href}" class="mm-jump">${text}</a>`
+				: `${pre}<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`
 			: `${pre}${text}`
 	)
 

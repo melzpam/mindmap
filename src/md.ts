@@ -1118,3 +1118,38 @@ function parseJourney(lines: string[], title: string, srcStart: number, srcEnd: 
 		srcTitle: -1,
 	}
 }
+
+/**
+ * Якорь заголовка — такой же, как делает GitHub: нижний регистр, пробелы
+ * в дефисы, знаки препинания прочь. Кириллица остаётся как есть: GitHub
+ * и Obsidian её в якорях держат.
+ */
+export const slug = (s: string) =>
+	s
+		.toLocaleLowerCase('ru')
+		.trim()
+		.replace(/[^\p{L}\p{N} _-]+/gu, '')
+		// Каждый пробел — свой дефис, как у GitHub: схлопывать их было бы
+		// красивее, но тогда ссылка перестанет совпадать с его якорем.
+		.replace(/ /g, '-')
+
+/**
+ * Куда ведёт внутренняя ссылка.
+ *
+ * `#алгоритм-публикации` — на блок, и это обычный якорь заголовка: он
+ * работает в любой читалке markdown. `#алгоритм-публикации--check` — ещё
+ * и на узел внутри него; для чужой читалки это просто несуществующий якорь,
+ * то есть ссылка мягко вырождается в ссылку на документ. Та же граница,
+ * что у `%% pos`: для mermaid он комментарий, для нас — координаты.
+ */
+export function findAnchor(doc: Doc, href: string): { block: Block; node: Node | null } | null {
+	const raw = href.replace(/^#/, '').trim()
+	if (!raw) return null
+	const [head = '', key = ''] = raw.split('--')
+	const block = doc.blocks.find((b) => slug(b.title) === head)
+	if (!block) return null
+	if (!key) return { block, node: null }
+	const node =
+		block.nodes.find((n) => n.key === key || slug(n.text) === key) ?? null
+	return { block, node }
+}
