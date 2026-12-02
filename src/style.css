@@ -698,6 +698,82 @@ body {
 	border-color: var(--rule-solid);
 }
 
+/* ── поиск ─────────────────────────────────────────────────────────────── */
+
+.find {
+	position: absolute;
+	top: calc(12px + env(safe-area-inset-top, 0px));
+	/* Центр холста, а не окна: панели по бокам забирают своё. */
+	left: calc(var(--lib) + (100vw - var(--lib) - var(--pane)) / 2);
+	z-index: 20;
+	display: none;
+	gap: 4px;
+	align-items: center;
+	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
+	padding: 5px 6px 5px 10px;
+	border: var(--stroke-default) solid var(--rule);
+	border-radius: var(--radius-lg);
+	background: var(--paper-2);
+	transform: translateX(-50%);
+}
+
+.find.on {
+	display: flex;
+}
+
+.find input {
+	width: 190px;
+	border: none;
+	background: transparent;
+	color: var(--ink);
+	font: 400 12px var(--font-sans);
+	outline: none;
+}
+
+.find input::placeholder {
+	color: var(--soft);
+}
+
+.find-count {
+	min-width: 48px;
+	color: var(--soft);
+	font: 400 10px var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.find button {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border: var(--stroke-default) solid transparent;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--soft);
+	font: 400 12px var(--font-sans);
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.find button:hover {
+		background: var(--fill-hover);
+		color: var(--ink);
+	}
+}
+
+@media (pointer: coarse) {
+	.find button {
+		width: 34px;
+		height: 34px;
+	}
+
+	.find input {
+		width: 150px;
+		font-size: 14px;
+	}
+}
+
 /* ── подсказка ─────────────────────────────────────────────────────────── */
 
 .hint {

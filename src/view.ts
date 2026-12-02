@@ -215,6 +215,7 @@ export class View {
 			this.memory.clear()
 			this.collapsedUids.clear()
 			this.selectedUids.clear()
+			this.foundUids.clear()
 		}
 		this.syncDom()
 		this.relayout(animate)
@@ -973,6 +974,16 @@ export class View {
 	 * ключе — кольцо выделения не рисовалось вообще, а казалось, что рисуется,
 	 * из-за панели и точек рядом с узлом.
 	 */
+	/** Подсветка найденного — отдельно от выделения: искать можно и не выбирая. */
+	setFound(uids: string[]) {
+		const next = new Set(uids)
+		for (const uid of this.foundUids) {
+			if (!next.has(uid)) this.els.get(uid)?.classList.remove('found')
+		}
+		for (const uid of next) this.els.get(uid)?.classList.add('found')
+		this.foundUids = next
+	}
+
 	setSelected(uids: string[]) {
 		const next = new Set(uids)
 		for (const uid of this.selectedUids) {
@@ -983,6 +994,7 @@ export class View {
 	}
 
 	private selectedUids = new Set<string>()
+	private foundUids = new Set<string>()
 	/** Разрывающие штрихи на пересечениях — по одному на связь. */
 	private breaks = new Map<string, SVGPathElement>()
 
