@@ -32,6 +32,9 @@ const ANIM_MS = 380
  */
 export const GRID = 26
 
+/** Сколько ждать после последнего шага зума, прежде чем отпустить слой. */
+const LAYER_MS = 180
+
 /** Окошко миникарты. Размер задаётся здесь, а не в CSS: по нему идёт счёт. */
 const MINI: Size = { w: 180, h: 120 }
 /**
@@ -136,6 +139,10 @@ export class View {
 	 * рёбра только когда они реально поехали: при анимации и после раскладки.
 	 */
 	private geomDirty = true
+
+	/** Масштаб, в котором слой мира растрирован сейчас, и отложенное открепление. */
+	private rasterZ = 1
+	private release: ReturnType<typeof setTimeout> | null = null
 
 	/** Смещения концов связей вдоль грани, пересчитанные вместе с геометрией. */
 	private ports = new Map<string, [number, number]>()
@@ -912,8 +919,36 @@ export class View {
 		if (this.animating) this.schedule()
 	}
 
+	/**
+	 * Закрепить слой мира на время, пока меняется масштаб, и отпустить, когда
+	 * перестал.
+	 *
+	 * `will-change: transform` держит слой растрированным один раз и дальше
+	 * просто растягивает готовую картинку. Пока зум идёт, это ровно то, что
+	 * нужно: перерисовывать содержимое на каждый щелчок колеса дорого. Но
+	 * оставить закрепление насовсем значит смотреть на растянутый растр: при
+	 * четырёхкратном приближении граница шириной в пиксель размазывается
+	 * в шесть, а стрелки идут ступеньками. Поэтому через миг после остановки
+	 * закрепление снимается, и браузер перерисовывает слой в текущем масштабе.
+	 *
+	 * Панорамы это не касается: растр от сдвига не меняется, и трогать слой
+	 * из-за неё незачем.
+	 */
+	private holdLayer() {
+		this.world.style.willChange = 'transform'
+		if (this.release) clearTimeout(this.release)
+		this.release = setTimeout(() => {
+			this.world.style.willChange = ''
+			this.release = null
+		}, LAYER_MS)
+	}
+
 	private paintOnce() {
 		if (this.camDirty) {
+			if (this.cam.z !== this.rasterZ) {
+				this.rasterZ = this.cam.z
+				this.holdLayer()
+			}
 			this.world.style.transform = `translate3d(${this.cam.x}px, ${this.cam.y}px, 0) scale(${this.cam.z})`
 			// Точечная сетка живёт в экранных координатах, поэтому её, в отличие
 			// от содержимого, двигать приходится руками. Полшага назад — потому
