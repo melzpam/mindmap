@@ -76,3 +76,81 @@ export function distribute(rects: Rect[], axis: 'x' | 'y'): Shift[] {
 	}
 	return out
 }
+
+export type Dir = 'l' | 'r' | 'u' | 'd'
+
+/**
+ * Ближайший узел в сторону стрелки — чем ходят по схеме, где дерева нет.
+ *
+ * Ищется в конусе, а не в полосе напротив: строго напротив соседа может
+ * не оказаться вовсе, а глазами человек всё равно видит «вон тот, правее
+ * и выше». Конус в сорок пять градусов — это и есть «в ту сторону».
+ *
+ * Внутри конуса выигрывает ближайший, но отклонение вбок считается вдвое
+ * дороже движения вперёд: иначе «направо» то и дело уводило бы по диагонали,
+ * хотя прямо справа кто-то есть.
+ */
+export function nearest(from: Rect, others: Rect[], dir: Dir): number {
+	const cx = from.x + from.w / 2
+	const cy = from.y + from.h / 2
+	let best = -1
+	let score = Infinity
+	others.forEach((r, i) => {
+		const dx = r.x + r.w / 2 - cx
+		const dy = r.y + r.h / 2 - cy
+		const along = dir === 'l' ? -dx : dir === 'r' ? dx : dir === 'u' ? -dy : dy
+		const cross = Math.abs(dir === 'l' || dir === 'r' ? dy : dx)
+		if (along <= 0.5 || cross > along) return
+		const s = along + cross * 2
+		if (s < score) {
+			score = s
+			best = i
+		}
+	})
+	return best
+}
+
+/**
+ * Убрать пустоты: сдвинуть слои так, чтобы между ними был штатный зазор.
+ *
+ * Нужно только ручной раскладке — автоматическая перестроится сама. После
+ * удаления пары узлов в схеме остаётся дыра, и выравнивать её руками тоскливо.
+ *
+ * Слой — это узлы, пересекающиеся вдоль оси потока: они стоят «в одной
+ * колонке» и двигаться должны вместе, иначе развалится то, что человек уже
+ * выстроил. Поперёк оси не двигаем ничего: там порядок его, а не наш.
+ */
+export function compact(rects: Rect[], axis: 'x' | 'y', gap: number): Shift[] {
+	const lo = (r: Rect) => (axis === 'x' ? r.x : r.y)
+	const hi = (r: Rect) => lo(r) + (axis === 'x' ? r.w : r.h)
+	const shifts: Shift[] = rects.map(() => ({ dx: 0, dy: 0 }))
+	if (rects.length < 2) return shifts
+
+	const order = rects.map((_, i) => i).sort((a, b) => lo(rects[a]!) - lo(rects[b]!))
+	const layers: number[][] = []
+	let edge = -Infinity
+	for (const i of order) {
+		const r = rects[i]!
+		if (!layers.length || lo(r) >= edge - 0.5) {
+			layers.push([i])
+			edge = hi(r)
+		} else {
+			layers[layers.length - 1]!.push(i)
+			edge = Math.max(edge, hi(r))
+		}
+	}
+
+	// Первый слой остаётся на месте: сдвигать всю схему незачем, человек
+	// поставил её туда, где она ему нужна.
+	let at = Math.max(...layers[0]!.map((i) => hi(rects[i]!)))
+	for (const layer of layers.slice(1)) {
+		const from = Math.min(...layer.map((i) => lo(rects[i]!)))
+		const d = at + gap - from
+		for (const i of layer) {
+			if (axis === 'x') shifts[i]!.dx = d
+			else shifts[i]!.dy = d
+		}
+		at = Math.max(...layer.map((i) => hi(rects[i]!) + d))
+	}
+	return shifts
+}
