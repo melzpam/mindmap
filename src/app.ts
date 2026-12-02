@@ -1,5 +1,6 @@
 import './style.css'
 import exampleMd from './example.md?raw'
+import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
 import { Store } from './store.ts'
@@ -545,9 +546,10 @@ const DAY = 86400000
 /**
  * Зона у правого края полосы Ганта, за которую её растягивают, — в пикселях
  * ЭКРАНА. В мировых единицах она сжималась бы вместе с масштабом и на
- * отдалении становилась недосягаемой.
+ * отдалении становилась недосягаемой. Пальцу зоны мыши мало: он накрывает
+ * её целиком и не видит, куда попал.
  */
-const RESIZE_EDGE = 12
+const resizeEdge = () => (matchMedia('(pointer: coarse)').matches ? 22 : 12)
 
 /** Ячейка доски под мировой точкой. */
 function cellAt(b: Block, wx: number, wy: number) {
@@ -661,12 +663,141 @@ function release(id: number) {
 	}
 }
 
+// ───────────────────────────── касания ───────────────────────────────────────
+
+/*
+ * У пальца нет ни колеса, ни Shift, ни двойного клика, поэтому три жеста
+ * заменяют то, чего на тач-экране не бывает: щипок — зум, долгое нажатие —
+ * Shift, двойной тап — правку текста. Всё остальное (выделение, перенос,
+ * связи) указатель уже умеет: браузер шлёт за палец те же pointer-события.
+ */
+
+/** Пальцы, лежащие на холсте. Мышь сюда не попадает: указатель у неё один. */
+const fingers = new Map<number, Pt>()
+/** Щипок: два пальца, которые вместе ведут масштаб и панораму. */
+let pinching: { a: number; b: number; prev: [Pt, Pt] } | null = null
+let pressTimer = 0
+/** Где лежит палец, ожидающий долгого нажатия; сдвинулся — ожидание снято. */
+let pressAt: Pt | null = null
+let lastTap: { t: number; x: number; y: number; id: string } | null = null
+/** Когда двойной тап сам открыл правку: гасит dblclick, если браузер его синтезировал. */
+let tapEditAt = 0
+
+const ptOf = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY })
+
+/** Порог, за которым нажатие считается протяжкой. */
+const slop = (e: PointerEvent) => (e.pointerType === 'touch' ? TOUCH_SLOP : DRAG_THRESHOLD)
+
+/**
+ * Жест, который ещё ничего не изменил в документе, можно бросить на полпути:
+ * палец, лёгший вторым, просит щипок, а не перенос узла. Начатую правку
+ * (перенос, растяжку, рамку) бросать нельзя — она уже меняет модель.
+ */
+function dropPendingDrag(): boolean {
+	if (!drag) return true
+	if (drag.kind === 'pan') canvas.classList.remove('panning')
+	else if (drag.kind !== 'maybe' && drag.kind !== 'maybeLink' && drag.kind !== 'maybeMsg') return false
+	drag = null
+	return true
+}
+
+/** Палец снят: щипок распадается, а оставшийся палец ведёт панораму дальше. */
+function untrackTouch(e: PointerEvent) {
+	fingers.delete(e.pointerId)
+	clearTimeout(pressTimer)
+	pressAt = null
+	if (!pinching || (fingers.has(pinching.a) && fingers.has(pinching.b))) return
+	pinching = null
+	const rest = [...fingers.entries()][0]
+	if (!rest) return
+	// Холст не должен замирать под вторым пальцем, пока тот ещё на экране.
+	// `moved` сразу большой: это хвост щипка, а не тап по фону, и снимать
+	// выделение, когда палец оторвётся, незачем.
+	drag = { kind: 'pan', id: rest[0], x: rest[1].x, y: rest[1].y, moved: 99 }
+	canvas.classList.add('panning')
+}
+
+/**
+ * Слушатель нажатия для пальцев. Он стоит ПЕРЕД основным, и это важно дважды:
+ * щипок успевает забрать событие себе, а долгое нажатие — запомнить выделение
+ * до того, как обычный тап его заменит.
+ */
+canvas.addEventListener('pointerdown', (e) => {
+	if (e.pointerType !== 'touch') return
+	fingers.set(e.pointerId, ptOf(e))
+	clearTimeout(pressTimer)
+	pressAt = null
+
+	if (fingers.size > 1) {
+		// Второй палец начинает щипок — основному слушателю событие не достаётся,
+		// иначе он тут же переписал бы жест панорамой.
+		if (fingers.size === 2 && dropPendingDrag()) {
+			const [a, b] = [...fingers.keys()] as [number, number]
+			pinching = { a, b, prev: [{ ...fingers.get(a)! }, { ...fingers.get(b)! }] }
+		}
+		e.stopImmediatePropagation()
+		return
+	}
+
+	const t = e.target as HTMLElement
+	const nodeEl = t.closest('.mm-node') as HTMLElement | null
+	const edgeHit = t.closest('.mm-edge-hit') as SVGPathElement | null
+	const id = nodeEl?.dataset.id ?? (edgeHit?.dataset.edge ? `e:${edgeHit.dataset.edge}` : '')
+	const now = Date.now()
+	const at = ptOf(e)
+
+	// Двойной тап — правка текста. Одиночным её не завести: он выделяет, а
+	// выделение нужно само по себе.
+	const twice =
+		lastTap && lastTap.id === id && now - lastTap.t < DOUBLE_TAP_MS && near(at, lastTap, TOUCH_SLOP * 2)
+	if (twice && id) {
+		lastTap = null
+		drag = null
+		tapEditAt = now
+		e.stopImmediatePropagation()
+		if (id.startsWith('e:')) {
+			const edge = edgeById(id.slice(2))
+			if (edge) {
+				selectEdge(edge)
+				startEdgeEdit(edge)
+			}
+		} else {
+			const n = nodeById(id)
+			if (n) {
+				select(n)
+				startEdit(n, true)
+			}
+		}
+		return
+	}
+	lastTap = { t: now, x: at.x, y: at.y, id }
+
+	// Долгое нажатие заменяет Shift: на узле — добавить к выделению, по фону —
+	// рамка. Таймер смотрит на жест, который основной слушатель заведёт следом.
+	pressAt = at
+	const was = [...selection]
+	pressTimer = window.setTimeout(() => {
+		pressAt = null
+		if (!drag || drag.id !== e.pointerId) return
+		if (drag.kind === 'maybe') {
+			const n = drag.node
+			selectMany(was.includes(n) ? was.filter((m) => m !== n) : [...was, n])
+			// Жест не обрываем: палец, не отрываясь, может потащить — и утащит
+			// уже всю группу. Отпустят — останется просто добавленный узел.
+		} else if (drag.kind === 'pan' && drag.moved < TOUCH_SLOP) {
+			canvas.classList.remove('panning')
+			drag = { kind: 'marquee', id: e.pointerId, sx: at.x, sy: at.y, add: was }
+		}
+	}, LONG_PRESS_MS)
+})
+
 canvas.addEventListener('pointerdown', (e) => {
 	const t = e.target as HTMLElement
 	const nodeEl = t.closest('.mm-node') as HTMLElement | null
 
-	if (editing && nodeEl?.dataset.id !== editing.node?.uid) endEdit(true)
-	else if (editing && t.closest('.mm-label') !== editing.el) endEdit(true)
+	// Нажатие мимо того, что правят, фиксирует правку; внутри — нет. Иначе
+	// пальцем не поставить курсор в текст: тап по нему же её и закрывал бы.
+	if (editing && !editing.el.contains(t)) endEdit(true)
 
 	// 1. точка на краю узла: клик создаёт ребёнка, протяжка — рисует связь
 	if (t.classList.contains('mm-handle') && selected) {
@@ -737,10 +868,35 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 
 canvas.addEventListener('pointermove', (e) => {
+	if (e.pointerType === 'touch') {
+		const p = fingers.get(e.pointerId)
+		if (p) {
+			p.x = e.clientX
+			p.y = e.clientY
+		}
+		// Сдвинулся — значит, это не долгое нажатие, а протяжка.
+		if (pressAt && !near(p ?? pressAt, pressAt, TOUCH_SLOP)) {
+			clearTimeout(pressTimer)
+			pressAt = null
+		}
+		if (pinching) {
+			const a = fingers.get(pinching.a)
+			const b = fingers.get(pinching.b)
+			if (a && b) {
+				const step = pinchStep(pinching.prev, [a, b])
+				// Сначала панорама, потом масштаб вокруг новой середины: так
+				// точка между пальцами остаётся на том же месте схемы.
+				view.panBy(step.dx, step.dy)
+				view.zoomAt(step.cx, step.cy, step.zoom)
+				pinching.prev = [{ ...a }, { ...b }]
+			}
+			return
+		}
+	}
 	if (!drag || e.pointerId !== drag.id) return
 
 	if (drag.kind === 'maybeLink') {
-		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < DRAG_THRESHOLD) return
+		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
 		const b = blockOf(drag.from)
 		if (b?.kind !== 'flow') {
 			drag = null // в карте связи не рисуют: структура задаётся деревом
@@ -750,7 +906,7 @@ canvas.addEventListener('pointermove', (e) => {
 	}
 
 	if (drag.kind === 'maybeMsg') {
-		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < DRAG_THRESHOLD) return
+		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
 		canvas.classList.add('dragging-node')
 		view.markEdgeDragging(drag.edge.uid, true)
 		drag = { kind: 'msg', id: drag.id, edge: drag.edge, slot: -1 }
@@ -767,7 +923,7 @@ canvas.addEventListener('pointermove', (e) => {
 
 	// Порог: пока палец не ушёл дальше нескольких пикселей, это ещё клик.
 	if (drag.kind === 'maybe') {
-		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < DRAG_THRESHOLD) return
+		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
 		const n = drag.node
 		const b = blockOf(n)
 		canvas.classList.add('dragging-node')
@@ -781,7 +937,7 @@ canvas.addEventListener('pointermove', (e) => {
 			drag = { kind: 'card', id: drag.id, node: n, cell: null }
 		} else if (b?.kind === 'gantt') {
 			history.push(doc, `bar:${n.uid}`)
-			const edge = RESIZE_EDGE / view.cam.z
+			const edge = resizeEdge() / view.cam.z
 			const peers = selection.filter((m) => m !== n && blockOf(m) === b && m.ganttStart !== undefined)
 			drag =
 				w0.x > n.ax + n.aw - edge
@@ -923,6 +1079,7 @@ canvas.addEventListener('pointermove', (e) => {
 })
 
 function endDrag(e: PointerEvent) {
+	if (e.pointerType === 'touch') untrackTouch(e)
 	if (!drag || e.pointerId !== drag.id) return
 	const d = drag
 	drag = null
@@ -1009,7 +1166,9 @@ function endDrag(e: PointerEvent) {
 
 	if (d.kind === 'pan') {
 		canvas.classList.remove('panning')
-		if (d.moved < 4) {
+		// Палец ёрзает даже при простом тапе, поэтому «не двигался» у него
+		// шире, чем у мыши: иначе тап по фону переставал бы снимать выделение.
+		if (d.moved < (e.pointerType === 'touch' ? 10 : 4)) {
 			select(null)
 			selectEdge(null)
 		}
@@ -1061,6 +1220,9 @@ canvas.addEventListener(
 )
 
 canvas.addEventListener('dblclick', (e) => {
+	// Браузер может синтезировать двойной клик из двойного тапа, который мы
+	// только что разобрали сами; второй раз входить в правку незачем.
+	if (Date.now() - tapEditAt < 700) return
 	const t = e.target as HTMLElement
 	const label = t.closest('.mm-label') as HTMLElement | null
 	if (label?.dataset.edge) {
@@ -1238,6 +1400,9 @@ const ctx = document.createElement('div')
 ctx.className = 'ctx'
 host.appendChild(ctx)
 
+/** Пальцем работают или мышью. Проверяем каждый раз: к планшету цепляют мышь. */
+const coarse = () => matchMedia('(pointer: coarse)').matches
+
 ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
 ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
@@ -1287,7 +1452,8 @@ ctx.addEventListener('click', (e) => {
 		const b = blockOf(selected)
 		if (b?.kind === 'flow') addFlowNext(selected, 'next')
 		else addTreeNode(selected, 'child')
-	} else if (act === 'check' && selected) toggleCheck(selected)
+	} else if (act === 'edit' && selected) startEdit(selected, true)
+	else if (act === 'check' && selected) toggleCheck(selected)
 	else if (act === 'link' && selected) askLink(selected)
 	else if (act === 'fold' && selected) toggleCollapse(selected)
 	else if (act === 'dup' && selected) duplicate(selected)
@@ -1408,6 +1574,7 @@ function refreshCtx() {
 			: ''
 
 	const addIcon = '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
+	const editIcon = '<svg viewBox="0 0 20 20"><path d="M4 16v-3l9-9 3 3-9 9H4zM12 5l3 3"/></svg>'
 	const dupIcon = '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
 	const delIcon = '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>'
 	const foldIcon = n.collapsed
@@ -1426,6 +1593,9 @@ function refreshCtx() {
 		tags +
 		scores +
 		'<span class="sep"></span>' +
+		// Пальцем правку текста заводят отсюда: двойной тап работает, но его
+		// на панели не видно, а узнать о нём неоткуда.
+		(coarse() ? `<button data-act="edit" title="Править текст">${editIcon}</button>` : '') +
 		`<button data-act="add" title="${isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)'}">${addIcon}</button>` +
 		(!isFlow && n.children.length
 			? `<button data-act="fold" title="Свернуть / развернуть (Space)">${foldIcon}</button>`
@@ -1489,7 +1659,10 @@ function askLink(n: Node) {
 function place(cxPx: number, cyPx: number) {
 	ctx.classList.add('on')
 	const r = ctx.getBoundingClientRect()
-	const x = Math.max(8, Math.min(window.innerWidth - r.width - 8, cxPx - r.width / 2))
+	// Панель держится в пределах холста, а не окна: открытый редактор markdown
+	// занимает часть окна, и панели там делать нечего.
+	const area = canvas.getBoundingClientRect()
+	const x = Math.max(area.left + 8, Math.min(area.right - r.width - 8, cxPx - r.width / 2))
 	const y = Math.max(8, cyPx - r.height - 14)
 	ctx.style.left = `${x}px`
 	ctx.style.top = `${y}px`
@@ -1677,6 +1850,27 @@ hint.innerHTML = `
   <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
 host.appendChild(hint)
 
+// Пальцу те же подсказки бесполезны: клавиш у него нет. Показывается ровно
+// одна из двух — какая, решает CSS по тому, чем работают.
+const touchHint = document.createElement('div')
+touchHint.className = 'hint touch'
+touchHint.innerHTML = `
+  <b>Холст:</b> палец — панорама · два пальца — масштаб<br>
+  <b>Узел:</b> тап — выбрать · двойной тап — правка ·
+  долгое нажатие — добавить к выделению<br>
+  <b>Фон:</b> долгое нажатие и тяга — рамка выделения<br>
+  <b>Связь:</b> тянуть за кружок выбранного узла · двойной тап по связи — подпись<br>
+  <b>Остальное:</b> в панели над выбранным узлом · тап по подсказке — скрыть`
+host.appendChild(touchHint)
+
+// На телефоне подсказка занимает шестую часть экрана, и прочитать её хватает
+// одного раза. Тап убирает её насовсем — решение переживает перезагрузку.
+if (localStorage.getItem('mm-hint') === 'off') touchHint.remove()
+touchHint.addEventListener('click', () => {
+	touchHint.remove()
+	localStorage.setItem('mm-hint', 'off')
+})
+
 function flash(text: string) {
 	const stat = document.getElementById('stat')!
 	stat.textContent = text
@@ -1715,7 +1909,9 @@ let applyTimer = 0
 
 function setPane(open: boolean) {
 	paneOpen = open
-	host.style.setProperty('--pane', open ? `${paneWidth}px` : '0px')
+	// На телефоне редактор занимает экран целиком: полоса в треть ширины
+	// бесполезна и для текста, и для оставшегося холста.
+	host.style.setProperty('--pane', open ? `${Math.min(paneWidth, window.innerWidth)}px` : '0px')
 	pane.classList.toggle('on', open)
 	if (open) syncTextFromDoc(true)
 }
@@ -1797,9 +1993,29 @@ view.opts.lines = (localStorage.getItem('mm-lines') as 'curvy' | 'angular') ?? '
 view.setSkin((localStorage.getItem('mm-skin') as 'dark' | 'light') ?? 'dark')
 view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch') ?? 'card')
 view.setDoc(doc)
-view.zoomToFit()
+// На телефоне «вписать всё» ужимает девять схем до нечитаемого размера.
+// Там открываемся на первой — остальные в двух движениях пальца.
+view.zoomToFit(window.innerWidth <= 760 ? 20 : 64, window.innerWidth <= 760 ? doc.blocks[0]?.bounds : null)
 updateStats()
-window.addEventListener('resize', () => view.zoomToFit())
+window.addEventListener('resize', () => {
+	// Экранная клавиатура на телефоне приходит тем же resize. Вписывать по
+	// нему всю схему значит увезти камеру от текста, который в этот момент
+	// правят, — ровно в тот миг, когда на него смотрят.
+	if (!editing) view.zoomToFit()
+})
+
+/**
+ * Клавиатура занимает нижнюю половину экрана и накрывает то, что правят.
+ * Видимую часть окна браузер отдаёт в visualViewport — по ней и сдвигаем
+ * камеру, чтобы узел остался над клавиатурой.
+ */
+window.visualViewport?.addEventListener('resize', () => {
+	const vv = window.visualViewport!
+	if (!editing) return
+	const r = editing.el.getBoundingClientRect()
+	const limit = vv.offsetTop + vv.height - 24
+	if (r.bottom > limit) view.panBy(0, limit - r.bottom)
+})
 ;(window as unknown as { mm: unknown }).mm = {
 	view,
 	history,

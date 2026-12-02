@@ -96,8 +96,14 @@ body {
 	overflow: hidden;
 	background-image: radial-gradient(var(--dots) 1px, transparent 1px);
 	background-position: 0 0;
+	/* Жесты холст разбирает сам, браузеру их отдавать нельзя: иначе щипок
+	   масштабировал бы страницу, а протяжка прокручивала её. */
 	touch-action: none;
 	user-select: none;
+	-webkit-user-select: none;
+	/* Долгое нажатие у нас значит «добавить к выделению», а не «выделить
+	   текст и показать меню», которое iOS предлагает по умолчанию. */
+	-webkit-touch-callout: none;
 }
 
 .mm-host.panning {
@@ -234,9 +240,24 @@ body {
 	transition: background 0.12s ease, border-color 0.12s ease;
 }
 
-.mm-node:hover {
-	background: var(--fill-hover);
-	border-color: var(--muted);
+/*
+ * Наведение описано только там, где есть курсор. На тач-экране :hover
+ * залипает: после тапа браузер оставляет его на том, во что попали, и узел
+ * так и стоит подсвеченным, пока не ткнёшь в другой.
+ */
+@media (hover: hover) {
+	.mm-node:hover {
+		background: var(--fill-hover);
+		border-color: var(--muted);
+	}
+}
+
+/* Найденное поиском: тот же контур, что у выделения, но синий. Текущее
+   совпадение вдобавок выделено, и акцент ложится поверх. */
+.mm-node.found {
+	border-color: var(--link);
+	outline: var(--stroke-strong) solid var(--link);
+	outline-offset: 2px;
 }
 
 /* Выделение контуром: он не входит в размер блока и не сдвигает раскладку. */
@@ -246,9 +267,12 @@ body {
 	outline-offset: 2px;
 }
 
+/* В правке текст снова обычный: его выделяют, в него ставят курсор пальцем. */
 .mm-node[contenteditable="true"] {
 	cursor: text;
 	user-select: text;
+	-webkit-user-select: text;
+	-webkit-touch-callout: default;
 }
 
 .mm-text {
@@ -367,10 +391,12 @@ body {
 	border-radius: var(--radius-sm);
 }
 
-.mm-host.theme-branch .mm-node[data-kind="mindmap"]:hover {
-	background: none;
-	border-color: transparent;
-	color: var(--accent);
+@media (hover: hover) {
+	.mm-host.theme-branch .mm-node[data-kind="mindmap"]:hover {
+		background: none;
+		border-color: transparent;
+		color: var(--accent);
+	}
 }
 
 .mm-host.theme-branch .mm-node[data-kind="mindmap"].selected {
@@ -483,8 +509,10 @@ body {
 	border-radius: 50%;
 }
 
-.mm-handle:hover {
-	background: var(--link);
+@media (hover: hover) {
+	.mm-handle:hover {
+		background: var(--link);
+	}
 }
 
 /* ── панели ────────────────────────────────────────────────────────────── */
@@ -504,8 +532,26 @@ body {
 	gap: var(--grid);
 	align-items: center;
 	padding: 6px 8px;
-	top: 12px;
-	left: 12px;
+	/* Холст идёт под чёлку и скруглённые углы, панели — нет. */
+	top: calc(12px + env(safe-area-inset-top, 0px));
+	left: calc(12px + var(--lib) + env(safe-area-inset-left, 0px));
+	/* Кнопок больше, чем влезает в экран планшета, не говоря о телефоне.
+	   Панель упирается в край и прокручивается вбок. */
+	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+/* Внутри прокручиваемой строки ничто не сжимается: кнопка, ужатая до
+   половины, остаётся кнопкой только на вид — подпись в ней переносится. */
+.bar > *,
+.ctx > * {
+	flex: 0 0 auto;
+}
+
+.bar::-webkit-scrollbar,
+.ctx::-webkit-scrollbar {
+	display: none;
 }
 
 .bar button,
@@ -523,10 +569,12 @@ body {
 	font-size: 12px;
 }
 
-.bar button:hover,
-.ctx button:hover {
-	background: var(--fill-hover);
-	border-color: var(--rule);
+@media (hover: hover) {
+	.bar button:hover,
+	.ctx button:hover {
+		background: var(--fill-hover);
+		border-color: var(--rule);
+	}
 }
 
 .bar .sep,
@@ -553,6 +601,9 @@ body {
 	gap: 3px;
 	align-items: center;
 	padding: 4px 5px;
+	max-width: calc(100vw - 16px);
+	overflow-x: auto;
+	scrollbar-width: none;
 }
 
 .ctx.on {
@@ -569,8 +620,10 @@ body {
 	color: var(--soft);
 }
 
-.ctx button:hover {
-	color: var(--ink);
+@media (hover: hover) {
+	.ctx button:hover {
+		color: var(--ink);
+	}
 }
 
 .ctx button.on {
@@ -593,8 +646,10 @@ body {
 	stroke-width: 1.6;
 }
 
-.ctx .danger:hover {
-	color: var(--accent);
+@media (hover: hover) {
+	.ctx .danger:hover {
+		color: var(--accent);
+	}
 }
 
 .ctx-colors {
@@ -626,13 +681,19 @@ body {
 /* ── подсказка ─────────────────────────────────────────────────────────── */
 
 .hint {
-	right: 12px;
-	bottom: 12px;
+	right: calc(12px + env(safe-area-inset-right, 0px));
+	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 	max-width: 290px;
 	padding: 10px 12px;
 	color: var(--soft);
 	font-size: 11px;
 	line-height: 1.65;
+}
+
+/* Подсказок две: про клавиши и про жесты. Видна всегда ровно одна — какая,
+   решает не ширина экрана, а то, чем в него тычут. */
+.hint.touch {
+	display: none;
 }
 
 .hint b {
@@ -935,7 +996,9 @@ kbd {
 	top: 0;
 	right: 0;
 	bottom: 0;
-	z-index: 15;
+	/* Выше панели узла: на телефоне редактор занимает экран целиком, и
+	   всплывшая поверх него панель закрыла бы собственную кнопку закрытия. */
+	z-index: 25;
 	display: none;
 	flex-direction: column;
 	width: var(--pane);
@@ -957,8 +1020,10 @@ kbd {
 	z-index: 1;
 }
 
-.mdpane-grip:hover {
-	background: var(--accent-tint);
+@media (hover: hover) {
+	.mdpane-grip:hover {
+		background: var(--accent-tint);
+	}
 }
 
 .mdpane-head {
@@ -984,9 +1049,11 @@ kbd {
 	cursor: pointer;
 }
 
-.mdpane-head button:hover {
-	background: var(--fill-hover);
-	color: var(--ink);
+@media (hover: hover) {
+	.mdpane-head button:hover {
+		background: var(--fill-hover);
+		color: var(--ink);
+	}
 }
 
 .mdpane textarea {
@@ -1017,6 +1084,115 @@ kbd {
 .mm-d-path.accent {
 	stroke: var(--accent);
 	stroke-width: calc(var(--stroke-strong) * 2);
+}
+
+/* ── палец ─────────────────────────────────────────────────────────────── */
+
+/*
+ * Делится не по ширине экрана, а по возможностям: планшет шириной с ноутбук
+ * всё равно тачевый, а к планшету бывает подключена мышь. Размер целей задаёт
+ * `pointer: coarse` — чем работают; ширину панелей — уже сама ширина.
+ *
+ * Палец накрывает примерно 9 мм, курсор — точку. Поэтому цели здесь крупнее
+ * не «для красоты»: в 24 пикселя попадают мышью, а пальцем мажут.
+ */
+@media (pointer: coarse) {
+	.bar {
+		gap: 2px;
+		padding: 5px 6px;
+	}
+
+	.bar button {
+		padding: 9px 11px;
+		font-size: 13px;
+	}
+
+	.ctx {
+		gap: 2px;
+		padding: 5px 6px;
+	}
+
+	.ctx button {
+		width: 38px;
+		height: 36px;
+	}
+
+	.ctx button.wide {
+		padding: 0 12px;
+		font-size: 12px;
+	}
+
+	.ctx svg {
+		width: 19px;
+		height: 19px;
+	}
+
+	.ctx-colors {
+		gap: 5px;
+	}
+
+	.ctx-colors button {
+		width: 28px;
+		height: 28px;
+		min-width: 28px;
+	}
+
+	.mdpane-head button {
+		padding: 8px 12px;
+	}
+
+	/* Сам кружок прежнего размера — крупнее только то, во что целятся. */
+	.mm-handle::after {
+		inset: -14px;
+	}
+
+	/* Связь нарисована линией в пару пикселей; пальцу нужна полоса. */
+	.mm-edge-hit {
+		stroke-width: 28;
+	}
+
+	.hint {
+		display: none;
+	}
+
+	.hint.touch {
+		display: block;
+	}
+}
+
+/* ── узкий экран ───────────────────────────────────────────────────────── */
+
+@media (max-width: 760px) {
+	.bar {
+		top: calc(8px + env(safe-area-inset-top, 0px));
+		left: calc(8px + env(safe-area-inset-left, 0px));
+		max-width: calc(100vw - 16px);
+	}
+
+	.bar .stat {
+		display: none;
+	}
+
+	.hint {
+		left: calc(8px + env(safe-area-inset-left, 0px));
+		right: calc(8px + env(safe-area-inset-right, 0px));
+		bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+		max-width: none;
+	}
+
+	/* Редактор занимает экран целиком (ширину задаёт --pane), и тянуть его
+	   за край больше некуда. */
+	.mdpane-grip {
+		display: none;
+	}
+
+	.mdpane {
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+	}
+
+	.mdpane-head {
+		padding-top: calc(8px + env(safe-area-inset-top, 0px));
+	}
 }
 
 .mm-d-dot {

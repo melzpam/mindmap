@@ -627,8 +627,9 @@ export class View {
 		return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
 	}
 
-	zoomToFit(padding = 64) {
-		const b = this.contentBounds()
+	/** Вписать содержимое — всё или один переданный прямоугольник. */
+	zoomToFit(padding = 64, only?: Rect | null) {
+		const b = only ?? this.contentBounds()
 		if (!b || b.w <= 0 || b.h <= 0) return
 		const r = this.host.getBoundingClientRect()
 		const z = Math.min(2, Math.min((r.width - padding * 2) / b.w, (r.height - padding * 2) / b.h))
