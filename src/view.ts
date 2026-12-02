@@ -1,15 +1,6 @@
 import { renderInline } from './inline.ts'
-import {
-	camFor,
-	fit,
-	fitsScreen,
-	rectPath,
-	toBox,
-	union,
-	viewRect,
-	type Fit,
-	type Size,
-} from './minimap.ts'
+import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit, type Size } from './minimap.ts'
+import { union } from './rect.ts'
 import { branchColor, branchWidth, swatchOf, type Skin } from './palette.ts'
 import { arrowHead, crossings, edgePorts, flowGeom, previewPath, treePath, type Pt } from './layout/edges.ts'
 import { layoutGantt } from './layout/gantt.ts'
@@ -34,6 +25,12 @@ const DEFAULTS: LayoutOptions = {
 /** Зазор между схемами, лежащими на одном холсте. */
 const BLOCK_GAP = 140 // кратно 4
 const ANIM_MS = 380
+
+/**
+ * Шаг точечной сетки холста. Отсюда его берёт и прилипание: сетка, к которой
+ * прилипают не там, где видно точки, хуже отсутствия сетки.
+ */
+export const GRID = 26
 
 /** Окошко миникарты. Размер задаётся здесь, а не в CSS: по нему идёт счёт. */
 const MINI: Size = { w: 180, h: 120 }
@@ -919,10 +916,13 @@ export class View {
 		if (this.camDirty) {
 			this.world.style.transform = `translate3d(${this.cam.x}px, ${this.cam.y}px, 0) scale(${this.cam.z})`
 			// Точечная сетка живёт в экранных координатах, поэтому её, в отличие
-			// от содержимого, двигать приходится руками.
-			const step = 26 * this.cam.z
+			// от содержимого, двигать приходится руками. Полшага назад — потому
+			// что точка стоит в середине своей клетки: без этого сдвига точки
+			// пришлись бы на 13, 39, 65, и прилипание к шагу 26 попадало бы
+			// ровно между ними.
+			const step = GRID * this.cam.z
 			this.host.style.backgroundSize = `${step}px ${step}px`
-			this.host.style.backgroundPosition = `${this.cam.x}px ${this.cam.y}px`
+			this.host.style.backgroundPosition = `${this.cam.x - step / 2}px ${this.cam.y - step / 2}px`
 			this.camDirty = false
 			this.positionHandles()
 			this.paintMini()

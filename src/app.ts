@@ -5,7 +5,7 @@ import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
-import { union } from './minimap.ts'
+import { union } from './rect.ts'
 import { Store } from './store.ts'
 import {
 	addFlowBlock,
@@ -24,9 +24,10 @@ import {
 import { stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
 import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
-import { snap } from './layout/snap.ts'
+import { align, distribute, type AlignEdge } from './layout/arrange.ts'
+import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
-import { View } from './view.ts'
+import { GRID, View } from './view.ts'
 
 const host = document.getElementById('app')!
 const canvas = document.createElement('div')
@@ -350,6 +351,86 @@ function setShape(_n: Node, shape: NodeShape) {
 }
 
 /** Возврат схемы к автоматической раскладке: ручные координаты выбрасываются. */
+/**
+ * Перевести схему в ручной режим, а все её узлы — в координаты холста.
+ *
+ * Второе важнее первого. Координаты в файле живут в своей системе: блок при
+ * раскладке нормализуется по минимуму, а оно уезжает от того, что схема выше
+ * стала выше или ниже. Если перевести один узел, а остальных оставить,
+ * он отпрыгнет на смещение блока.
+ */
+function toManual(b: Block) {
+	b.manual = true
+	for (const n of b.nodes) {
+		n.mx = n.x
+		n.my = n.y
+	}
+}
+
+/**
+ * Выровнять или разложить выделенное. Только по схеме: в карте место узла
+ * задаёт дерево, и двигать его руками нечем.
+ */
+function arrangeSelection(kind: AlignEdge | 'dx' | 'dy') {
+	const b = selected ? blockOf(selected) : null
+	if (!b || b.kind !== 'flow') return
+	const nodes = selection.filter((n) => blockOf(n) === b && !n.dummy)
+	const spread = kind === 'dx' || kind === 'dy'
+	if (nodes.length < (spread ? 3 : 2)) return
+
+	const rects = nodes.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }))
+	const shifts = spread ? distribute(rects, kind === 'dx' ? 'x' : 'y') : align(rects, kind)
+	mutate(() => {
+		toManual(b)
+		nodes.forEach((n, i) => {
+			n.mx = n.x + shifts[i]!.dx
+			n.my = n.y + shifts[i]!.dy
+		})
+	})
+	selectMany(nodes)
+}
+
+/** Прямоугольник узла в координатах холста. */
+const rectOf = (n: Node): Rect => ({ x: n.x, y: n.y, w: n.w, h: n.h })
+
+/**
+ * Сдвиг выделенного стрелками: на пиксель или на шаг сетки.
+ *
+ * Серия нажатий складывается в один шаг истории — по ключу слияния, тому же
+ * механизму, что не даёт отмене разбирать набранное слово по буквам.
+ */
+function nudgeSelection(dx: number, dy: number) {
+	const b = selected ? blockOf(selected) : null
+	if (!b || b.kind !== 'flow') return
+	const nodes = selection.filter((n) => blockOf(n) === b && !n.dummy)
+	if (!nodes.length) return
+	mutate(() => {
+		// Сдвиг в автоматической схеме переводит её в ручной режим — то же
+		// правило, что у первого переноса мышью. Иначе вышло бы действие,
+		// которое молча не работает: раскладка тут же вернула бы узел назад.
+		toManual(b)
+		for (const n of nodes) {
+			n.mx = n.x + dx
+			n.my = n.y + dy
+		}
+	}, `nudge:${nodes[0]!.uid}`)
+	showMeasure()
+}
+
+/**
+ * Расстояния до соседей, пока держат ⌥.
+ *
+ * Рисуется теми же метками, что и равные интервалы при переносе: это одно
+ * и то же знание, и выглядеть оно должно одинаково. Своего слоя замеру
+ * не нужно — нужен только повод их показать.
+ */
+function showMeasure() {
+	const b = selected ? blockOf(selected) : null
+	if (drag || !b || b.kind !== 'flow') return
+	const others = b.nodes.filter((n) => n !== selected && !n.dummy).map(rectOf)
+	view.setGuides(measure(rectOf(selected!), others))
+}
+
 function relayoutBlock(b: Block) {
 	if (!b.manual) return
 	mutate(() => {
@@ -595,6 +676,32 @@ const resizeEdge = () => (matchMedia('(pointer: coarse)').matches ? 22 : 12)
 
 /** Насколько близко к линии соседа узел к ней дотягивается — в пикселях ЭКРАНА. */
 const SNAP_PX = 7
+
+/** Куда сдвигает каждая стрелка. */
+const NUDGE: Record<string, [number, number] | undefined> = {
+	ArrowLeft: [-1, 0],
+	ArrowRight: [1, 0],
+	ArrowUp: [0, -1],
+	ArrowDown: [0, 1],
+}
+
+/**
+ * Допуск сетки — тоже экранный и меньше объектного: точки стоят часто, и с
+ * большим допуском магнитным становится вообще всё.
+ */
+const GRID_PX = 4
+
+/**
+ * Прилипание к сетке: выключено по умолчанию и помнится между запусками.
+ *
+ * Выключено потому, что схема приезжает из автоматической раскладки, где
+ * координаты шагу не кратны: включённая по умолчанию сетка сдвигала бы
+ * каждый узел при первом же касании.
+ */
+let snapGrid = localStorage.getItem('mm-grid') === 'on'
+
+/** Сетка для прилипания — или null, когда к ней не тянем. */
+const gridNow = () => (snapGrid ? { step: GRID, tol: GRID_PX / view.cam.z } : null)
 
 /** Ячейка доски под мировой точкой. */
 function cellAt(b: Block, wx: number, wy: number) {
@@ -1003,18 +1110,9 @@ canvas.addEventListener('pointermove', (e) => {
 			history.push(doc, `move:${n.uid}`)
 			// Первый перенос переводит всю схему на ручную раскладку: смешивать
 			// алгоритм и руками расставленные узлы — верный способ получить
-			// непредсказуемый результат.
-			b.manual = true
-			// Пересчёт делается и для уже ручной схемы. Координаты из файла
-			// живут в своей системе: блок при раскладке нормализуется по
-			// минимуму, а он уезжает от того, что схема выше стала выше или
-			// ниже. Ведомому узлу пишется координата холста, и без общего
-			// пересчёта он один оказался бы в другой системе — то есть
-			// отпрыгнул бы на смещение блока.
-			for (const m of b.nodes) {
-				m.mx = m.x
-				m.my = m.y
-			}
+			// непредсказуемый результат. Для уже ручной схемы это тоже не
+			// впустую — см. `toManual`.
+			toManual(b)
 			// Остальные выделенные едут тем же смещением, сохраняя взаимное
 			// расположение: иначе групповой перенос схлопнул бы их в точку.
 			const peers = selection.filter((m) => m !== n && blockOf(m) === b)
@@ -1104,7 +1202,12 @@ canvas.addEventListener('pointermove', (e) => {
 		// Прилипание считается по тому месту, куда узел попал бы без него,
 		// и только потом двигает: иначе поправка копилась бы кадр за кадром.
 		const moving = { x: w.x - drag.gx, y: w.y - drag.gy, w: n.w, h: n.h }
-		const s = snap(moving, drag.near, SNAP_PX / view.cam.z)
+		// ⌥ на время жеста снимает прилипание целиком — и объектное, и сетку.
+		// Без такой отмены поставить узел чуть мимо ровного было бы нельзя,
+		// а это именно то, зачем в схему лезут руками.
+		const s = e.altKey
+			? { dx: 0, dy: 0, guides: [] }
+			: snap(moving, drag.near, SNAP_PX / view.cam.z, gridNow())
 		view.setGuides(s.guides)
 		drag.node.mx = moving.x + s.dx
 		drag.node.my = moving.y + s.dy
@@ -1451,6 +1554,18 @@ window.addEventListener('keydown', (e) => {
 	const b = blockOf(selected)
 	const isFlow = b?.kind === 'flow'
 
+	// ⌥+стрелка — сдвиг на пиксель, ⌥⇧+стрелка — на шаг сетки. Стрелки без
+	// модификатора заняты навигацией по дереву и останутся заняты: карта —
+	// главный режим, и ходить по ней важнее. ⌘+стрелку не берём — её
+	// перехватывают браузер и система.
+	const nudge = NUDGE[e.key]
+	if (isFlow && e.altKey && nudge) {
+		e.preventDefault()
+		const k = e.shiftKey ? GRID : 1
+		nudgeSelection(nudge[0] * k, nudge[1] * k)
+		return
+	}
+
 	// Цифрами меняем форму — быстрее, чем целиться в панель.
 	if (isFlow && /^[1-7]$/.test(e.key)) {
 		e.preventDefault()
@@ -1508,6 +1623,23 @@ window.addEventListener('keydown', (e) => {
 		}
 	}
 })
+
+/*
+ * ⌥ — модификатор точности: держат его, чтобы увидеть расстояния до соседей,
+ * им же сдвигают стрелками и ставят узел мимо прилипания. Слушатели отдельные,
+ * потому что это состояние клавиши, а не нажатие: важно и отпускание, и уход
+ * фокуса из окна — иначе метки остались бы висеть.
+ */
+window.addEventListener('keydown', (e) => {
+	if (e.key === 'Alt' && !busyTyping()) showMeasure()
+})
+const hideMeasure = () => {
+	if (!drag) view.setGuides([])
+}
+window.addEventListener('keyup', (e) => {
+	if (e.key === 'Alt') hideMeasure()
+})
+window.addEventListener('blur', hideMeasure)
 
 // ───────────────────────────── поиск ─────────────────────────────────────────
 
@@ -1666,7 +1798,11 @@ ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
 ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
-	const { shape, dir, act, mark, tag, score, grow, lines } = btn.dataset
+	const { shape, dir, act, mark, tag, score, grow, lines, arrange } = btn.dataset
+	if (arrange) {
+		arrangeSelection(arrange as AlignEdge | 'dx' | 'dy')
+		return
+	}
 	if (grow || lines) {
 		// Форма дерева — состояние вида, а не содержания: в markdown ей негде
 		// жить, поэтому помним её рядом с темой и шкурой.
@@ -1838,6 +1974,30 @@ function refreshCtx() {
 					.join('')
 			: ''
 
+	// Выравнивание появляется, когда выделено двое и больше: при одном узле
+	// равнять не с кем, а девять иконок в панели — не бесплатно.
+	const group = selection.filter((m) => blockOf(m) === b && !m.dummy)
+	const ARRANGE: [string, string, string][] = [
+		['l', 'Выровнять по левому краю', '<path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/>'],
+		['cx', 'Выровнять по центру', '<path d="M10 2v16"/><rect x="4.5" y="4.5" width="11" height="4.2" rx="1"/><rect x="6.5" y="11.3" width="7" height="4.2" rx="1"/>'],
+		['r', 'Выровнять по правому краю', '<path d="M17 3v14"/><rect x="3" y="4.5" width="11" height="4.2" rx="1"/><rect x="7" y="11.3" width="7" height="4.2" rx="1"/>'],
+		['t', 'Выровнять по верху', '<path d="M3 3h14"/><rect x="4.5" y="6" width="4.2" height="11" rx="1"/><rect x="11.3" y="6" width="4.2" height="7" rx="1"/>'],
+		['cy', 'Выровнять по середине', '<path d="M2 10h16"/><rect x="4.5" y="4.5" width="4.2" height="11" rx="1"/><rect x="11.3" y="6.5" width="4.2" height="7" rx="1"/>'],
+		['b', 'Выровнять по низу', '<path d="M3 17h14"/><rect x="4.5" y="3" width="4.2" height="11" rx="1"/><rect x="11.3" y="7" width="4.2" height="7" rx="1"/>'],
+	]
+	const SPREAD: [string, string, string][] = [
+		['dx', 'Равные зазоры по горизонтали', '<rect x="2.5" y="5" width="3.6" height="10" rx="1"/><rect x="8.2" y="5" width="3.6" height="10" rx="1"/><rect x="13.9" y="5" width="3.6" height="10" rx="1"/>'],
+		['dy', 'Равные зазоры по вертикали', '<rect x="5" y="2.5" width="10" height="3.6" rx="1"/><rect x="5" y="8.2" width="10" height="3.6" rx="1"/><rect x="5" y="13.9" width="10" height="3.6" rx="1"/>'],
+	]
+	const btns = (list: [string, string, string][]) =>
+		list
+			.map(([k, title, svg]) => `<button data-arrange="${k}" title="${title}"><svg viewBox="0 0 20 20">${svg}</svg></button>`)
+			.join('')
+	const arrange =
+		isFlow && group.length >= 2
+			? '<span class="sep"></span>' + btns(ARRANGE) + (group.length >= 3 ? btns(SPREAD) : '')
+			: ''
+
 	const addIcon = '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
 	const editIcon = '<svg viewBox="0 0 20 20"><path d="M4 16v-3l9-9 3 3-9 9H4zM12 5l3 3"/></svg>'
 	const dupIcon = '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
@@ -1855,6 +2015,7 @@ function refreshCtx() {
 			: '') +
 		tree +
 		colors +
+		arrange +
 		tags +
 		scores +
 		'<span class="sep"></span>' +
@@ -2093,9 +2254,19 @@ bar.innerHTML = `
   <button data-a="sides">Две стороны</button>
   <button data-a="fit" title="F — всё, ⇧F — выделенное">По размеру</button>
   <button data-a="mini" title="Миникарта">Миникарта</button>
+  <button data-a="grid" title="Прилипание к сетке · ⌥ — поставить свободно">Сетка</button>
   <span class="sep"></span>
   <span class="stat" id="stat"></span>`
 host.appendChild(bar)
+
+/**
+ * Тумблеры панели: нажатое состояние видно глазом. Кнопка, которая что-то
+ * включает и ничем об этом не сообщает, заставляет проверять догадку делом.
+ */
+const markToggle = (a: string, on: boolean) =>
+	bar.querySelector(`[data-a="${a}"]`)!.classList.toggle('on', on)
+markToggle('grid', snapGrid)
+markToggle('mini', view.miniMode !== 'off')
 
 bar.addEventListener('click', (e) => {
 	const a = (e.target as HTMLElement).dataset.a
@@ -2121,6 +2292,11 @@ bar.addEventListener('click', (e) => {
 		const next = view.miniMode === 'off' ? 'auto' : 'off'
 		view.setMinimap(next)
 		localStorage.setItem('mm-minimap', next)
+		markToggle('mini', next !== 'off')
+	} else if (a === 'grid') {
+		snapGrid = !snapGrid
+		localStorage.setItem('mm-grid', snapGrid ? 'on' : 'off')
+		markToggle('grid', snapGrid)
 	}
 	else if (a === 'sides') {
 		view.opts.twoSided = !view.opts.twoSided
@@ -2142,7 +2318,8 @@ hint.className = 'hint'
 hint.innerHTML = `
   <b>Карта:</b> <kbd>Tab</kbd> ребёнок · <kbd>Enter</kbd> сосед · <kbd>Space</kbd> свернуть ·
   в панели — направление дерева и форма связей<br>
-  <b>Схема:</b> <kbd>Tab</kbd> шаг · <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь<br>
+  <b>Схема:</b> <kbd>Tab</kbd> шаг · <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь ·
+  <kbd>⌥</kbd> — расстояния, <kbd>⌥</kbd>+стрелки — сдвиг, <kbd>⌥⇧</kbd> — на шаг сетки<br>
   <b>Доска:</b> тянуть карточку между колонками<br>
   <b>Гант:</b> тянуть полосу — даты, правый край — длительность<br>
   <b>Sequence:</b> тянуть сообщение вверх-вниз — порядок<br>

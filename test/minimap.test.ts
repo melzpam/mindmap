@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { camFor, fit, fitsScreen, rectPath, toBox, union, viewRect } from '../src/minimap.ts'
+import { camFor, fit, fitsScreen, rectPath, toBox, viewRect } from '../src/minimap.ts'
 import type { Camera, Rect } from '../src/types.ts'
 
 const BOX = { w: 180, h: 120 }
@@ -69,11 +69,6 @@ test('режим «авто»: миникарта нужна, только ко�
 	assert.equal(fitsScreen(big, HOST, 0.1), true)
 	// Запас: превышение на пять процентов ещё считается «влезло».
 	assert.equal(fitsScreen(r(0, 0, 1260, 400), HOST, 1), true)
-})
-
-test('общий прямоугольник накрывает все переданные', () => {
-	assert.equal(union([]), null)
-	assert.deepEqual(union([r(10, 10, 20, 20), r(100, 50, 10, 10)]), { x: 10, y: 10, w: 100, h: 50 })
 })
 
 test('схема окошка: по прямоугольнику на узел, и ни один не тоньше пикселя', () => {
