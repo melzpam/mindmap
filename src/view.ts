@@ -69,6 +69,17 @@ function guidePath(g: Guide, tick: number): string {
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
+/**
+ * Сколько потомков прячет ветка — это число стоит на кружке свёрнутого узла.
+ * Всё поддерево, а не только прямые дети: свёрнутая ветка прячет их всех,
+ * и «3» при пятнадцати скрытых узлах обещало бы не то, что развернётся.
+ */
+function hiddenCount(n: Node): number {
+	let k = n.children.length
+	for (const c of n.children) k += hiddenCount(c)
+	return k
+}
+
 export class View {
 	readonly host: HTMLElement
 	private world: HTMLElement
@@ -86,6 +97,8 @@ export class View {
 	private heads = new Map<string, SVGPathElement>()
 	private labels = new Map<string, HTMLElement>()
 	private handleLayer: HTMLElement
+	/** Кружки сворачивания по uid узла: сторону им ставит кадр, а не `syncDom`. */
+	private folds = new Map<string, HTMLElement>()
 	private bendLayer: HTMLElement
 	private bendEls: HTMLElement[] = []
 	private bendAt: Pt[] = []
@@ -445,6 +458,30 @@ export class View {
 						img.addEventListener('load', () => this.relayout(true), { once: true })
 					}
 				}
+				// Кружок сворачивания — тоже настоящий элемент, и по той же
+				// причине, что галочка: нажатие по псевдоэлементу приходит
+				// на сам узел, и отличить его от нажатия по узлу нечем.
+				const wantFold = b.kind === 'mindmap' && n.children.length > 0
+				let fold = el.querySelector('.mm-fold') as HTMLElement | null
+				if (wantFold && !fold) {
+					fold = document.createElement('span')
+					fold.className = 'mm-fold'
+					// Внутри contenteditable-узла кружок иначе попал бы
+					// в правимое содержимое и уехал бы вместе с текстом.
+					fold.contentEditable = 'false'
+					el.appendChild(fold)
+					this.folds.set(n.uid, fold)
+				} else if (!wantFold && fold) {
+					fold.remove()
+					this.folds.delete(n.uid)
+					fold = null
+				}
+				// Сторона кружка — не здесь: `n.side` проставляет раскладка,
+				// а `syncDom` идёт до неё. Писать сторону тут значило бы
+				// отставать на один проход, и на первой же отрисовке кружки
+				// левой половины двусторонней карты висели бы справа.
+				if (fold) fold.textContent = n.collapsed ? String(hiddenCount(n)) : '−'
+
 				el.classList.toggle('mm-multiline', n.text.includes('\n'))
 				el.classList.toggle('mm-collapsed', n.collapsed && n.children.length > 0)
 				el.classList.toggle('mm-haskids', n.children.length > 0)
@@ -455,6 +492,7 @@ export class View {
 			if (seen.has(id)) continue
 			el.remove()
 			this.els.delete(id)
+			this.folds.delete(id)
 		}
 
 		const edges = this.allEdges()
@@ -523,12 +561,14 @@ export class View {
 	private textOf(el: HTMLElement): HTMLElement {
 		let span = el.querySelector('.mm-text') as HTMLElement | null
 		if (!span) {
-			// Галочку задачи сохраняем, набранный в узел голый текст выбрасываем:
-			// он уже перенесён в модель, а здесь остался бы вторым экземпляром.
+			// Галочку задачи и кружок сворачивания сохраняем, набранный в узел
+			// голый текст выбрасываем: он уже перенесён в модель, а здесь
+			// остался бы вторым экземпляром.
 			const box = el.querySelector('.mm-box')
+			const fold = el.querySelector('.mm-fold')
 			span = document.createElement('span')
 			span.className = 'mm-text'
-			el.replaceChildren(...(box ? [box] : []), span)
+			el.replaceChildren(...(box ? [box] : []), span, ...(fold ? [fold] : []))
 		}
 		return span
 	}
@@ -1072,6 +1112,12 @@ export class View {
 			const s = 0.72 + 0.28 * n.alive
 			el.style.transform = `translate3d(${n.ax.toFixed(1)}px, ${n.ay.toFixed(1)}px, 0) scale(${s.toFixed(3)})`
 			el.style.opacity = n.alive < 1 ? n.alive.toFixed(2) : ''
+			// Кружок сворачивания висит с той стороны, куда растут дети, —
+			// а её знает только что отработавшая раскладка.
+			const fold = this.folds.get(n.uid)
+			if (fold) {
+				fold.dataset.side = this.opts.vertical ? (n.side === 1 ? 'b' : 't') : n.side === 1 ? 'r' : 'l'
+			}
 		}
 		for (const n of this.dying) {
 			const el = this.els.get(n.uid)

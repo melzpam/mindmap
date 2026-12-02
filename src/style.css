@@ -461,17 +461,96 @@ body {
 }
 
 /* Свёрнутая ветка: точка-признак, что внутри что-то есть. */
-.mm-node.mm-collapsed::after {
-	content: "";
+/* ── кружок сворачивания ───────────────────────────────────────────────── */
+
+/* Вне потока: размер узла меряется по DOM, и кружок в потоке раздвигал бы
+   сам узел. Обводка бумагой — чтобы кружок читался поверх связи, которая
+   из этого же места и выходит. */
+.mm-fold {
 	position: absolute;
-	right: -6px;
-	top: 50%;
-	width: 8px;
-	height: 8px;
+	display: grid;
+	place-items: center;
+	width: 14px;
+	height: 14px;
 	border-radius: 50%;
-	background: var(--accent);
-	transform: translateY(-50%);
+	border: var(--stroke-strong) solid var(--rule-solid);
+	background: var(--paper);
 	box-shadow: 0 0 0 2px var(--paper);
+	color: var(--soft);
+	font: 500 9px/1 var(--font-mono);
+	cursor: pointer;
+	pointer-events: all;
+	user-select: none;
+}
+
+/* Смещение −5, а не −7: при кружке в 14 пикселей девять остаются внутри
+   прямоугольника узла, поэтому курсор, наехавший на кружок, ещё держит
+   `:hover` узла — и кружок не исчезает из-под курсора. */
+.mm-fold[data-side="r"] {
+	right: -5px;
+	top: 50%;
+	transform: translateY(-50%);
+}
+
+.mm-fold[data-side="l"] {
+	left: -5px;
+	top: 50%;
+	transform: translateY(-50%);
+}
+
+.mm-fold[data-side="b"] {
+	bottom: -5px;
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.mm-fold[data-side="t"] {
+	top: -5px;
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+/* Свёрнутую ветку видно всегда: это состояние схемы, а не подсказка.
+   Число — сколько узлов развернётся. */
+.mm-node.mm-collapsed .mm-fold {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--paper);
+}
+
+/* Развёрнутую — только под курсором и у выделенного: иначе у каждой ветки
+   висит кружок, которым пользуются раз в сеанс. Пальцем наведения нет,
+   поэтому там кружок виден всегда — правило живёт внутри `hover: hover`. */
+@media (hover: hover) {
+	.mm-node:not(.mm-collapsed) .mm-fold {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.mm-node:hover .mm-fold,
+	.mm-node.selected .mm-fold {
+		opacity: 1;
+		pointer-events: all;
+	}
+}
+
+/* Пальцу цель крупнее самой метки — тот же приём, что у точек на краю узла:
+   прозрачный ::after на 10 пикселей наружу даёт 34 вместо 14. Он абсолютный
+   и потому не становится элементом сетки — иначе сдвинул бы число вбок. */
+@media (pointer: coarse) {
+	.mm-fold::after {
+		content: "";
+		position: absolute;
+		inset: -10px;
+		border-radius: 50%;
+	}
+}
+
+/* В правке кружка нет: он оказался бы внутри правимого содержимого.
+   Селектор по наличию атрибута, а не по `="true"`: правка ставит
+   `contenteditable="plaintext-only"`, и сравнение со строкой не сработало бы. */
+.mm-node[contenteditable] .mm-fold {
+	display: none;
 }
 
 /* ── оформление «ветки»: текст без рамок, цвет по ветви ────────────────── */
