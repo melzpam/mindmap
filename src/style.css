@@ -189,6 +189,17 @@ body {
 	stroke-dasharray: 6 5;
 }
 
+/* Направляющая живёт доли секунды и не должна спорить со схемой: тонкая
+   линия акцентом. Толщина не зависит от масштаба — это подсказка экрана,
+   а не часть рисунка. */
+.mm-guide {
+	stroke: var(--accent);
+	stroke-width: 1;
+	stroke-dasharray: 4 4;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
 .mm-label {
 	position: absolute;
 	top: 0;

@@ -5,6 +5,7 @@ import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
+import type { Guide } from './layout/snap.ts'
 import { layoutTidy } from './layout/tidy.ts'
 import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect } from './types.ts'
 
@@ -118,6 +119,7 @@ export class View {
 	onFrame: ((ms: number, nodes: number) => void) | null = null
 	/** Панель узла висит в экранных координатах, её надо двигать за камерой. */
 	onCamera: (() => void) | null = null
+	private guideLayer: SVGGElement
 
 	constructor(host: HTMLElement) {
 		this.host = host
@@ -138,6 +140,12 @@ export class View {
 		this.preview.setAttribute('class', 'mm-preview')
 		this.preview.style.display = 'none'
 		this.edgeLayer.appendChild(this.preview)
+
+		// Направляющие прилипания живут поверх связей: это подсказка на время
+		// жеста, и перекрывать её схемой незачем.
+		this.guideLayer = document.createElementNS(SVG_NS, 'g')
+		this.guideLayer.setAttribute('class', 'mm-guides')
+		this.svg.appendChild(this.guideLayer)
 
 		this.nodeLayer = document.createElement('div')
 		this.nodeLayer.className = 'mm-nodes'
@@ -604,6 +612,46 @@ export class View {
 		this.cam.z = z
 		this.camDirty = true
 		this.schedule()
+	}
+
+	/** Линии выравнивания на время переноса. Пустой список — убрать все. */
+	setGuides(guides: Guide[]) {
+		const layer = this.guideLayer
+		while (layer.childNodes.length > guides.length) layer.lastChild!.remove()
+		while (layer.childNodes.length < guides.length) {
+			const line = document.createElementNS(SVG_NS, 'line')
+			line.setAttribute('class', 'mm-guide')
+			layer.appendChild(line)
+		}
+		guides.forEach((g, i) => {
+			const line = layer.childNodes[i] as SVGLineElement
+			const [x1, y1, x2, y2] =
+				g.axis === 'x' ? [g.at, g.from, g.at, g.to] : [g.from, g.at, g.to, g.at]
+			line.setAttribute('x1', String(x1))
+			line.setAttribute('y1', String(y1))
+			line.setAttribute('x2', String(x2))
+			line.setAttribute('y2', String(y2))
+		})
+	}
+
+	/**
+	 * Довести прямоугольник до экрана: если он за краем, камера переезжает
+	 * ровно настолько, чтобы он оказался внутри. Камеру, которая и так его
+	 * показывает, не трогаем — рывок без причины хуже, чем его отсутствие.
+	 */
+	reveal(r: Rect, pad = 80) {
+		const host = this.host.getBoundingClientRect()
+		const x0 = r.x * this.cam.z + this.cam.x
+		const y0 = r.y * this.cam.z + this.cam.y
+		const x1 = (r.x + r.w) * this.cam.z + this.cam.x
+		const y1 = (r.y + r.h) * this.cam.z + this.cam.y
+		let dx = 0
+		let dy = 0
+		if (x0 < pad) dx = pad - x0
+		else if (x1 > host.width - pad) dx = Math.max(host.width - pad - x1, pad - x0)
+		if (y0 < pad) dy = pad - y0
+		else if (y1 > host.height - pad) dy = Math.max(host.height - pad - y1, pad - y0)
+		if (dx || dy) this.panBy(dx, dy)
 	}
 
 	screenToWorld(sx: number, sy: number) {
