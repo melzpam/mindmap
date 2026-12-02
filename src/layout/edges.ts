@@ -316,10 +316,15 @@ function at(s: Seg, u: number): Pt {
  * Середина по длине самой кривой, а не ломаной по её опорным точкам: подпись
  * должна лежать на линии, а у выгнутого ребра это заметно разные места.
  */
-function midOf(segs: Seg[]): Pt {
-	const STEP = 10
+/** Кривая ломаной: по ней считаются и середина, и пересечения с соседями. */
+function sample(segs: Seg[], step = 10): Pt[] {
 	const pts: Pt[] = [segs[0]!.a]
-	for (const s of segs) for (let i = 1; i <= STEP; i++) pts.push(at(s, i / STEP))
+	for (const s of segs) for (let i = 1; i <= step; i++) pts.push(at(s, i / step))
+	return pts
+}
+
+function midOf(segs: Seg[]): Pt {
+	const pts = sample(segs)
 	const len = (i: number) => Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y)
 	let total = 0
 	for (let i = 1; i < pts.length; i++) total += len(i)
@@ -338,6 +343,88 @@ function midOf(segs: Seg[]): Pt {
 	return pts[pts.length - 1]!
 }
 
+/**
+ * Пересечения связей между собой.
+ *
+ * Там, где две линии накладываются, непонятно, какая куда идёт, — и это не
+ * мелочь: на схеме из двух десятков шагов перепутанная ветка меняет смысл.
+ * Whimsical решает это разрывом: нижняя линия прерывается, верхняя идёт
+ * сплошной. Нам нужно только найти места разрывов; рисует их вид.
+ *
+ * Сверху оказывается та связь, что идёт в списке позже: порядок рисования
+ * и так такой, поэтому разрыв совпадает с тем, что человек видит.
+ */
+export function crossings(lines: { uid: string; pts: Pt[] }[]): Map<string, Pt[]> {
+	const out = new Map<string, Pt[]>()
+	// Концы линий сходятся на гранях узлов — это стыки, а не пересечения.
+	const SKIP_ENDS = 12
+
+	const boxOf = (pts: Pt[]) => {
+		let x0 = Infinity
+		let y0 = Infinity
+		let x1 = -Infinity
+		let y1 = -Infinity
+		for (const p of pts) {
+			x0 = Math.min(x0, p.x)
+			y0 = Math.min(y0, p.y)
+			x1 = Math.max(x1, p.x)
+			y1 = Math.max(y1, p.y)
+		}
+		return { x0, y0, x1, y1 }
+	}
+	const boxes = lines.map((l) => boxOf(l.pts))
+
+	for (let j = 1; j < lines.length; j++) {
+		const b = lines[j]!
+		if (b.pts.length < 2) continue
+		const hits: Pt[] = []
+		for (let i = 0; i < j; i++) {
+			const a = lines[i]!
+			if (a.pts.length < 2) continue
+			// Отсев по рамке: большинство пар не пересекается вовсе, и считать
+			// для них сотни отрезков незачем.
+			const ba = boxes[i]!
+			const bb = boxes[j]!
+			if (ba.x1 < bb.x0 || bb.x1 < ba.x0 || ba.y1 < bb.y0 || bb.y1 < ba.y0) continue
+
+			for (let p = 1; p < a.pts.length; p++) {
+				const a0 = a.pts[p - 1]!
+				const a1 = a.pts[p]!
+				for (let q = 1; q < b.pts.length; q++) {
+					const b0 = b.pts[q - 1]!
+					const b1 = b.pts[q]!
+					const hit = cross(a0, a1, b0, b1)
+					if (!hit) continue
+					if (nearEnd(hit, a.pts, SKIP_ENDS) || nearEnd(hit, b.pts, SKIP_ENDS)) continue
+					hits.push(hit)
+				}
+			}
+		}
+		if (hits.length) out.set(b.uid, hits)
+	}
+	return out
+}
+
+function nearEnd(p: Pt, pts: Pt[], r: number): boolean {
+	const a = pts[0]!
+	const z = pts[pts.length - 1]!
+	return Math.hypot(p.x - a.x, p.y - a.y) < r || Math.hypot(p.x - z.x, p.y - z.y) < r
+}
+
+/** Точка пересечения двух отрезков, если она есть строго внутри обоих. */
+function cross(a0: Pt, a1: Pt, b0: Pt, b1: Pt): Pt | null {
+	const dax = a1.x - a0.x
+	const day = a1.y - a0.y
+	const dbx = b1.x - b0.x
+	const dby = b1.y - b0.y
+	const den = dax * dby - day * dbx
+	if (den === 0) return null
+	const t = ((b0.x - a0.x) * dby - (b0.y - a0.y) * dbx) / den
+	const u = ((b0.x - a0.x) * day - (b0.y - a0.y) * dax) / den
+	if (t <= 0 || t >= 1 || u <= 0 || u >= 1) return null
+	return { x: a0.x + dax * t, y: a0.y + day * t }
+}
+
 export interface EdgeGeom {
 	d: string
 	/** Середина линии — туда кладём подпись. */
@@ -345,6 +432,8 @@ export interface EdgeGeom {
 	/** Конец и угол в градусах — туда ставим наконечник. */
 	tip: Pt
 	angle: number
+	/** Та же линия ломаной — по ней ищутся пересечения с соседями. */
+	pts: Pt[]
 }
 
 /** Петля на себя: аккуратная дуга справа от блока. */
@@ -362,6 +451,8 @@ function selfLoop(n: Node): EdgeGeom {
 		// Угол считаем из самой кривой: вручную записанный был зеркальным,
 		// и наконечник петли смотрел вниз вместо верха.
 		angle: deg(tip.x - c2.x, tip.y - c2.y),
+		// Петля висит сбоку от узла и ни с чем не пересекается по делу.
+		pts: [],
 	}
 }
 
@@ -385,11 +476,11 @@ export function flowGeom(e: Edge, port?: [number, number]): EdgeGeom {
 	const pts: Pt[] = [start, ...inner, end]
 
 	if (pts.length === 2 && start.x === end.x && start.y === end.y) {
-		return { d: `M${f(start.x)},${f(start.y)}`, mid: start, tip: end, angle }
+		return { d: `M${f(start.x)},${f(start.y)}`, mid: start, tip: end, angle, pts: [start] }
 	}
 
 	const segs = chain(pts, out, into)
-	return { d: draw(segs), mid: midOf(segs), tip: end, angle }
+	return { d: draw(segs), mid: midOf(segs), tip: end, angle, pts: sample(segs, 8) }
 }
 
 /** Предпросмотр связи: та же точка выхода, второй конец — под курсором. */

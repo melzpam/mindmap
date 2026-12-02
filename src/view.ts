@@ -1,6 +1,6 @@
 import { renderInline } from './inline.ts'
 import { branchColor, branchWidth, swatchOf, type Skin } from './palette.ts'
-import { arrowHead, edgePorts, flowGeom, previewPath, treePath } from './layout/edges.ts'
+import { arrowHead, crossings, edgePorts, flowGeom, previewPath, treePath, type Pt } from './layout/edges.ts'
 import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
@@ -763,6 +763,9 @@ export class View {
 		}
 		this.ports = edgePorts(flow)
 
+		/** Ломаные связей схем — по ним ищутся пересечения, когда все готовы. */
+		const shapes: { uid: string; pts: Pt[] }[] = []
+
 		for (const { block, edge } of this.allEdges()) {
 			const p = this.paths.get(edge.uid)
 			if (!p) continue
@@ -799,6 +802,7 @@ export class View {
 				const g = flowGeom(edge, this.ports.get(edge.uid))
 				p.setAttribute('d', g.d)
 				this.hits.get(edge.uid)?.setAttribute('d', g.d)
+				shapes.push({ uid: edge.uid, pts: g.pts })
 				const h = this.heads.get(edge.uid)
 				if (h) h.setAttribute('d', arrowHead(g.tip, g.angle))
 				const l = this.labels.get(edge.uid)
@@ -811,6 +815,56 @@ export class View {
 			p.style.opacity = a < 1 ? a.toFixed(2) : ''
 			const h = this.heads.get(edge.uid)
 			if (h) h.style.opacity = a < 1 ? a.toFixed(2) : ''
+		}
+
+		this.drawBreaks(shapes)
+	}
+
+	/**
+	 * Разрывы на пересечениях. У каждой связи свой разрывающий штрих, который
+	 * лежит прямо перед ней: он закрашивает бумагой то, что нарисовано раньше,
+	 * а сама связь ложится поверх. Отсюда и читается, какая линия идёт верхом.
+	 */
+	private drawBreaks(shapes: { uid: string; pts: Pt[] }[]) {
+		const hits = crossings(shapes)
+		for (const [uid, br] of this.breaks) {
+			if (!hits.has(uid)) {
+				br.remove()
+				this.breaks.delete(uid)
+			}
+		}
+		for (const [uid, pts] of hits) {
+			const path = this.paths.get(uid)
+			if (!path) continue
+			let br = this.breaks.get(uid)
+			if (!br) {
+				br = document.createElementNS(SVG_NS, 'path')
+				br.setAttribute('class', 'mm-break')
+				this.breaks.set(uid, br)
+			}
+			// Штрих ставится поперёк своей же линии, поэтому направление берём
+			// у ближайшего её отрезка.
+			const line = shapes.find((s) => s.uid === uid)!.pts
+			const d: string[] = []
+			for (const p of pts) {
+				let best = 0
+				let bestD = Infinity
+				for (let i = 1; i < line.length; i++) {
+					const dd = Math.hypot(line[i]!.x - p.x, line[i]!.y - p.y)
+					if (dd < bestD) {
+						bestD = dd
+						best = i
+					}
+				}
+				const a = line[best - 1] ?? line[0]!
+				const b = line[best] ?? a
+				const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+				const tx = ((b.x - a.x) / len) * 5
+				const ty = ((b.y - a.y) / len) * 5
+				d.push(`M${(p.x - tx).toFixed(1)},${(p.y - ty).toFixed(1)}L${(p.x + tx).toFixed(1)},${(p.y + ty).toFixed(1)}`)
+			}
+			br.setAttribute('d', d.join(''))
+			if (br.nextSibling !== path) this.edgeLayer.insertBefore(br, path)
 		}
 	}
 
@@ -929,6 +983,8 @@ export class View {
 	}
 
 	private selectedUids = new Set<string>()
+	/** Разрывающие штрихи на пересечениях — по одному на связь. */
+	private breaks = new Map<string, SVGPathElement>()
 
 	/** Прямоугольник рамки выделения, в экранных координатах. */
 	setMarquee(r: { x: number; y: number; w: number; h: number } | null) {
