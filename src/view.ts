@@ -32,6 +32,9 @@ const ANIM_MS = 380
  */
 export const GRID = 26
 
+/** На сколько ЭКРАННЫХ пикселей заголовок схемы поднят над её габаритом. */
+const TITLE_GAP = 8
+
 /** Сколько ждать после последнего шага зума, прежде чем отпустить слой. */
 const LAYER_MS = 180
 
@@ -74,6 +77,7 @@ export class View {
 	private edgeLayer: SVGGElement
 	private nodeLayer: HTMLElement
 	private labelLayer: HTMLElement
+	private titleLayer: HTMLElement
 
 	private els = new Map<string, HTMLElement>()
 	private paths = new Map<string, SVGPathElement>()
@@ -161,6 +165,8 @@ export class View {
 	onFrame: ((ms: number, nodes: number) => void) | null = null
 	/** Панель узла висит в экранных координатах, её надо двигать за камерой. */
 	onCamera: (() => void) | null = null
+	/** Нажали на заголовок схемы: её номер в документе и сам элемент. */
+	onBlockMenu: ((i: number, el: HTMLElement) => void) | null = null
 	private guideLayer: SVGGElement
 	private guidePaths: SVGPathElement[] = []
 	private guideLabels: SVGTextElement[] = []
@@ -211,6 +217,18 @@ export class View {
 		this.nodeLayer.className = 'mm-nodes'
 		this.labelLayer = document.createElement('div')
 		this.labelLayer.className = 'mm-labels'
+		// Заголовки схем: свой слой, потому что по ним нажимают, а слой
+		// подписей связей кликов не ловит.
+		this.titleLayer = document.createElement('div')
+		this.titleLayer.className = 'mm-titles'
+		this.titleLayer.addEventListener('pointerdown', (e) => e.stopPropagation())
+		this.titleLayer.addEventListener('click', (e) => {
+			const t = e.target as HTMLElement
+			// Пока имя правят, клик принадлежит полю ввода, а не меню.
+			if (t.tagName === 'INPUT') return
+			const el = t.closest('[data-block]') as HTMLElement | null
+			if (el) this.onBlockMenu?.(Number(el.dataset.block), el)
+		})
 		this.handleLayer = document.createElement('div')
 		this.handleLayer.className = 'mm-handles'
 		for (const side of ['t', 'r', 'b', 'l']) {
@@ -243,7 +261,7 @@ export class View {
 		this.dropLine.style.display = 'none'
 		this.handleLayer.append(this.ghost, this.dropLine, this.cellBox)
 
-		this.world.append(this.svg, this.labelLayer, this.nodeLayer, this.handleLayer)
+		this.world.append(this.svg, this.labelLayer, this.titleLayer, this.nodeLayer, this.handleLayer)
 		host.appendChild(this.world)
 
 		// Миникарта лежит поверх мира и в экранных координатах: её не касается
@@ -572,6 +590,7 @@ export class View {
 		}
 
 		this.paintDeco()
+		this.paintTitles()
 		this.resizeEdgeSurface(cursorY)
 		this.buildMini()
 
@@ -674,6 +693,45 @@ export class View {
 				}
 				this.decoLayer.appendChild(el)
 			}
+		}
+	}
+
+	/**
+	 * Заголовки схем над их габаритами.
+	 *
+	 * В модели они были с самого начала, но на холсте их не рисовали — и на
+	 * документе из девяти схем было не понять, где какая. Заодно заголовок
+	 * служит местом, откуда открывается меню блока: раньше свойства схемы
+	 * висели в панели узла только потому, что другого места не было.
+	 */
+	private paintTitles() {
+		this.titleLayer.textContent = ''
+		this.doc?.blocks.forEach((b, i) => {
+			if (!b.title) return
+			const el = document.createElement('div')
+			el.className = 'mm-title'
+			el.dataset.block = String(i)
+			el.dataset.x = b.bounds.x.toFixed(1)
+			el.dataset.y = b.bounds.y.toFixed(1)
+			el.textContent = b.title
+			this.titleLayer.appendChild(el)
+		})
+		this.scaleTitles()
+	}
+
+	/**
+	 * Заголовок держит экранный размер: читать его нужнее всего как раз
+	 * на общем плане, где схема ужата до штрихов, а подпись вместе с ней
+	 * превратилась бы в два пикселя. Деление на масштаб — тот же приём, что
+	 * у ручек и направляющих.
+	 *
+	 * Зовётся только при смене масштаба: от панорамы заголовок едет сам,
+	 * вместе со всем миром.
+	 */
+	private scaleTitles() {
+		const k = 1 / this.cam.z
+		for (const el of this.titleLayer.children as HTMLCollectionOf<HTMLElement>) {
+			el.style.transform = `translate3d(${el.dataset.x}px, ${el.dataset.y}px, 0) scale(${k.toFixed(3)}) translateY(-${TITLE_GAP}px)`
 		}
 	}
 
@@ -948,6 +1006,7 @@ export class View {
 			if (this.cam.z !== this.rasterZ) {
 				this.rasterZ = this.cam.z
 				this.holdLayer()
+				this.scaleTitles()
 			}
 			this.world.style.transform = `translate3d(${this.cam.x}px, ${this.cam.y}px, 0) scale(${this.cam.z})`
 			// Точечная сетка живёт в экранных координатах, поэтому её, в отличие
