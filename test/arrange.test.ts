@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { align, compact, distribute, nearest } from '../src/layout/arrange.ts'
+import { align, compact, distribute, dropTarget, nearest } from '../src/layout/arrange.ts'
 import type { Rect } from '../src/types.ts'
 
 const r = (x: number, y: number, w = 100, h = 40): Rect => ({ x, y, w, h })
@@ -207,4 +207,58 @@ test('уборка пустот не создаёт наложений', () => {
 			assert.equal(over, false, `${i} и ${j} налезли после уборки`)
 		}
 	}
+})
+
+// ───────────────────────── цель переноса ─────────────────────────────────────
+
+const at = (x: number, y: number) => ({ x, y })
+
+test('точка внутри узла — он и есть цель', () => {
+	assert.equal(dropTarget(at(50, 20), [r(0, 0), r(300, 0)], 30), 0)
+})
+
+test('при перекрытии выигрывает ближний, а не последний', () => {
+	// Та самая ошибка: цель искалась перебором с перезаписью, и побеждал
+	// последний подошедший. Курсор в зазоре между сёстрами, ближе к верхней.
+	const верх = r(0, 0)
+	const низ = r(0, 48)
+	// Тот же курсор, два порядка списка: верхняя ближе, и выбрана должна
+	// быть она — в обоих случаях.
+	assert.equal(dropTarget(at(50, 43), [верх, низ], 30), 0)
+	assert.equal(dropTarget(at(50, 43), [низ, верх], 30), 1)
+})
+
+test('выбор не зависит от порядка списка', () => {
+	const a = r(0, 0)
+	const b = r(0, 60)
+	const c = r(0, 120)
+	const p = at(50, 70)
+	assert.equal(dropTarget(p, [a, b, c], 40), 1)
+	assert.equal(dropTarget(p, [c, b, a], 40), 1)
+	assert.equal(dropTarget(p, [b, a, c], 40), 0)
+})
+
+test('в промежутке между узлами цель всё равно есть', () => {
+	// Раньше курсор между двумя расширенными прямоугольниками не попадал
+	// ни в один, и подсветка гасла на ровном месте.
+	assert.equal(dropTarget(at(50, 70), [r(0, 0), r(0, 100)], 40), 0)
+})
+
+test('за пределом досягаемости цели нет', () => {
+	assert.equal(dropTarget(at(50, 500), [r(0, 0)], 40), -1)
+	assert.equal(dropTarget(at(50, 20), [], 40), -1)
+})
+
+test('на равном расстоянии выигрывает первый', () => {
+	// Стабильность важнее справедливости: иначе подсветка мигала бы между
+	// двумя соседями, пока курсор стоит ровно посередине.
+	const out = dropTarget(at(50, 70), [r(0, 0, 100, 40), r(0, 100, 100, 40)], 40)
+	assert.equal(out, 0)
+})
+
+test('досягаемость считается от края, а не от середины', () => {
+	// Широкий узел ловит курсор у своего края, даже если его середина далеко.
+	assert.equal(dropTarget(at(390, 20), [r(0, 0, 400, 40)], 20), 0)
+	assert.equal(dropTarget(at(415, 20), [r(0, 0, 400, 40)], 20), 0)
+	assert.equal(dropTarget(at(460, 20), [r(0, 0, 400, 40)], 20), -1)
 })

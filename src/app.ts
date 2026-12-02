@@ -30,7 +30,7 @@ import {
 import { escapeHtml, stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
 import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
-import { align, compact, distribute, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
+import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { GRID, View } from './view.ts'
@@ -850,6 +850,14 @@ const resizeEdge = () => (matchMedia('(pointer: coarse)').matches ? 22 : 12)
 const SNAP_PX = 7
 
 /**
+ * Насколько далеко от узла его ещё можно выбрать целью переноса — тоже
+ * в пикселях ЭКРАНА, и по той же причине, что у полосы Ганта: целятся глазом,
+ * а на общем плане узел в десять пикселей шириной, и мировой радиус там
+ * означал бы, что попасть надо в саму букву.
+ */
+const DROP_PX = 32
+
+/**
  * Отклик на прилипание. У Whimsical это стук трекпада в их же приложении;
  * в браузере такого нет, зато у телефона есть вибромотор — а палец как раз
  * менее точен, чем мышь.
@@ -931,18 +939,21 @@ function computeDrop(dragged: Node, wx: number, wy: number): Drop | null {
 	const b = blockOf(dragged)
 	if (!b || b.kind !== 'mindmap') return null
 	const banned = subtreeUids(dragged)
-	let best: Drop | null = null
-	for (const n of view.visibleNodes()) {
-		if (banned.has(n.uid)) continue
-		if (!b.nodes.includes(n)) continue
-		if (wx < n.x - 24 || wx > n.x + n.w + 24) continue
-		if (wy < n.y - 12 || wy > n.y + n.h + 12) continue
-		const t = (wy - n.y) / Math.max(n.h, 1)
-		let mode: Drop['mode'] = t < 0.3 ? 'before' : t > 0.7 ? 'after' : 'child'
-		if (!n.parent && mode !== 'child') mode = 'child'
-		best = { target: n, mode }
-	}
-	return best
+	// Своё поддерево в кандидаты не идёт: узел нельзя сделать ребёнком
+	// собственного ребёнка.
+	const cands = view.visibleNodes().filter((n) => !banned.has(n.uid) && b.nodes.includes(n))
+	const i = dropTarget({ x: wx, y: wy }, cands.map(rectOf), DROP_PX / view.cam.z)
+	const n = cands[i]
+	if (!n) return null
+
+	// Куда именно: доля по высоте узла. Выше узла доля отрицательная, ниже —
+	// больше единицы, и оба случая сами попадают в «перед» и «после».
+	const t = (wy - n.y) / Math.max(n.h, 1)
+	let mode: Drop['mode'] = t < 0.3 ? 'before' : t > 0.7 ? 'after' : 'child'
+	// У корня соседей нет: он один на весь блок, и «перед корнем» значило бы
+	// второй корень.
+	if (!n.parent && mode !== 'child') mode = 'child'
+	return { target: n, mode }
 }
 
 function showDrop(d: Drop | null, prev: Drop | null) {
@@ -1178,10 +1189,20 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
-	// 1.5. галочка — переключаем, узел при этом не выделяем
+	// 1.5. галочка — выделяем узел и переключаем его
 	if (t.classList.contains('mm-box') && nodeEl) {
 		const n = nodeById(nodeEl.dataset.id!)
-		if (n) toggleCheck(n)
+		if (n) {
+			// Выделение идёт ПЕРЕД переключением, и это не украшение:
+			// `toggleCheck` применяется ко всему выделению, поэтому без него
+			// щелчок по галочке невыделенного узла менял галочки у выделенных —
+			// нажал на один, изменился другой.
+			//
+			// Уже выделенного узла выделение не трогаем: групповое
+			// переключение остаётся — выдели несколько и нажми на любую.
+			if (!selection.includes(n)) select(n)
+			toggleCheck(n)
+		}
 		e.stopPropagation()
 		return
 	}
