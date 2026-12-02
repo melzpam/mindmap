@@ -1,6 +1,8 @@
 import './style.css'
 import exampleMd from './example.md?raw'
 import { History } from './history.ts'
+import { Library } from './library.ts'
+import { Store } from './store.ts'
 import {
 	addFlowBlock,
 	addFlowNode,
@@ -27,7 +29,18 @@ host.appendChild(canvas)
 const view = new View(canvas)
 const history = new History()
 
-let doc: Doc = parseDoc(exampleMd)
+/*
+ * Библиотека поднимается раньше холста: на первом запуске в неё кладётся
+ * пример, дальше открывается то, на чём ушли в прошлый раз. Пустого экрана
+ * при старте не бывает.
+ */
+const store = new Store(localStorage)
+if (!store.lib.docs.length) store.setCurrent(store.create(exampleMd))
+if (!store.lib.current || !store.lib.docs.some((d) => d.id === store.lib.current)) {
+	store.setCurrent(store.lib.docs[0]!.id)
+}
+
+let doc: Doc = parseDoc(store.text(store.lib.current!) || exampleMd)
 /**
  * Выделение — список, а `selected` это его последний элемент: тот, на который
  * нацелены одиночные действия (добавить ребёнка, пройти стрелками). Групповые
@@ -112,6 +125,7 @@ function mutate(fn: () => void, mergeKey?: string) {
 	refreshCtx()
 	updateStats()
 	syncTextFromDoc()
+	touch()
 }
 
 function applyDoc(next: Doc, fit = false) {
@@ -124,6 +138,7 @@ function applyDoc(next: Doc, fit = false) {
 	refreshCtx()
 	updateStats()
 	syncTextFromDoc()
+	touch()
 }
 
 function undo() {
@@ -1108,6 +1123,11 @@ window.addEventListener('keydown', (e) => {
 		setPane(!paneOpen)
 		return
 	}
+	if (mod && e.key.toLowerCase() === 'b') {
+		e.preventDefault()
+		library.toggle()
+		return
+	}
 	if (mod && e.key.toLowerCase() === 's') {
 		e.preventDefault()
 		void save()
@@ -1494,7 +1514,9 @@ async function open() {
 			})
 			fileHandle = handle
 			fileName = handle.name
-			load(await (await handle.getFile()).text())
+			const f = await handle.getFile()
+			fileSeen = f.lastModified
+			load(await f.text())
 		} catch {
 			/* диалог закрыт */
 		}
@@ -1518,6 +1540,9 @@ async function save() {
 		const w = await fileHandle.createWritable()
 		await w.write(md)
 		await w.close()
+		// Своя запись тоже меняет отметку времени; запоминаем её сразу,
+		// иначе наблюдатель примет её за чужую правку и перечитает файл.
+		fileSeen = (await fileHandle.getFile()).lastModified
 		flash(`Сохранено в ${fileName}`)
 		return
 	}
@@ -1530,11 +1555,64 @@ async function save() {
 	flash('Файл выгружен')
 }
 
+// ───────────────────────────── библиотека ────────────────────────────────────
+
+let saveTimer = 0
+
+/**
+ * Правка откладывает запись: пока рисуют, писать в хранилище на каждое
+ * движение незачем, а терять работу от перезагрузки — обидно. Полсекунды
+ * тишины — и документ в библиотеке.
+ */
+function touch() {
+	clearTimeout(saveTimer)
+	saveTimer = window.setTimeout(() => library.save(), 500)
+}
+
+const library = new Library(host, store, {
+	read: () => serializeDoc(doc),
+	open: (md) => load(md),
+	shift: (dx) => view.panBy(-dx, 0),
+})
+if (localStorage.getItem('mm-lib-open') === 'on') library.toggle(true)
+
+/**
+ * Открытый файл меняется и снаружи: его правит редактор, который человек
+ * держит рядом, или агент, которому отдали .md. Раз в полторы секунды
+ * сверяем отметку времени и перечитываем.
+ *
+ * Камера при этом не трогается, и в этом весь смысл: видно, как чужая правка
+ * ложится на то же место, а не как схему заново вписали в экран.
+ */
+let fileSeen = 0
+async function watchFile() {
+	if (!fileHandle || editing) return
+	try {
+		const f = await fileHandle.getFile()
+		if (!fileSeen || f.lastModified === fileSeen) {
+			fileSeen = f.lastModified
+			return
+		}
+		fileSeen = f.lastModified
+		const md = await f.text()
+		// Своя же запись возвращается тем же текстом — перечитывать нечего.
+		if (md === serializeDoc(doc)) return
+		history.push(doc, 'file')
+		applyDoc(parseDoc(md))
+		flash(`${fileName} перечитан`)
+	} catch {
+		/* файл унесли или доступ отозвали — попробуем на следующем круге */
+	}
+}
+setInterval(watchFile, 1500)
+
 // ───────────────────────────── верхняя панель ────────────────────────────────
 
 const bar = document.createElement('div')
 bar.className = 'bar top'
 bar.innerHTML = `
+  <button data-a="lib" title="⌘B">Документы</button>
+  <span class="sep"></span>
   <button data-a="open">Открыть .md</button>
   <button data-a="save">Сохранить</button>
   <span class="sep"></span>
@@ -1553,7 +1631,8 @@ host.appendChild(bar)
 
 bar.addEventListener('click', (e) => {
 	const a = (e.target as HTMLElement).dataset.a
-	if (a === 'md') setPane(!paneOpen)
+	if (a === 'lib') library.toggle()
+	else if (a === 'md') setPane(!paneOpen)
 	else if (a === 'open') void open()
 	else if (a === 'save') void save()
 	else if (a === 'undo') undo()
@@ -1668,6 +1747,7 @@ function applyFromText() {
 	}
 	refreshCtx()
 	updateStats()
+	touch()
 }
 
 ta.addEventListener('input', () => {
