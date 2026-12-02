@@ -4,6 +4,7 @@ import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { cmds, rank, type Rankable } from './cmd.ts'
 import { openMenu, type MenuItem, type MenuPick } from './menu.ts'
 import { panelSlots, type Sel } from './panel.ts'
+import { addKind, railSlots, type RailSel } from './rail.ts'
 import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
@@ -310,6 +311,28 @@ function addNext(n: Node) {
 		select(made)
 		requestAnimationFrame(() => startEdit(made!, true))
 	}
+}
+
+/**
+ * Следующий элемент того же рода: ребёнок в карте, шаг в схеме, карточка
+ * на доске. Это и Tab, и кнопка рельса, и строка ⌘K — одно действие, которое
+ * в каждом блоке называется своим словом. Род выбирает `addKind`, и решение
+ * это одно на всё приложение: иначе рельс предложил бы карточку там, где Tab
+ * добавляет шаг.
+ */
+function addElement(n: Node) {
+	const b = blockOf(n)
+	if (!b) return
+	const k = addKind({ kind: b.kind, board: b.board })
+	if (k === 'child') addTreeNode(n, 'child')
+	else if (k === 'step') addFlowNext(n, 'next')
+	else addNext(n)
+}
+
+/** Род элемента, который добавится в блок выделенного узла. */
+function addRole(): ReturnType<typeof addKind> | null {
+	const b = selected ? blockOf(selected) : null
+	return b ? addKind({ kind: b.kind, board: b.board }) : null
 }
 
 /** Сообщение после выделенного, между теми же участниками. */
@@ -1753,19 +1776,20 @@ window.addEventListener('keydown', (e) => {
 	switch (e.key) {
 		case 'Tab':
 			e.preventDefault()
-			if (b && (b.kind === 'board' || b.kind === 'gantt' || b.kind === 'sequence' || b.board === 'swimlane'))
-				addNext(selected)
-			else if (isFlow) addFlowNext(selected, 'next')
-			else addTreeNode(selected, 'child')
+			addElement(selected)
 			break
-		case 'Enter':
+		case 'Enter': {
 			e.preventDefault()
+			const role = addRole()
 			// ⌥Enter вставляет узел НАД текущим — как у Whimsical.
-			if (e.altKey && !isFlow) addParent(selected)
-			else if (isFlow) addFlowNext(selected, 'parallel')
-			else if (selected.parent) addTreeNode(selected, 'sibling')
-			else addTreeNode(selected, 'child')
+			if (e.altKey) addParent(selected)
+			else if (role === 'step') addFlowNext(selected, 'parallel')
+			else if (role === 'child') addTreeNode(selected, selected.parent ? 'sibling' : 'child')
+			// На доске, в Ганте и в sequence «рядом» и «следующий» — одно и то же:
+			// второго направления там нет.
+			else addElement(selected)
 			break
+		}
 		case ' ':
 			if (isFlow) break
 			e.preventDefault()
@@ -2003,6 +2027,81 @@ host.appendChild(ctx)
 /** Пальцем работают или мышью. Проверяем каждый раз: к планшету цепляют мышь. */
 const coarse = () => matchMedia('(pointer: coarse)').matches
 
+// ───────────────────────────── левый рельс ───────────────────────────────────
+
+/*
+ * Что можно положить на холст: сверху типы блоков, снизу элементы текущего.
+ * Состав решает `rail.ts`, здесь — значки и отрисовка.
+ *
+ * Значки рисованные, а не из шрифта: кнопка типа должна показывать именно эту
+ * диаграмму, а не «что-то прямоугольное». Узнаваемость тут и есть вся польза —
+ * подписи в рельсе нет, только подсказка под курсором.
+ */
+const RAIL_ICON: Record<string, string> = {
+	'new:map':
+		'<circle cx="3.6" cy="10" r="2.1"/><path d="M5.7 10h3.1M8.8 10V5.6h2.6M8.8 10v4.4h2.6"/><rect x="11.4" y="3.2" width="5.4" height="4.8" rx="1.4"/><rect x="11.4" y="12" width="5.4" height="4.8" rx="1.4"/>',
+	'new:flow':
+		'<rect x="5" y="2.4" width="10" height="4.6" rx="1.3"/><path d="M10 7v4M8.6 9.9 10 11.3l1.4-1.4"/><rect x="5" y="12.4" width="10" height="4.6" rx="1.3"/>',
+	'new:lanes':
+		'<rect x="2" y="3.6" width="16" height="12.8" rx="1.6"/><path d="M10 3.6v12.8"/><rect x="4.2" y="8.4" width="3.6" height="3.2" rx="1"/><rect x="12.2" y="8.4" width="3.6" height="3.2" rx="1"/>',
+	'new:kanban':
+		'<rect x="2.2" y="3" width="4.4" height="14" rx="1.3"/><rect x="7.8" y="3" width="4.4" height="9.6" rx="1.3"/><rect x="13.4" y="3" width="4.4" height="5.6" rx="1.3"/>',
+	'new:sequence':
+		'<rect x="2.6" y="2.4" width="5.6" height="3.2" rx="1"/><rect x="11.8" y="2.4" width="5.6" height="3.2" rx="1"/><path d="M5.4 5.6v11.8M14.6 5.6v11.8"/><path d="M5.4 10.6h9.2M12.6 8.8l1.8 1.8-1.8 1.8"/>',
+	'new:gantt':
+		'<rect x="2" y="3.8" width="8.6" height="3.4" rx="1.1"/><rect x="5.6" y="8.3" width="9" height="3.4" rx="1.1"/><rect x="9" y="12.8" width="8" height="3.4" rx="1.1"/>',
+	'new:journey':
+		'<path d="M2.6 13.6 7 8.2l4.4 4L17.4 5.2"/><circle cx="2.6" cy="13.6" r="1.4"/><circle cx="7" cy="8.2" r="1.4"/><circle cx="11.4" cy="12.2" r="1.4"/><circle cx="17.4" cy="5.2" r="1.4"/>',
+	// Элементы: где стоит плюс относительно узла, туда элемент и встанет.
+	'add-child': '<rect x="1.4" y="7" width="6.4" height="6" rx="1.6"/><path d="M14.6 6.6v6.8M11.2 10h6.8"/>',
+	'add-sibling': '<rect x="7" y="1.4" width="6" height="6.4" rx="1.6"/><path d="M10 11.2v6.8M6.6 14.6h6.8"/>',
+	'add-parent': '<rect x="7" y="12.2" width="6" height="6.4" rx="1.6"/><path d="M10 2v6.8M6.6 5.4h6.8"/>',
+	'flow-next': '<rect x="5.6" y="1.6" width="8.8" height="5.4" rx="1.3"/><path d="M10 10v8M6 14h8"/>',
+	'flow-branch': '<path d="M10 2.6v5.6M10 8.2 5.4 12.8v4.6M10 8.2l4.6 4.6v4.6"/>',
+	'board-card': '<rect x="1.8" y="4.6" width="8.4" height="10.8" rx="1.6"/><path d="M15 6.6v6.8M11.6 10h6.8"/>',
+	'gantt-task': '<rect x="1.6" y="7.2" width="8.6" height="5.6" rx="1.4"/><path d="M15 6.6v6.8M11.6 10h6.8"/>',
+	'seq-actor':
+		'<rect x="2.6" y="2.6" width="6.8" height="3.6" rx="1.1"/><path d="M6 6.2v11"/><path d="M15 6.6v6.8M11.6 10h6.8"/>',
+}
+
+const rail = document.createElement('div')
+rail.className = 'rail'
+host.appendChild(rail)
+
+rail.addEventListener('click', (e) => {
+	const id = (e.target as HTMLElement).closest('button')?.dataset.cmd
+	if (!id) return
+	cmds.run(id)
+	syncBar()
+})
+
+/**
+ * Состав рельса зависит только от рода блока и от того, есть ли у узла
+ * родитель. Этим ключом перерисовка и отсекается: `refreshCtx` зовут на каждом
+ * кадре камеры, а рельсу там делать нечего.
+ */
+let railKey = '\u0000'
+
+function paintRail(force = false) {
+	const b = selected ? blockOf(selected) : null
+	const sel: RailSel | null = b ? { kind: b.kind, board: b.board, hasParent: !!selected!.parent } : null
+	const key = sel ? `${sel.kind}/${sel.board ?? ''}/${sel.hasParent}` : ''
+	if (key === railKey && !force) return
+	railKey = key
+	rail.innerHTML = railSlots(sel)
+		.map((id) => {
+			if (id === '|') return '<span class="sep"></span>'
+			const c = cmds.get(id)
+			// На первой отрисовке реестра ещё нет: он собирается ниже по файлу.
+			// Пустая кнопка там не нужна, а полную картинку даст `paintRail`
+			// сразу после сборки реестра.
+			if (!c) return ''
+			const tip = [c.title, c.keys].filter(Boolean).join(' ')
+			return `<button data-cmd="${c.id}" title="${escapeHtml(tip)}"><svg viewBox="0 0 20 20">${RAIL_ICON[c.id] ?? ''}</svg></button>`
+		})
+		.join('')
+}
+
 ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
 ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
@@ -2045,11 +2144,8 @@ ctx.addEventListener('click', (e) => {
 		const b = blockOf(selected)
 		if (b) setDirection(b, dir as FlowDirection)
 	} else if (act === 'del') deleteSelection()
-	else if (act === 'add' && selected) {
-		const b = blockOf(selected)
-		if (b?.kind === 'flow') addFlowNext(selected, 'next')
-		else addTreeNode(selected, 'child')
-	} else if (act === 'edit' && selected) startEdit(selected, true)
+	else if (act === 'add' && selected) addElement(selected)
+	else if (act === 'edit' && selected) startEdit(selected, true)
 	else if (act === 'check' && selected) toggleCheck(selected)
 	else if (act === 'link' && selected) askLink(selected)
 	else if (act === 'fold' && selected) toggleCollapse(selected)
@@ -2243,6 +2339,7 @@ function onFoldPick(p: MenuPick, n: Node, b: Block) {
 }
 
 function refreshCtx() {
+	paintRail()
 	if (selectedEdge) {
 		const g = view.edgeMidScreen(selectedEdge.uid)
 		if (!g) {
@@ -2958,12 +3055,48 @@ function viewMenu() {
 	)
 }
 
-function addMenu() {
-	openMenu(anchorOf('add'), TEMPLATES.map(([id]) => itemOf(`new:${id}`)), onPick)
+/**
+ * Меню документов под бутербродом.
+ *
+ * Сменить документ — самое частое, что делают с библиотекой, и ради этого
+ * раньше приходилось раскрывать панель на четверть экрана. Здесь список сразу,
+ * а панель осталась тем, чем и была: местом, где документы переименовывают,
+ * раскладывают по проектам и удаляют.
+ */
+const DOCS_IN_MENU = 8
+
+function docsMenu() {
+	const cur = store.lib.current
+	const recent = [...store.lib.docs].sort((a, b) => b.updated - a.updated)
+	const items: MenuItem[] = recent.slice(0, DOCS_IN_MENU).map((d) => ({
+		kind: 'cmd',
+		id: `doc:${d.id}`,
+		title: d.title,
+		on: d.id === cur,
+	}))
+	// Длиннее восьми строк список перестаёт читаться глазом; остальное
+	// ищут в панели или в ⌘K, и строка об этом честно говорит, сколько там.
+	if (recent.length > DOCS_IN_MENU) {
+		items.push({ kind: 'head', title: `и ещё ${recent.length - DOCS_IN_MENU} в панели` })
+	}
+	items.push({ kind: 'rule' }, itemOf('new-doc'), itemOf('lib'))
+	openMenu(anchorOf('docs'), items, (p) => {
+		if (p.id.startsWith('doc:')) library.openDoc(p.id.slice(4))
+		else onPick(p)
+	})
 }
 
 cmds.add(
-	{ id: 'lib', title: 'Документы', keys: '⌘B', alt: 'файлы библиотека', run: () => library.toggle() },
+	{ id: 'docs', title: 'Документы', alt: 'файлы библиотека бутерброд', fold: true, run: docsMenu },
+	{
+		id: 'lib',
+		title: 'Панель документов',
+		keys: '⌘B',
+		alt: 'библиотека проекты',
+		on: () => library.shown,
+		run: () => library.toggle(),
+	},
+	{ id: 'new-doc', title: 'Новый документ', alt: 'создать файл', run: () => library.newDoc() },
 	{ id: 'file', title: 'Файл', fold: true, run: fileMenu },
 	{ id: 'open', title: 'Открыть .md', run: () => void open() },
 	{ id: 'save', title: 'Сохранить', keys: '⌘S', run: () => void save() },
@@ -2971,7 +3104,6 @@ cmds.add(
 	{ id: 'svg', title: 'Выгрузить SVG', run: () => void exportImage('svg') },
 	{ id: 'undo', title: 'Отменить', keys: '⌘Z', run: () => undo() },
 	{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => redo() },
-	{ id: 'add', title: 'Добавить', fold: true, run: addMenu },
 	{ id: 'view', title: 'Вид', fold: true, run: viewMenu },
 	{ id: 'md', title: 'Код .md', keys: '⌘\\', alt: 'markdown исходник', run: () => setPane(!paneOpen) },
 	{ id: 'cmdk', title: 'Команды', keys: '⌘K', alt: 'поиск палитра', run: openCmdk },
@@ -3034,6 +3166,59 @@ cmds.add(
 		when: () => !!selected?.parent && blockOf(selected)!.kind === 'mindmap',
 		run: foldSiblings,
 	},
+	// Элементы рельса. Действие у первых пяти одно и то же — «следующий того же
+	// рода»; разные у них только имя и блок, в котором они есть. Имя тут и есть
+	// содержание: «добавить карточку» ищут в ⌘K именно так, а не «добавить узел».
+	{
+		id: 'add-child',
+		title: 'Добавить ребёнка',
+		keys: 'Tab',
+		when: () => addRole() === 'child',
+		run: () => selected && addElement(selected),
+	},
+	{
+		id: 'flow-next',
+		title: 'Добавить шаг',
+		keys: 'Tab',
+		when: () => addRole() === 'step',
+		run: () => selected && addElement(selected),
+	},
+	{
+		id: 'board-card',
+		title: 'Добавить карточку',
+		keys: 'Tab',
+		when: () => addRole() === 'card',
+		run: () => selected && addElement(selected),
+	},
+	{
+		id: 'gantt-task',
+		title: 'Добавить задачу',
+		keys: 'Tab',
+		when: () => addRole() === 'task',
+		run: () => selected && addElement(selected),
+	},
+	{
+		id: 'seq-actor',
+		title: 'Добавить участника',
+		keys: 'Tab',
+		when: () => addRole() === 'actor',
+		run: () => selected && addElement(selected),
+	},
+	{
+		id: 'add-sibling',
+		title: 'Добавить соседа',
+		keys: 'Enter',
+		when: () => addRole() === 'child' && !!selected?.parent,
+		run: () => selected && addTreeNode(selected, 'sibling'),
+	},
+	{
+		id: 'flow-branch',
+		title: 'Добавить ветку',
+		keys: 'Enter',
+		hint: 'От тех же предшественников, что и у выделенного',
+		when: () => addRole() === 'step',
+		run: () => selected && addFlowNext(selected, 'parallel'),
+	},
 	{
 		id: 'add-parent',
 		title: 'Вставить узел над этим',
@@ -3046,7 +3231,12 @@ cmds.add(
 )
 
 /** Порядок кнопок панели; «|» — разделитель группы. */
-const BAR = ['lib', '|', 'file', '|', 'undo', 'redo', '|', 'add', 'view', '|', 'md', 'cmdk']
+const BAR = ['docs', '|', 'file', '|', 'undo', 'redo', '|', 'view', '|', 'md', 'cmdk']
+
+/** Кнопки панели со значком вместо подписи: подпись уходит в подсказку. */
+const BAR_ICON: Record<string, string> = {
+	docs: '<svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg>',
+}
 
 const bar = document.createElement('div')
 bar.className = 'bar top'
@@ -3054,9 +3244,11 @@ bar.innerHTML =
 	BAR.map((id) => {
 		if (id === '|') return '<span class="sep"></span>'
 		const c = cmds.get(id)!
-		const tip = c.hint ?? c.keys
+		const icon = BAR_ICON[c.id]
+		// У значка подсказка обязана назвать кнопку: подписи у неё нет.
+		const tip = icon ? [c.title, c.keys].filter(Boolean).join(' ') : (c.hint ?? c.keys)
 		const label = escapeHtml(c.title) + (c.fold ? ' <span class="caret">▾</span>' : '')
-		return `<button data-cmd="${c.id}"${tip ? ` title="${escapeHtml(tip)}"` : ''}>${label}</button>`
+		return `<button data-cmd="${c.id}"${icon ? ' class="icon"' : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}>${icon ?? label}</button>`
 	}).join('') + '<span class="sep"></span><span class="stat" id="stat"></span>'
 host.appendChild(bar)
 
@@ -3071,6 +3263,25 @@ function syncBar() {
 	}
 }
 syncBar()
+
+/*
+ * Рельс зовёт команды по имени, а имена эти лежат в двух файлах. Опечатка
+ * должна падать на запуске, а не в тот момент, когда впервые выделили задачу
+ * Ганта и на месте кнопки оказалась пустота.
+ */
+for (const s of [
+	{ kind: 'mindmap', hasParent: true },
+	{ kind: 'flow', hasParent: false },
+	{ kind: 'flow', board: 'swimlane', hasParent: false },
+	{ kind: 'board', hasParent: false },
+	{ kind: 'gantt', hasParent: false },
+	{ kind: 'sequence', hasParent: false },
+] satisfies RailSel[]) {
+	for (const id of railSlots(s)) {
+		if (id !== '|' && !cmds.get(id)) throw new Error(`рельс зовёт неизвестную команду ${id}`)
+	}
+}
+paintRail(true)
 
 bar.addEventListener('click', (e) => {
 	const id = (e.target as HTMLElement).closest('button')?.dataset.cmd

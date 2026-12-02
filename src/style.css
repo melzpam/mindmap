@@ -84,6 +84,9 @@ body {
 	/* Ширина боковых панелей: холст живёт между ними, панели их и выставляют. */
 	--lib: 0px;
 	--pane: 0px;
+	/* Ширина рельса. В отличие от панелей он не двигает холст, а лежит поверх,
+	   но левый нижний угол под ним занят — и миникарта это знает. */
+	--rail: 38px;
 }
 
 /* ── холст ─────────────────────────────────────────────────────────────── */
@@ -612,7 +615,8 @@ body {
 
 .bar,
 .hint,
-.ctx {
+.ctx,
+.rail {
 	position: absolute;
 	z-index: 10;
 	background: var(--paper-2);
@@ -638,12 +642,14 @@ body {
 /* Внутри прокручиваемой строки ничто не сжимается: кнопка, ужатая до
    половины, остаётся кнопкой только на вид — подпись в ней переносится. */
 .bar > *,
-.ctx > * {
+.ctx > *,
+.rail > * {
 	flex: 0 0 auto;
 }
 
 .bar::-webkit-scrollbar,
-.ctx::-webkit-scrollbar {
+.ctx::-webkit-scrollbar,
+.rail::-webkit-scrollbar {
 	display: none;
 }
 
@@ -697,6 +703,99 @@ body {
 	font: 400 10px var(--font-mono);
 	letter-spacing: 0.06em;
 	font-variant-numeric: tabular-nums;
+}
+
+/* Кнопка со значком вместо подписи: бутерброд. */
+.bar button.icon {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 24px;
+	padding: 0;
+	color: var(--muted);
+}
+
+.bar .icon svg {
+	width: 16px;
+	height: 16px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+}
+
+/* ── рельс: что положить на холст ──────────────────────────────────────── */
+
+/* Стоит слева под панелью: это первая колонка интерфейса, и уезжает она
+   вместе с панелью, когда библиотека забирает себе левый край. */
+.rail {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	align-items: center;
+	padding: 5px 4px;
+	top: calc(58px + env(safe-area-inset-top, 0px));
+	left: calc(12px + var(--lib) + env(safe-area-inset-left, 0px));
+	/* Низкое окно короче рельса: он упирается в край экрана и прокручивается,
+	   как и верхняя панель, — а не уезжает под нижнюю кромку. */
+	max-height: calc(100dvh - 82px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+.rail button {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: var(--stroke-default) solid transparent;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--soft);
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.rail button:hover {
+		background: var(--fill-hover);
+		border-color: var(--rule);
+		color: var(--ink);
+	}
+}
+
+.rail svg {
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.rail .sep {
+	width: 16px;
+	height: 1px;
+	margin: 4px 0;
+	background: var(--rule-solid);
+}
+
+/* Пальцу нужна цель крупнее; ширину рельса знает миникарта. */
+@media (pointer: coarse) {
+	#app {
+		--rail: 48px;
+	}
+
+	.rail button {
+		width: 36px;
+		height: 36px;
+	}
+
+	.rail svg {
+		width: 20px;
+		height: 20px;
+	}
 }
 
 /* ── панель выделенного узла ───────────────────────────────────────────── */
@@ -854,7 +953,9 @@ body {
 .mm-mini {
 	position: absolute;
 	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-	left: 12px;
+	/* Правее рельса: в низком окне он достаёт до самого низа, и окошко под ним
+	   оказалось бы наполовину закрыто. */
+	left: calc(12px + var(--rail) + 6px);
 	z-index: 9;
 	display: none;
 	overflow: hidden;

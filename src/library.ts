@@ -75,6 +75,11 @@ export class Library {
 		return this.store.lib.current
 	}
 
+	/** Панель раскрыта: по этому рисуется галочка в меню документов. */
+	get shown(): boolean {
+		return this.open
+	}
+
 	toggle(on = !this.open) {
 		const was = this.open ? this.width() : 0
 		const now = on ? this.width() : 0
@@ -189,14 +194,17 @@ export class Library {
 		if (window.innerWidth <= 760) this.toggle(false)
 	}
 
-	private newDoc(project: string | null = null) {
+	/** Создать и открыть пустой документ. Зовут и панель, и меню документов. */
+	newDoc(project: string | null = null) {
 		this.save()
 		const id = this.store.create('# Новый документ\n\n- Идея\n  - Ветка\n', project)
 		this.store.setCurrent(id)
 		this.hooks.open(this.store.text(id))
 		this.refresh()
 		const row = this.list.querySelector(`[data-name="d:${id}"]`) as HTMLElement | null
-		// Новый документ сразу просит имя: это первое, что с ним делают.
+		// Имя правится в строке панели — спросить его можно только там, где
+		// эта строка есть. Из меню документ создаётся просто «Новым документом»:
+		// заголовок у него и так виден на холсте, и правится прямо в нём.
 		if (row) this.renameAt(row)
 	}
 
