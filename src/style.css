@@ -634,6 +634,14 @@ body {
 	background: var(--accent-tint);
 }
 
+/* Галочка у кнопки, которая раскрывает меню, а не делает дело сразу. */
+.bar .caret {
+	margin-left: 2px;
+	color: var(--soft);
+	font-size: 9px;
+	vertical-align: 1px;
+}
+
 .bar .sep,
 .ctx .sep {
 	width: 1px;

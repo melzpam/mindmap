@@ -176,6 +176,30 @@ test('sequence: участники, сообщения и пунктир', () =>
 	roundTrip(src)
 })
 
+test('sequence: запись без пробелов читается так же, как с пробелами', () => {
+	// Регрессия: имя участника жадно съедало первый дефис стрелки, и в
+	// `B-->>A:` участником становился «B-». Mermaid пробелов не требует.
+	const b = parseDoc(flow(['sequenceDiagram', '  A->>B: Запрос', '  B-->>A: Ответ'].join('\n')))
+		.blocks[0]!
+	assert.deepEqual(
+		b.nodes.map((n) => n.text),
+		['A', 'B']
+	)
+	assert.deepEqual(
+		b.edges.map((e) => e.style),
+		['solid', 'dashed']
+	)
+})
+
+test('sequence: дефис внутри имени участника сохраняется', () => {
+	const b = parseDoc(flow(['sequenceDiagram', '  web-app ->> api-v2: Запрос'].join('\n')))
+		.blocks[0]!
+	assert.deepEqual(
+		b.nodes.map((n) => n.key),
+		['web-app', 'api-v2']
+	)
+})
+
 test('sequence: несколько связей между одной парой различимы', () => {
 	// Регрессия: uid строился из пары узлов, повторная пара затирала первую.
 	const b = parseDoc(flow(['sequenceDiagram', '  A ->> B: раз', '  A ->> B: два'].join('\n'))).blocks[0]!

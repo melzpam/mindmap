@@ -655,32 +655,6 @@ export function removeFlowNode(b: Block, n: Node) {
 	b.edges = b.edges.filter((e) => e.from !== n && e.to !== n)
 }
 
-/** Новая пустая схема в конец документа. */
-export function addFlowBlock(doc: Doc, title = 'Новая схема'): Block {
-	doc.lines.push('', `## ${title}`, '')
-	const at = doc.lines.length
-	const b: Block = {
-		kind: 'flow',
-		title,
-		root: null,
-		nodes: [],
-		edges: [],
-		dir: 'TD',
-		ox: 0,
-		oy: 0,
-		bounds: { x: 0, y: 0, w: 0, h: 0 },
-		syntax: 'mermaid',
-		deco: [],
-		manual: false,
-		srcStart: at,
-		srcEnd: at,
-	}
-	const start = makeNode('Начало', null, 'stadium', 'n1')
-	b.nodes.push(start)
-	doc.blocks.push(b)
-	return b
-}
-
 /**
  * Пересобирает производные данные дерева после переноса узла: глубину,
  * сторону и рёбра. Рёбра карты не хранятся отдельно от структуры — они
@@ -717,8 +691,16 @@ export function subtreeUids(n: Node): Set<string> {
 
 // ───────────────────────────── sequenceDiagram ───────────────────────────────
 
-const SEQ_MSG =
-	/^([A-Za-z0-9_Ѐ-ӿ-]+)\s*(-{1,2}>>?|-{1,2}x|-{1,2}\))\s*([A-Za-z0-9_Ѐ-ӿ-]+)\s*:\s*(.*)$/
+/**
+ * Имя участника может содержать дефис, но не может им кончаться — иначе
+ * в записи без пробелов `B-->>A: текст` жадное имя съедает первый дефис
+ * стрелки и участником становится «B-». Пробелы mermaid не требует, значит
+ * и нам нельзя на них рассчитывать.
+ */
+const SEQ_ID = '[A-Za-z0-9_Ѐ-ӿ](?:[A-Za-z0-9_Ѐ-ӿ-]*[A-Za-z0-9_Ѐ-ӿ])?'
+const SEQ_MSG = new RegExp(
+	`^(${SEQ_ID})\\s*(-{1,2}>>?|-{1,2}x|-{1,2}\\))\\s*(${SEQ_ID})\\s*:\\s*(.*)$`
+)
 const SEQ_PART = /^(participant|actor)\s+([A-Za-z0-9_Ѐ-ӿ-]+)(?:\s+as\s+(.+))?$/i
 
 function parseSequence(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
