@@ -1315,6 +1315,11 @@ window.addEventListener('keydown', (e) => {
 		library.toggle()
 		return
 	}
+	if (mod && e.key.toLowerCase() === 'f') {
+		e.preventDefault()
+		openFind(true)
+		return
+	}
 	if (mod && e.key.toLowerCase() === 's') {
 		e.preventDefault()
 		void save()
@@ -1405,6 +1410,83 @@ window.addEventListener('keydown', (e) => {
 			break
 		}
 	}
+})
+
+// ───────────────────────────── поиск ─────────────────────────────────────────
+
+/*
+ * Документ на сотню узлов глазами уже не просматривают. Поиск ищет по тексту
+ * узлов во всех схемах сразу, подсвечивает найденное и перелетает от совпадения
+ * к совпадению — камера едет ровно настолько, чтобы узел оказался на экране.
+ */
+
+const find = document.createElement('div')
+find.className = 'find'
+find.innerHTML = `
+  <input type="search" placeholder="Найти узел" spellcheck="false" />
+  <span class="find-count"></span>
+  <button data-f="prev" title="Предыдущее (⇧Enter)">↑</button>
+  <button data-f="next" title="Следующее (Enter)">↓</button>
+  <button data-f="close" title="Закрыть (Esc)">✕</button>`
+host.appendChild(find)
+
+const findInput = find.querySelector('input')!
+const findCount = find.querySelector('.find-count')!
+let hits: Node[] = []
+let hitAt = 0
+
+function runFind(q: string) {
+	const needle = q.trim().toLowerCase()
+	hits = needle
+		? doc.blocks.flatMap((b) => b.nodes.filter((n) => !n.dummy && n.text.toLowerCase().includes(needle)))
+		: []
+	hitAt = 0
+	view.setFound(hits.map((n) => n.uid))
+	findCount.textContent = needle ? (hits.length ? `1 / ${hits.length}` : 'нет') : ''
+	if (hits.length) goHit(0)
+}
+
+function goHit(i: number) {
+	if (!hits.length) return
+	hitAt = (i + hits.length) % hits.length
+	const n = hits[hitAt]!
+	findCount.textContent = `${hitAt + 1} / ${hits.length}`
+	// Свёрнутая ветка прячет найденное; раскрываем путь до него.
+	for (let p = n.parent; p; p = p.parent) p.collapsed = false
+	view.relayout(true)
+	select(n)
+	view.reveal({ x: n.x, y: n.y, w: n.w, h: n.h }, 120)
+}
+
+function openFind(on: boolean) {
+	find.classList.toggle('on', on)
+	if (on) {
+		findInput.focus()
+		findInput.select()
+		runFind(findInput.value)
+	} else {
+		view.setFound([])
+		hits = []
+		canvas.focus()
+	}
+}
+
+findInput.addEventListener('input', () => runFind(findInput.value))
+findInput.addEventListener('keydown', (e) => {
+	if (e.key === 'Enter') {
+		e.preventDefault()
+		goHit(hitAt + (e.shiftKey ? -1 : 1))
+	} else if (e.key === 'Escape') {
+		e.preventDefault()
+		openFind(false)
+	}
+	e.stopPropagation()
+})
+find.addEventListener('click', (e) => {
+	const f = (e.target as HTMLElement).dataset.f
+	if (f === 'next') goHit(hitAt + 1)
+	else if (f === 'prev') goHit(hitAt - 1)
+	else if (f === 'close') openFind(false)
 })
 
 // ───────────────────────────── панель узла ───────────────────────────────────
