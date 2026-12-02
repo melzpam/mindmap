@@ -1630,3 +1630,82 @@ kbd {
 	border-radius: var(--radius-sm);
 	pointer-events: none;
 }
+
+/* ── ⌘K ────────────────────────────────────────────────────────────────── */
+
+/* Одно поле на команды, документы и узлы. Стоит сверху по середине холста:
+   там его ищут глазами и туда не достаёт ни панель, ни подсказка. */
+.cmdk {
+	position: absolute;
+	z-index: 50;
+	top: 72px;
+	left: 50%;
+	display: none;
+	width: min(520px, calc(100vw - 32px));
+	flex-direction: column;
+	padding: 6px;
+	transform: translateX(-50%);
+	border: var(--stroke-default) solid var(--rule);
+	border-radius: var(--radius-lg);
+	background: var(--paper-2);
+}
+
+.cmdk.on {
+	display: flex;
+}
+
+.cmdk input {
+	padding: 8px 10px;
+	border: none;
+	background: transparent;
+	color: var(--ink);
+	font: 400 14px var(--font-sans);
+	outline: none;
+}
+
+.cmdk input::placeholder {
+	color: var(--soft);
+}
+
+.cmdk-list {
+	display: flex;
+	max-height: min(50vh, 420px);
+	flex-direction: column;
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+.cmdk-head {
+	padding: 8px 10px 4px;
+	color: var(--soft);
+	font: 500 8px var(--font-mono);
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+}
+
+.cmdk-list button {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 7px 10px;
+	border: none;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--muted);
+	font: 400 12px var(--font-sans);
+	text-align: left;
+	cursor: pointer;
+}
+
+/* Строка под стрелками — одна на весь список, не зависит от мыши. */
+.cmdk-list button.at {
+	background: var(--fill-hover);
+	color: var(--ink);
+}
+
+.cmdk-keys {
+	color: var(--soft);
+	font: 400 10px var(--font-mono);
+	white-space: nowrap;
+}

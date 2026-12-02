@@ -1,7 +1,7 @@
 import './style.css'
 import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
-import { cmds } from './cmd.ts'
+import { cmds, rank, type Rankable } from './cmd.ts'
 import { openMenu, type MenuItem, type MenuPick } from './menu.ts'
 import { panelSlots, type Sel } from './panel.ts'
 import { buildSvg, toPng } from './export.ts'
@@ -1507,6 +1507,12 @@ window.addEventListener('keydown', (e) => {
 		library.toggle()
 		return
 	}
+	if (mod && e.key.toLowerCase() === 'k') {
+		e.preventDefault()
+		if (cmdkOpen) closeCmdk()
+		else openCmdk()
+		return
+	}
 	if (mod && e.key.toLowerCase() === 'f') {
 		e.preventDefault()
 		openFind(true)
@@ -1732,7 +1738,11 @@ find.addEventListener('click', (e) => {
  * ⌘C должен копировать выделенные буквы, а не узел целиком.
  */
 
-const busyTyping = () => !!editing || document.activeElement === ta || document.activeElement === findInput
+const busyTyping = () =>
+	!!editing ||
+	document.activeElement === ta ||
+	document.activeElement === findInput ||
+	document.activeElement === cmdkInput
 
 /** Выделение как markdown — одинаково для ⌘C и для строки меню. */
 function selectionMarkdown(): string {
@@ -2424,6 +2434,173 @@ async function watchFile() {
 }
 setInterval(watchFile, 1500)
 
+// ───────────────────────────── ⌘K ────────────────────────────────────────────
+
+/*
+ * Одно поле на всё: команды, документы и узлы в одном списке с группами.
+ *
+ * Своей логики у него нет — и в этом смысл. Команды берутся из реестра,
+ * документы из библиотеки, узлы из открытого документа; ⌘K только показывает
+ * и зовёт. Поэтому он не может разойтись с панелями: разойтись не с чем.
+ */
+
+interface Entry extends Rankable {
+	group: string
+	keys?: string
+	run: () => void
+}
+
+/** Сколько строк показывать в каждой группе: длиннее — уже не список, а свалка. */
+const CMDK_PER_GROUP = 8
+const GROUPS = ['Команды', 'Документы', 'Узлы']
+
+const cmdk = document.createElement('div')
+cmdk.className = 'cmdk'
+cmdk.innerHTML =
+	'<input type="search" placeholder="Команда, документ или узел" spellcheck="false">' +
+	'<div class="cmdk-list"></div>'
+host.appendChild(cmdk)
+const cmdkInput = cmdk.querySelector('input')!
+const cmdkList = cmdk.querySelector('.cmdk-list')!
+
+let cmdkOpen = false
+let cmdkHits: Entry[] = []
+let cmdkAt = 0
+
+/** Пять последних — именно они делают поле быстрым. */
+const recent = (): string[] => JSON.parse(localStorage.getItem('mm-cmd-recent') || '[]') as string[]
+
+function remember(id: string) {
+	const list = [id, ...recent().filter((x) => x !== id)].slice(0, 5)
+	localStorage.setItem('mm-cmd-recent', JSON.stringify(list))
+}
+
+function cmdkEntries(): Entry[] {
+	const out: Entry[] = []
+	for (const c of cmds.all()) {
+		// Свёртки в список не идут: их содержимое и так в нём, строкой на вещь.
+		if (c.fold || !cmds.usable(c)) continue
+		out.push({
+			id: `cmd:${c.id}`,
+			title: c.title,
+			alt: c.alt,
+			group: 'Команды',
+			keys: c.keys,
+			run: () => cmds.run(c.id),
+		})
+	}
+	for (const d of store.lib.docs) {
+		if (d.id === store.lib.current) continue
+		out.push({ id: `doc:${d.id}`, title: d.title, group: 'Документы', run: () => library.openDoc(d.id) })
+	}
+	for (const b of doc.blocks) {
+		for (const n of b.nodes) {
+			if (n.dummy || !n.text.trim()) continue
+			out.push({
+				id: `node:${n.uid}`,
+				title: n.text.split('\n')[0]!.trim(),
+				group: 'Узлы',
+				keys: b.title,
+				run: () => {
+					select(n)
+					view.reveal({ x: n.x, y: n.y, w: n.w, h: n.h })
+				},
+			})
+		}
+	}
+	return out
+}
+
+function paintCmdk() {
+	const q = cmdkInput.value.trim()
+	const all = rank(cmdkEntries(), cmdkInput.value, recent())
+	const groups: [string, Entry[]][] = []
+	const shown = new Set<string>()
+
+	// Недавнее идёт своей группой наверху и только при пустом поле: как
+	// только начали набирать, порядок решает совпадение, а не память.
+	if (!q) {
+		const last = recent()
+			.map((id) => all.find((x) => x.id === id))
+			.filter((x): x is Entry => x !== undefined)
+		if (last.length) {
+			groups.push(['Недавнее', last])
+			for (const e of last) shown.add(e.id)
+		}
+	}
+	for (const g of GROUPS) {
+		const part = all.filter((x) => x.group === g && !shown.has(x.id)).slice(0, CMDK_PER_GROUP)
+		if (part.length) groups.push([g, part])
+	}
+
+	cmdkHits = []
+	let html = ''
+	for (const [name, part] of groups) {
+		html += `<div class="cmdk-head">${name}</div>`
+		for (const e of part) {
+			const i = cmdkHits.push(e) - 1
+			html +=
+				`<button data-i="${i}">${escapeHtml(e.title)}` +
+				(e.keys ? `<span class="cmdk-keys">${escapeHtml(e.keys)}</span>` : '') +
+				'</button>'
+		}
+	}
+	cmdkList.innerHTML = html || '<div class="cmdk-head">Ничего не нашлось</div>'
+	cmdkAt = 0
+	markCmdk()
+}
+
+function markCmdk() {
+	const btns = [...cmdkList.querySelectorAll('button')]
+	btns.forEach((b, i) => b.classList.toggle('at', i === cmdkAt))
+	btns[cmdkAt]?.scrollIntoView({ block: 'nearest' })
+}
+
+function openCmdk() {
+	cmdkOpen = true
+	cmdk.classList.add('on')
+	cmdkInput.value = ''
+	paintCmdk()
+	cmdkInput.focus()
+}
+
+function closeCmdk() {
+	cmdkOpen = false
+	cmdk.classList.remove('on')
+	cmdkInput.blur()
+}
+
+function runCmdk(i: number) {
+	const e = cmdkHits[i]
+	if (!e) return
+	remember(e.id)
+	closeCmdk()
+	e.run()
+}
+
+cmdkInput.addEventListener('input', paintCmdk)
+cmdkInput.addEventListener('keydown', (e) => {
+	// Пока поле открыто, клавиши принадлежат ему: иначе буква уедет в холст
+	// шорткатом — на этом уже обжигались с поиском.
+	e.stopPropagation()
+	if (e.key === 'Escape') closeCmdk()
+	else if (e.key === 'Enter') runCmdk(cmdkAt)
+	else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+		e.preventDefault()
+		const n = cmdkHits.length
+		if (!n) return
+		cmdkAt = (cmdkAt + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+		markCmdk()
+	}
+})
+cmdkList.addEventListener('click', (e) => {
+	const b = (e.target as HTMLElement).closest('button')
+	if (b) runCmdk(Number(b.dataset.i))
+})
+document.addEventListener('pointerdown', (e) => {
+	if (cmdkOpen && !cmdk.contains(e.target as HTMLElement)) closeCmdk()
+})
+
 // ───────────────────────────── верхняя панель ────────────────────────────────
 
 /*
@@ -2596,7 +2773,7 @@ function addMenu() {
 }
 
 cmds.add(
-	{ id: 'lib', title: 'Документы', keys: '⌘B', run: () => library.toggle() },
+	{ id: 'lib', title: 'Документы', keys: '⌘B', alt: 'файлы библиотека', run: () => library.toggle() },
 	{ id: 'file', title: 'Файл', fold: true, run: fileMenu },
 	{ id: 'open', title: 'Открыть .md', run: () => void open() },
 	{ id: 'save', title: 'Сохранить', keys: '⌘S', run: () => void save() },
@@ -2606,7 +2783,8 @@ cmds.add(
 	{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => redo() },
 	{ id: 'add', title: 'Добавить', fold: true, run: addMenu },
 	{ id: 'view', title: 'Вид', fold: true, run: viewMenu },
-	{ id: 'md', title: 'Код .md', keys: '⌘\\', run: () => setPane(!paneOpen) },
+	{ id: 'md', title: 'Код .md', keys: '⌘\\', alt: 'markdown исходник', run: () => setPane(!paneOpen) },
+	{ id: 'cmdk', title: 'Команды', keys: '⌘K', alt: 'поиск палитра', run: openCmdk },
 	{ id: 'skin:dark', title: 'Шкура: тёмная', run: () => setSkin('dark') },
 	{ id: 'skin:light', title: 'Шкура: светлая', run: () => setSkin('light') },
 	{ id: 'theme:card', title: 'Оформление: карточки', run: () => setTheme('card') },
@@ -2617,14 +2795,21 @@ cmds.add(
 	{ id: 'lines:angular', title: 'Связи ломаными', run: () => setLines('angular') },
 	{ id: 'sides', title: 'Две стороны', on: () => view.opts.twoSided, run: toggleSides },
 	{ id: 'mini', title: 'Миникарта', on: () => view.miniMode !== 'off', run: toggleMinimap },
-	{ id: 'grid', title: 'Сетка', hint: '⌥ — поставить свободно', on: () => snapGrid, run: toggleGrid },
+	{
+		id: 'grid',
+		title: 'Сетка',
+		hint: '⌥ — поставить свободно',
+		alt: 'привязка',
+		on: () => snapGrid,
+		run: toggleGrid,
+	},
 	{ id: 'fit', title: 'Вписать всё', keys: 'F', run: () => view.zoomToFit() },
 	{ id: 'fitsel', title: 'Вписать выделенное', keys: '⇧F', run: () => fitSelection() },
 	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
 )
 
 /** Порядок кнопок панели; «|» — разделитель группы. */
-const BAR = ['lib', '|', 'file', '|', 'undo', 'redo', '|', 'add', 'view', '|', 'md']
+const BAR = ['lib', '|', 'file', '|', 'undo', 'redo', '|', 'add', 'view', '|', 'md', 'cmdk']
 
 const bar = document.createElement('div')
 bar.className = 'bar top'
