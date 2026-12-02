@@ -62,13 +62,3 @@ export function panelSlots(s: Sel): string[] {
 	out.push('del', 'fold:extra')
 	return out
 }
-
-/** Что лежит в «…» — зависит от типа: у схемы там ещё раскладка и направление. */
-export function extraItems(s: Sel): string[] {
-	const out = ['dup']
-	if (s.kind === 'flow') {
-		if (s.manual) out.push('auto')
-		out.push('dir')
-	}
-	return out
-}
