@@ -226,6 +226,29 @@ test('связь: подпись садится на середину криво
 	assert.ok(g.mid.y > 20 && g.mid.y < 320, `подпись уехала по y: ${g.mid.y}`)
 })
 
+test('связь: ручек «добавить точку» ровно по числу пролётов', () => {
+	const a = box('rect', 0, 0, 120, 40)
+	const b = box('rect', 0, 400, 120, 40)
+	assert.equal(flowGeom(link(a, b)).mids.length, 1)
+	assert.equal(flowGeom(link(a, b, [{ x: 300, y: 200 }])).mids.length, 2)
+})
+
+test('связь: ручка стоит на кривой, а не на хорде', () => {
+	// Пролёт сильно выгнут: середина хорды лежит в стороне от линии,
+	// и ручка в этом месте выглядела бы потерянной.
+	const a = box('rect', 0, 0, 120, 40)
+	const b = box('rect', 400, 300, 120, 40)
+	const g = flowGeom(link(a, b))
+	const m = g.mids[0]!
+	const near = g.pts.reduce((d, p) => Math.min(d, Math.hypot(p.x - m.x, p.y - m.y)), Infinity)
+	assert.ok(near < 1, `ручка в ${near.toFixed(1)} px от линии`)
+})
+
+test('петля на себя: гнуть нечего', () => {
+	const n = box('rect', 0, 0, 120, 40)
+	assert.deepEqual(flowGeom(link(n, n)).mids, [])
+})
+
 test('петля на себя: наконечник смотрит по касательной', () => {
 	// Угол был записан числом и оказался зеркальным: стрелка петли смотрела
 	// вниз вместо верха.

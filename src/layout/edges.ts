@@ -434,6 +434,12 @@ export interface EdgeGeom {
 	angle: number
 	/** Та же линия ломаной — по ней ищутся пересечения с соседями. */
 	pts: Pt[]
+	/**
+	 * Середина каждого участка между опорными точками. По ним ставятся ручки
+	 * «добавить точку изгиба»: на самой кривой, а не на хорде, — иначе у гнутой
+	 * связи ручка висела бы в стороне от линии, за которую её тянут.
+	 */
+	mids: Pt[]
 }
 
 /** Петля на себя: аккуратная дуга справа от блока. */
@@ -453,6 +459,8 @@ function selfLoop(n: Node): EdgeGeom {
 		angle: deg(tip.x - c2.x, tip.y - c2.y),
 		// Петля висит сбоку от узла и ни с чем не пересекается по делу.
 		pts: [],
+		// Петлю не гнут: она и так дуга вокруг своего узла.
+		mids: [],
 	}
 }
 
@@ -476,11 +484,18 @@ export function flowGeom(e: Edge, port?: [number, number]): EdgeGeom {
 	const pts: Pt[] = [start, ...inner, end]
 
 	if (pts.length === 2 && start.x === end.x && start.y === end.y) {
-		return { d: `M${f(start.x)},${f(start.y)}`, mid: start, tip: end, angle, pts: [start] }
+		return { d: `M${f(start.x)},${f(start.y)}`, mid: start, tip: end, angle, pts: [start], mids: [] }
 	}
 
 	const segs = chain(pts, out, into)
-	return { d: draw(segs), mid: midOf(segs), tip: end, angle, pts: sample(segs, 8) }
+	return {
+		d: draw(segs),
+		mid: midOf(segs),
+		tip: end,
+		angle,
+		pts: sample(segs, 8),
+		mids: segs.map((s) => at(s, 0.5)),
+	}
 }
 
 /** Предпросмотр связи: та же точка выхода, второй конец — под курсором. */

@@ -207,6 +207,44 @@ test('схема: ручные позиции алгоритм не трогае
 	assert.deepEqual([a.x, a.y], [11, 22])
 })
 
+const handy = (...extra: string[]) =>
+	flowBlock(['flowchart TD', '  a --> b', '  %% pos a 0 0', '  %% pos b 0 200', ...extra].join('\n'))
+
+test('схема: ручной маршрут становится маршрутом связи', () => {
+	const b = handy('  %% bend a b 150 100')
+	layoutLayered(b, OPTS)
+	assert.deepEqual(b.edges[0]!.bend, [{ x: 150, y: 100 }])
+})
+
+test('схема: маршрут отдаётся копией, а не теми же точками', () => {
+	// Вид прибавляет к `bend` смещение блока на каждом проходе. Отдай
+	// раскладка те же объекты — смещение копилось бы в ручном маршруте,
+	// и связь уезжала бы с каждой пересборкой.
+	const b = handy('  %% bend a b 150 100')
+	layoutLayered(b, OPTS)
+	b.edges[0]!.bend[0]!.x += 1000
+	layoutLayered(b, OPTS)
+	assert.deepEqual(b.edges[0]!.bend, [{ x: 150, y: 100 }])
+	assert.deepEqual(b.edges[0]!.hand, [{ x: 150, y: 100 }])
+})
+
+test('схема: точка изгиба входит в габарит блока', () => {
+	// Иначе «вписать всё» обрежет собственный маршрут связи.
+	const plain = handy()
+	const bent = handy('  %% bend a b 400 100')
+	const r0 = layoutLayered(plain, OPTS)
+	const r1 = layoutLayered(bent, OPTS)
+	assert.ok(r1.w > r0.w, `${r1.w} не больше ${r0.w}`)
+	assert.ok(r1.x + r1.w >= 400, 'точка осталась за границей блока')
+})
+
+test('схема: на автоматической раскладке ручной маршрут молчит', () => {
+	// Там маршрут прокладывает алгоритм — через пустышки на длинных рёбрах.
+	const b = flowBlock(['flowchart TD', '  a --> b', '  %% bend a b 150 100'].join('\n'))
+	layoutLayered(b, OPTS)
+	assert.deepEqual(b.edges[0]!.bend, [])
+})
+
 test('схема: LR кладёт слои вбок, а не вниз', () => {
 	const td = flowBlock(['flowchart TD', '  a --> b'].join('\n'))
 	const lr = flowBlock(['flowchart LR', '  a --> b'].join('\n'))

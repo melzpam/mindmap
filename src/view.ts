@@ -86,6 +86,9 @@ export class View {
 	private heads = new Map<string, SVGPathElement>()
 	private labels = new Map<string, HTMLElement>()
 	private handleLayer: HTMLElement
+	private bendLayer: HTMLElement
+	private bendEls: HTMLElement[] = []
+	private bendAt: Pt[] = []
 	private handles: HTMLElement[] = []
 	private handleOwner: Node | null = null
 	private preview: SVGPathElement
@@ -229,6 +232,9 @@ export class View {
 			const el = t.closest('[data-block]') as HTMLElement | null
 			if (el) this.onBlockMenu?.(Number(el.dataset.block), el)
 		})
+		this.bendLayer = document.createElement('div')
+		this.bendLayer.className = 'mm-bends'
+
 		this.handleLayer = document.createElement('div')
 		this.handleLayer.className = 'mm-handles'
 		for (const side of ['t', 'r', 'b', 'l']) {
@@ -261,7 +267,16 @@ export class View {
 		this.dropLine.style.display = 'none'
 		this.handleLayer.append(this.ghost, this.dropLine, this.cellBox)
 
-		this.world.append(this.svg, this.labelLayer, this.titleLayer, this.nodeLayer, this.handleLayer)
+		// Ручки изгиба идут ПОД узлами: связь входит в узел, и её последняя
+		// точка, оказавшись сверху, перехватывала бы нажатие по самому узлу.
+		this.world.append(
+			this.svg,
+			this.labelLayer,
+			this.bendLayer,
+			this.titleLayer,
+			this.nodeLayer,
+			this.handleLayer
+		)
 		host.appendChild(this.world)
 
 		// Миникарта лежит поверх мира и в экранных координатах: её не касается
@@ -753,7 +768,10 @@ export class View {
 	private scaleTitles() {
 		const k = 1 / this.cam.z
 		for (const el of this.titleLayer.children as HTMLCollectionOf<HTMLElement>) {
-			el.style.transform = `translate3d(${el.dataset.x}px, ${el.dataset.y}px, 0) scale(${k.toFixed(3)}) translateY(-${TITLE_GAP}px)`
+			// Подъём на свою высоту стоит ПОСЛЕ `scale`, то есть считается
+			// в экранных пикселях: иначе высота подписи прибавлялась бы
+			// в мировых, и на приближении подпись сползала бы на схему.
+			el.style.transform = `translate3d(${el.dataset.x}px, ${el.dataset.y}px, 0) scale(${k.toFixed(3)}) translateY(-100%) translateY(-${TITLE_GAP}px)`
 		}
 	}
 
@@ -1041,6 +1059,7 @@ export class View {
 			this.host.style.backgroundPosition = `${this.cam.x - step / 2}px ${this.cam.y - step / 2}px`
 			this.camDirty = false
 			this.positionHandles()
+			this.positionBends()
 			this.paintMini()
 			this.onCamera?.()
 		}
@@ -1111,6 +1130,11 @@ export class View {
 				p.setAttribute('d', g.d)
 				this.hits.get(edge.uid)?.setAttribute('d', g.d)
 				shapes.push({ uid: edge.uid, pts: g.pts })
+				// Ручки изгиба считаются из той же геометрии, что и сама линия:
+				// середины её участков ниоткуда больше не достать.
+				if (edge.uid === this.selectedEdgeId && block.kind === 'flow') {
+					this.syncBends(edge.bend, g.mids)
+				}
 				const h = this.heads.get(edge.uid)
 				if (h) h.setAttribute('d', arrowHead(g.tip, g.angle))
 				const l = this.labels.get(edge.uid)
@@ -1182,6 +1206,45 @@ export class View {
 		if (this.selectedEdgeId) this.paths.get(this.selectedEdgeId)?.classList.remove('sel')
 		this.selectedEdgeId = id
 		if (id) this.paths.get(id)?.classList.add('sel')
+		// Ручки прежней связи убираются сразу, а новые поставит ближайший кадр:
+		// их места берутся из геометрии, а она считается именно там.
+		else this.syncBends([], [])
+		this.geomDirty = true
+		this.schedule()
+	}
+
+	/**
+	 * Ручки изгиба выделенной связи: по кружку на каждой точке маршрута и по
+	 * полупрозрачному — в середине каждого участка. Первые двигают точку,
+	 * вторые её добавляют, и обе разновидности — один и тот же элемент с
+	 * разным классом: отличать их по месту пришлось бы и здесь, и в `app.ts`.
+	 */
+	private syncBends(pts: Pt[], mids: Pt[]) {
+		const want = pts.length + mids.length
+		while (this.bendEls.length > want) this.bendEls.pop()!.remove()
+		while (this.bendEls.length < want) {
+			const el = document.createElement('div')
+			el.className = 'mm-bend'
+			this.bendLayer.appendChild(el)
+			this.bendEls.push(el)
+		}
+		this.bendAt = [...pts, ...mids]
+		this.bendEls.forEach((el, i) => {
+			const mid = i >= pts.length
+			el.classList.toggle('mid', mid)
+			el.dataset.i = String(mid ? i - pts.length : i)
+			el.dataset.mid = mid ? '1' : ''
+		})
+		this.positionBends()
+	}
+
+	private positionBends() {
+		const k = 1 / this.cam.z
+		this.bendEls.forEach((el, i) => {
+			const p = this.bendAt[i]
+			if (!p) return
+			el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(3)})`
+		})
 	}
 
 	/**

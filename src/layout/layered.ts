@@ -326,7 +326,20 @@ export function layoutLayered(block: Block, o: LayoutOptions): Rect {
 			maxX = Math.max(maxX, n.x + n.w)
 			maxY = Math.max(maxY, n.y + n.h)
 		}
-		for (const e of edges) e.bend = []
+		// Цепочка через пустышки здесь не строится, зато в силу вступает ручной
+		// маршрут. Копия, а не те же объекты: к `bend` вид прибавляет смещение
+		// блока на каждом проходе, и маршрут уезжал бы с каждой пересборкой.
+		for (const e of edges) {
+			e.bend = (e.hand ?? []).map((p) => ({ ...p }))
+			// Точка изгиба, уведённая за узлы, — часть схемы: не включи её
+			// в габарит, и «вписать всё» обрежет собственный маршрут связи.
+			for (const p of e.bend) {
+				minX = Math.min(minX, p.x)
+				minY = Math.min(minY, p.y)
+				maxX = Math.max(maxX, p.x)
+				maxY = Math.max(maxY, p.y)
+			}
+		}
 		return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
 	}
 
