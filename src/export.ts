@@ -136,6 +136,23 @@ export function buildSvg(host: HTMLElement, cam: Camera, paper: string, pad = 48
 		body.push(...words(el, toWorld))
 	}
 
+	// 4. Заголовки схем мерить нельзя: на экране они держат постоянный размер,
+	// то есть в мировых единицах то растут, то сжимаются вместе с масштабом.
+	// В картинке у них один размер — свой, как если бы смотрели вблизи.
+	for (const el of host.querySelectorAll<HTMLElement>('.mm-title')) {
+		const text = el.textContent ?? ''
+		if (!text) continue
+		const cs = getComputedStyle(el)
+		const size = parseFloat(cs.fontSize)
+		const x = Number(el.dataset.x ?? 0)
+		const y = Number(el.dataset.y ?? 0) - size * 0.7
+		grow({ x, y: y - size, w: text.length * size * 0.6, h: size * 1.4 })
+		body.push(
+			`<text x="${f(x)}" y="${f(y)}" font-family="${esc(cs.fontFamily)}" font-size="${f(size)}"` +
+				` font-weight="${cs.fontWeight}" fill="${cs.color}">${esc(text)}</text>`
+		)
+	}
+
 	const b: Rect = box ?? { x: 0, y: 0, w: 100, h: 100 }
 	const x = f(b.x - pad)
 	const y = f(b.y - pad)

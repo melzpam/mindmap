@@ -134,12 +134,53 @@ body {
 
 .mm-nodes,
 .mm-labels,
+.mm-titles,
 .mm-handles {
 	position: absolute;
 	top: 0;
 	left: 0;
 	width: 0;
 	height: 0;
+}
+
+/* ── заголовок схемы ───────────────────────────────────────────────────── */
+
+/* Лежит в мировых координатах, но размер держит экранный: на общем плане
+   подпись нужна читаемой как раз тогда, когда схема ужалась до штрихов. */
+.mm-title {
+	position: absolute;
+	top: 0;
+	left: 0;
+	/* Точка привязки — левый нижний угол: подпись растёт вверх от схемы,
+	   куда бы ни уехал масштаб. */
+	transform-origin: 0 100%;
+	width: max-content;
+	padding: 2px 6px;
+	margin-left: -6px;
+	border-radius: var(--radius-sm);
+	color: var(--soft);
+	font: 500 13px/1.3 var(--font-sans);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.mm-title:hover {
+		background: var(--fill-hover);
+		color: var(--ink);
+	}
+}
+
+/* Правка имени на месте: поле занимает место подписи и выглядит как она. */
+.mm-title input {
+	width: 12em;
+	padding: 0;
+	border: none;
+	border-bottom: var(--stroke-default) solid var(--accent);
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	outline: none;
 }
 
 /* ── связи ─────────────────────────────────────────────────────────────── */
@@ -717,30 +758,16 @@ body {
 	}
 }
 
-.ctx-colors {
-	display: flex;
-	gap: 3px;
-	align-items: center;
-}
-
-.ctx-colors button {
+/* Свёртка цвета в панели: кнопка показывает нынешний цвет узла. */
+.ctx .swatch {
 	width: 18px;
 	height: 18px;
 	min-width: 18px;
+	margin: 0 3px;
 	padding: 0;
 	border-radius: 50%;
-	border: var(--stroke-strong) solid var(--sw-stroke, transparent);
-	background: var(--sw-fill, transparent);
-}
-
-.ctx-colors button.on {
-	outline: var(--stroke-strong) solid var(--ink);
-	outline-offset: 2px;
-}
-
-.ctx-colors button.none {
-	background: var(--fill-node);
-	border-color: var(--rule-solid);
+	border: var(--stroke-strong) solid var(--sw-stroke, var(--rule-solid));
+	background: var(--sw-fill, var(--fill-node));
 }
 
 /* ── поиск ─────────────────────────────────────────────────────────────── */
@@ -1198,6 +1225,47 @@ kbd {
 	color: var(--ink);
 }
 
+/* Палитра значков: формы, цвета, выравнивания — их выбирают глазами. */
+.mm-menu-grid {
+	display: grid;
+	grid-template-columns: repeat(var(--cols), 1fr);
+	gap: 2px;
+	padding: 2px 6px 4px;
+}
+
+.mm-menu-grid button {
+	display: flex;
+	justify-content: center;
+	width: 30px;
+	height: 28px;
+	padding: 0;
+}
+
+.mm-menu-grid svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: var(--stroke-default);
+}
+
+.mm-menu-grid button.on {
+	background: var(--accent-tint);
+	color: var(--ink);
+}
+
+/* Образец цвета: заливка и контур того самого узла. */
+.mm-menu-grid button.sw {
+	border: var(--stroke-strong) solid var(--sw-stroke, var(--rule-solid));
+	border-radius: var(--radius-sm);
+	background: var(--sw-fill, transparent);
+}
+
+.mm-menu-grid button.sw.on {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
 @media (hover: hover) {
 	.libpane button:hover,
 	.mm-menu button:hover {
@@ -1386,14 +1454,16 @@ kbd {
 		height: 19px;
 	}
 
-	.ctx-colors {
-		gap: 5px;
+	/* Пальцу ячейки палитры крупнее: в 18 пикселей попадают мышью. */
+	.mm-menu-grid button {
+		width: 38px;
+		height: 36px;
 	}
 
-	.ctx-colors button {
-		width: 28px;
-		height: 28px;
-		min-width: 28px;
+	.ctx .swatch {
+		width: 26px;
+		height: 26px;
+		min-width: 26px;
 	}
 
 	.mdpane-head button {

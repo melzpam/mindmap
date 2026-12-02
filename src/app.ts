@@ -3,6 +3,7 @@ import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { cmds } from './cmd.ts'
 import { openMenu, type MenuItem, type MenuPick } from './menu.ts'
+import { extraItems, panelSlots, type Sel } from './panel.ts'
 import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
@@ -20,6 +21,7 @@ import {
 	rebuildTree,
 	removeFlowNode,
 	serializeDoc,
+	setBlockTitle,
 	subtreeUids,
 } from './md.ts'
 import { escapeHtml, stripLink, toggleWrap } from './inline.ts'
@@ -1800,6 +1802,12 @@ ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
 	const { shape, dir, act, mark, tag, score, arrange } = btn.dataset
+	// Свёртка не делает дело, а раскрывает меню — и только она знает, какое.
+	if (btn.dataset.fold && selected) {
+		const b = blockOf(selected)
+		if (b) openFold(btn.dataset.fold, btn, selected, b)
+		return
+	}
 	if (arrange) {
 		arrangeSelection(arrange as AlignEdge | 'dx' | 'dy')
 		return
@@ -1854,6 +1862,199 @@ ctx.addEventListener('click', (e) => {
 	} else if (act === 'label' && selectedEdge) startEdgeEdit(selectedEdge)
 })
 
+// ───────────────────────────── слоты панели узла ─────────────────────────────
+
+/*
+ * Панель рисуется по составу, который отдал `panelSlots`. Здесь — только как
+ * выглядит каждый слот и что лежит в его свёртке; что кому показывать, решено
+ * в `panel.ts` и проверено числами.
+ */
+
+const ICON = {
+	add: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
+	edit: '<svg viewBox="0 0 20 20"><path d="M4 16v-3l9-9 3 3-9 9H4zM12 5l3 3"/></svg>',
+	dup: '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+	del: '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>',
+	check: '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 10l2.5 2.5 5-5"/></svg>',
+	link: '<svg viewBox="0 0 20 20"><path d="M8 12a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4l-1 1M12 8a3 3 0 0 0-4 0l-3 3a3 3 0 0 0 4 4l1-1"/></svg>',
+	collapse: '<svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg>',
+	expand: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
+	align: '<svg viewBox="0 0 20 20"><path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/></svg>',
+}
+
+const ARRANGE: [string, string, string][] = [
+	['l', 'По левому краю', '<path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/>'],
+	['cx', 'По центру', '<path d="M10 2v16"/><rect x="4.5" y="4.5" width="11" height="4.2" rx="1"/><rect x="6.5" y="11.3" width="7" height="4.2" rx="1"/>'],
+	['r', 'По правому краю', '<path d="M17 3v14"/><rect x="3" y="4.5" width="11" height="4.2" rx="1"/><rect x="7" y="11.3" width="7" height="4.2" rx="1"/>'],
+	['t', 'По верху', '<path d="M3 3h14"/><rect x="4.5" y="6" width="4.2" height="11" rx="1"/><rect x="11.3" y="6" width="4.2" height="7" rx="1"/>'],
+	['cy', 'По середине', '<path d="M2 10h16"/><rect x="4.5" y="4.5" width="4.2" height="11" rx="1"/><rect x="11.3" y="6.5" width="4.2" height="7" rx="1"/>'],
+	['b', 'По низу', '<path d="M3 17h14"/><rect x="4.5" y="3" width="4.2" height="11" rx="1"/><rect x="11.3" y="7" width="4.2" height="7" rx="1"/>'],
+]
+const SPREAD: [string, string, string][] = [
+	['dx', 'Равные зазоры по горизонтали', '<rect x="2.5" y="5" width="3.6" height="10" rx="1"/><rect x="8.2" y="5" width="3.6" height="10" rx="1"/><rect x="13.9" y="5" width="3.6" height="10" rx="1"/>'],
+	['dy', 'Равные зазоры по вертикали', '<rect x="5" y="2.5" width="10" height="3.6" rx="1"/><rect x="5" y="8.2" width="10" height="3.6" rx="1"/><rect x="5" y="13.9" width="10" height="3.6" rx="1"/>'],
+]
+const GANTT_TAGS: Record<string, string> = {
+	done: 'Сделано',
+	active: 'В работе',
+	crit: 'Критично',
+	milestone: 'Веха',
+}
+
+const svg = (body: string) => `<svg viewBox="0 0 20 20">${body}</svg>`
+const btn = (attr: string, title: string, body: string, on = false, cls = '') =>
+	`<button ${attr} class="${[on ? 'on' : '', cls].filter(Boolean).join(' ')}" title="${escapeHtml(title)}">${body}</button>`
+/** Кнопка-свёртка: раскрывается в меню, поэтому у неё своё имя, а не действие. */
+const fold = (id: string, title: string, body: string) => btn(`data-fold="${id}"`, title, body)
+
+function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
+	if (id === '|') return '<span class="sep"></span>'
+	const has = (m: string) => n.text.trim().startsWith(m) && n.text.trim().endsWith(m)
+
+	if (id.startsWith('tag:')) {
+		const t = id.slice(4)
+		return btn(`data-tag="${t}"`, GANTT_TAGS[t]!, t, !!n.ganttTags?.includes(t), 'wide')
+	}
+	if (id.startsWith('score:')) {
+		const v = Number(id.slice(6))
+		return btn(`data-score="${v}"`, `Настроение ${v}`, String(v), n.score === v)
+	}
+	if (id.startsWith('fold:')) {
+		const k = id.slice(5)
+		if (k === 'text') return fold(k, 'Ещё начертания', '⋮')
+		if (k === 'shape') {
+			const cur = SHAPES.find((s) => s.id === n.shape) ?? SHAPES[1]!
+			// Кнопка показывает нынешнюю форму: слот помнит выбранное, и не надо
+			// открывать меню, чтобы вспомнить, что сейчас стоит.
+			return fold(k, `Форма: ${cur.title}`, svg(cur.svg))
+		}
+		if (k === 'color') {
+			const sw = n.color ? PALETTE[n.color] : null
+			const style = sw ? ` style="--sw-fill:${sw.fill};--sw-stroke:${sw.stroke}"` : ''
+			return `<button data-fold="color" class="swatch${n.color ? '' : ' none'}"${style} title="Цвет"></button>`
+		}
+		if (k === 'arrange') return fold(k, 'Выровнять и разложить', ICON.align)
+		return fold(k, 'Ещё', '…')
+	}
+
+	switch (id) {
+		case 'bold':
+			return btn('data-mark="**"', 'Жирный', '<b>B</b>', has('**'))
+		case 'italic':
+			return btn('data-mark="*"', 'Курсив', '<i>I</i>', has('*') && !has('**'))
+		case 'check':
+			return btn('data-act="check"', 'Пункт списка задач', ICON.check, n.checked !== undefined)
+		case 'link':
+			return btn('data-act="link"', 'Ссылка', ICON.link, !!stripLink(n.text))
+		case 'edit':
+			return btn('data-act="edit"', 'Править текст', ICON.edit)
+		case 'add':
+			return btn('data-act="add"', isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)', ICON.add)
+		case 'collapse':
+			return btn(
+				'data-act="fold"',
+				'Свернуть / развернуть (Space)',
+				n.collapsed ? ICON.expand : ICON.collapse
+			)
+		case 'del':
+			return btn('data-act="del"', 'Удалить (⌫)', ICON.del, false, 'danger')
+	}
+	return ''
+}
+
+/** Что раскрывается из свёртки панели. */
+function openFold(kind: string, anchor: Element, n: Node, b: Block) {
+	const items: MenuItem[] = []
+	if (kind === 'text') {
+		// Пальцу начертание целиком сюда и уезжает, мыши — только редкое.
+		if (coarse()) {
+			items.push({ kind: 'cmd', id: 'mark:**', title: 'Жирный', hint: '**' })
+			items.push({ kind: 'cmd', id: 'mark:*', title: 'Курсив', hint: '*' })
+		}
+		items.push({ kind: 'cmd', id: 'mark:`', title: 'Код', hint: '`' })
+		items.push({ kind: 'cmd', id: 'mark:~~', title: 'Зачёркнутый', hint: '~~' })
+	} else if (kind === 'shape') {
+		items.push({
+			kind: 'grid',
+			id: 'shape',
+			cols: 7,
+			options: SHAPES.map((sh, i) => ({
+				value: sh.id,
+				title: `${sh.title} (${i + 1})`,
+				icon: svg(sh.svg),
+				on: n.shape === sh.id,
+			})),
+		})
+	} else if (kind === 'color') {
+		items.push({
+			kind: 'grid',
+			id: 'color',
+			cols: 6,
+			options: [
+				{ value: '', title: 'Без цвета', cls: 'sw none', on: !n.color },
+				...PALETTE_NAMES.map((c) => ({
+					value: c,
+					title: c,
+					cls: 'sw',
+					style: `--sw-fill:${PALETTE[c]!.fill};--sw-stroke:${PALETTE[c]!.stroke}`,
+					on: n.color === c,
+				})),
+			],
+		})
+	} else if (kind === 'arrange') {
+		const group = selection.filter((m) => blockOf(m) === b && !m.dummy)
+		items.push({
+			kind: 'grid',
+			id: 'arrange',
+			cols: 6,
+			options: ARRANGE.map(([v, title, body]) => ({ value: v, title, icon: svg(body) })),
+		})
+		// Раскладка равными зазорами требует троих: двоим нечего раздвигать.
+		if (group.length >= 3) {
+			items.push({ kind: 'head', title: 'Равные зазоры' })
+			items.push({
+				kind: 'grid',
+				id: 'arrange',
+				cols: 2,
+				options: SPREAD.map(([v, title, body]) => ({ value: v, title, icon: svg(body) })),
+			})
+		}
+	} else {
+		for (const x of extraItems({
+			kind: b.kind === 'flow' ? 'flow' : 'mindmap',
+			count: 1,
+			manual: !!b.manual,
+			children: false,
+			coarse: false,
+		})) {
+			if (x === 'dup') items.push({ kind: 'cmd', id: 'dup', title: 'Дублировать', hint: '⌘D' })
+			if (x === 'auto') {
+				items.push({ kind: 'cmd', id: 'auto', title: 'Вернуть автоматическую раскладку' })
+			}
+			if (x === 'dir') {
+				items.push({
+					kind: 'pick',
+					id: 'dir',
+					title: 'Направление',
+					value: b.dir,
+					options: DIRS.map((d) => ({ value: d, title: d })),
+				})
+			}
+		}
+	}
+	openMenu(anchor, items, (p) => onFoldPick(p, n, b))
+}
+
+function onFoldPick(p: MenuPick, n: Node, b: Block) {
+	if (p.id.startsWith('mark:')) toggleMark(n, p.id.slice(5))
+	else if (p.id === 'shape') setShape(n, p.value as NodeShape)
+	else if (p.id === 'color') setColor(n, p.value || null)
+	else if (p.id === 'arrange') arrangeSelection(p.value as AlignEdge | 'dx' | 'dy')
+	else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
+	else if (p.id === 'dup') duplicate(n)
+	else if (p.id === 'auto') relayoutBlock(b)
+}
+
 function refreshCtx() {
 	if (selectedEdge) {
 		const g = view.edgeMidScreen(selectedEdge.uid)
@@ -1884,120 +2085,19 @@ function refreshCtx() {
 	}
 	const n = selected
 	const isFlow = b.kind === 'flow'
-	const has = (m: string) => n.text.trim().startsWith(m) && n.text.trim().endsWith(m)
-
-	const text =
-		`<button data-mark="**" class="${has('**') ? 'on' : ''}" title="Жирный"><b>B</b></button>` +
-		`<button data-mark="*" class="${has('*') && !has('**') ? 'on' : ''}" title="Курсив"><i>I</i></button>` +
-		'<button data-mark="`" title="Код" style="font-family:ui-monospace,monospace">&lt;&gt;</button>' +
-		`<button data-mark="~~" class="${has('~~') ? 'on' : ''}" title="Зачёркнутый"><s>S</s></button>` +
-		(isFlow
-			? ''
-			: `<button data-act="check" class="${n.checked !== undefined ? 'on' : ''}" title="Пункт списка задач">` +
-				'<svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 10l2.5 2.5 5-5"/></svg>' +
-				'</button>') +
-		`<button data-act="link" class="${stripLink(n.text) ? 'on' : ''}" title="Ссылка">` +
-		'<svg viewBox="0 0 20 20"><path d="M8 12a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4l-1 1M12 8a3 3 0 0 0-4 0l-3 3a3 3 0 0 0 4 4l1-1"/></svg>' +
-		'</button>'
-
-	const shapes = SHAPES.map(
-		(sh, i) =>
-			`<button data-shape="${sh.id}" class="${n.shape === sh.id ? 'on' : ''}" title="${sh.title} (${i + 1})"><svg viewBox="0 0 20 20">${sh.svg}</svg></button>`
-	).join('')
-
-	const dirs = DIRS.map(
-		(d) => `<button data-dir="${d}" class="wide ${b.dir === d ? 'on' : ''}" title="Направление потока">${d}</button>`
-	).join('')
-
-	const colors = isFlow
-		? '<span class="sep"></span><span class="ctx-colors">' +
-			`<button data-color="" class="none ${!n.color ? 'on' : ''}" title="Без цвета"></button>` +
-			PALETTE_NAMES.map(
-				(c) =>
-					`<button data-color="${c}" class="${n.color === c ? 'on' : ''}" title="${c}" style="--sw-fill:${PALETTE[c]!.fill};--sw-stroke:${PALETTE[c]!.stroke}"></button>`
-			).join('') +
-			'</span>'
-		: ''
-
-	const GANTT_TAGS: [string, string][] = [
-		['done', 'Сделано'],
-		['active', 'В работе'],
-		['crit', 'Критично'],
-		['milestone', 'Веха'],
-	]
-	const tags =
-		b.kind === 'gantt'
-			? '<span class="sep"></span>' +
-				GANTT_TAGS.map(
-					([t, title]) =>
-						`<button data-tag="${t}" class="wide ${n.ganttTags?.includes(t) ? 'on' : ''}" title="${title}">${t}</button>`
-				).join('')
-			: ''
-
-	const scores =
-		b.board === 'journey'
-			? '<span class="sep"></span>' +
-				[1, 2, 3, 4, 5]
-					.map(
-						(v) =>
-							`<button data-score="${v}" class="${n.score === v ? 'on' : ''}" title="Настроение ${v}">${v}</button>`
-					)
-					.join('')
-			: ''
-
-	// Выравнивание появляется, когда выделено двое и больше: при одном узле
-	// равнять не с кем, а девять иконок в панели — не бесплатно.
 	const group = selection.filter((m) => blockOf(m) === b && !m.dummy)
-	const ARRANGE: [string, string, string][] = [
-		['l', 'Выровнять по левому краю', '<path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/>'],
-		['cx', 'Выровнять по центру', '<path d="M10 2v16"/><rect x="4.5" y="4.5" width="11" height="4.2" rx="1"/><rect x="6.5" y="11.3" width="7" height="4.2" rx="1"/>'],
-		['r', 'Выровнять по правому краю', '<path d="M17 3v14"/><rect x="3" y="4.5" width="11" height="4.2" rx="1"/><rect x="7" y="11.3" width="7" height="4.2" rx="1"/>'],
-		['t', 'Выровнять по верху', '<path d="M3 3h14"/><rect x="4.5" y="6" width="4.2" height="11" rx="1"/><rect x="11.3" y="6" width="4.2" height="7" rx="1"/>'],
-		['cy', 'Выровнять по середине', '<path d="M2 10h16"/><rect x="4.5" y="4.5" width="4.2" height="11" rx="1"/><rect x="11.3" y="6.5" width="4.2" height="7" rx="1"/>'],
-		['b', 'Выровнять по низу', '<path d="M3 17h14"/><rect x="4.5" y="3" width="4.2" height="11" rx="1"/><rect x="11.3" y="7" width="4.2" height="7" rx="1"/>'],
-	]
-	const SPREAD: [string, string, string][] = [
-		['dx', 'Равные зазоры по горизонтали', '<rect x="2.5" y="5" width="3.6" height="10" rx="1"/><rect x="8.2" y="5" width="3.6" height="10" rx="1"/><rect x="13.9" y="5" width="3.6" height="10" rx="1"/>'],
-		['dy', 'Равные зазоры по вертикали', '<rect x="5" y="2.5" width="10" height="3.6" rx="1"/><rect x="5" y="8.2" width="10" height="3.6" rx="1"/><rect x="5" y="13.9" width="10" height="3.6" rx="1"/>'],
-	]
-	const btns = (list: [string, string, string][]) =>
-		list
-			.map(([k, title, svg]) => `<button data-arrange="${k}" title="${title}"><svg viewBox="0 0 20 20">${svg}</svg></button>`)
-			.join('')
-	const arrange =
-		isFlow && group.length >= 2
-			? '<span class="sep"></span>' + btns(ARRANGE) + (group.length >= 3 ? btns(SPREAD) : '')
-			: ''
+	const sel: Sel = {
+		kind: b.kind === 'board' || b.kind === 'gantt' || b.kind === 'sequence' || b.kind === 'flow' ? b.kind : 'mindmap',
+		board: b.board,
+		count: group.length,
+		manual: !!b.manual,
+		children: n.children.length > 0,
+		coarse: coarse(),
+	}
 
-	const addIcon = '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
-	const editIcon = '<svg viewBox="0 0 20 20"><path d="M4 16v-3l9-9 3 3-9 9H4zM12 5l3 3"/></svg>'
-	const dupIcon = '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
-	const delIcon = '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>'
-	const foldIcon = n.collapsed
-		? '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>'
-		: '<svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg>'
-
-	ctx.innerHTML =
-		text +
-		'<span class="sep"></span>' +
-		(isFlow ? shapes + '<span class="sep"></span>' + dirs : '') +
-		(isFlow && b.manual
-			? '<button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
-			: '') +
-		colors +
-		arrange +
-		tags +
-		scores +
-		'<span class="sep"></span>' +
-		// Пальцем правку текста заводят отсюда: двойной тап работает, но его
-		// на панели не видно, а узнать о нём неоткуда.
-		(coarse() ? `<button data-act="edit" title="Править текст">${editIcon}</button>` : '') +
-		`<button data-act="add" title="${isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)'}">${addIcon}</button>` +
-		(!isFlow && n.children.length
-			? `<button data-act="fold" title="Свернуть / развернуть (Space)">${foldIcon}</button>`
-			: '') +
-		`<button data-act="dup" title="Дублировать">${dupIcon}</button>` +
-		`<button data-act="del" class="danger" title="Удалить">${delIcon}</button>`
+	ctx.innerHTML = panelSlots(sel)
+		.map((id) => slotHtml(id, n, b, isFlow))
+		.join('')
 
 	// При группе панель встаёт над всем выделением, а не над последним узлом:
 	// иначе она прыгает в сторону от того, что человек видит выбранным.
@@ -2050,6 +2150,86 @@ function askLink(n: Node) {
 		else if (e.key === 'Escape') select(n)
 	})
 	ctx.querySelector('[data-act="link-ok"]')!.addEventListener('click', commit)
+}
+
+// ───────────────────────────── меню схемы ────────────────────────────────────
+
+/*
+ * Свойства схемы целиком — направление потока, раскладка, имя, удаление —
+ * живут у её заголовка. Раньше они висели в панели узла только потому, что
+ * другого места не было: панель узла про узел, а это про блок.
+ */
+view.onBlockMenu = (i, el) => {
+	const b = doc.blocks[i]
+	if (!b) return
+	const items: MenuItem[] = [{ kind: 'cmd', id: 'rename', title: 'Переименовать' }]
+	if (b.kind === 'flow') {
+		items.push({
+			kind: 'pick',
+			id: 'layout',
+			title: 'Раскладка',
+			value: b.manual ? 'manual' : 'auto',
+			options: [
+				{ value: 'auto', title: 'авто' },
+				{ value: 'manual', title: 'руками' },
+			],
+		})
+		items.push({
+			kind: 'pick',
+			id: 'dir',
+			title: 'Направление',
+			value: b.dir,
+			options: DIRS.map((d) => ({ value: d, title: d })),
+		})
+	}
+	items.push({ kind: 'rule' })
+	items.push({
+		kind: 'cmd',
+		id: 'del',
+		title: 'Удалить схему',
+		danger: true,
+		confirm: 'Удалить насовсем',
+	})
+	openMenu(el, items, (p) => {
+		if (p.id === 'rename') renameBlockAt(el, b)
+		else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
+		else if (p.id === 'layout') {
+			if (p.value === 'auto') relayoutBlock(b)
+			else if (!b.manual) mutate(() => toManual(b))
+		} else if (p.id === 'del') {
+			history.push(doc)
+			applyDoc(parseDoc(serializeDoc(doc, b)))
+		}
+	})
+}
+
+/**
+ * Имя схемы правится на месте, как имя документа в библиотеке: окно браузера
+ * перехватывает фокус и рвёт выделение, а `prompt` вдобавок нельзя отменить
+ * на телефоне.
+ */
+function renameBlockAt(el: HTMLElement, b: Block) {
+	const input = document.createElement('input')
+	input.value = b.title
+	input.spellcheck = false
+	el.replaceChildren(input)
+	input.focus()
+	input.select()
+	let closed = false
+	const finish = (save: boolean) => {
+		if (closed) return
+		closed = true
+		const next = input.value.trim()
+		if (save && next && next !== b.title) mutate(() => setBlockTitle(doc, b, next))
+		// Иначе подпись просто рисуется заново — поле было её временной заменой.
+		else view.relayout(false, false)
+	}
+	input.addEventListener('keydown', (e) => {
+		e.stopPropagation()
+		if (e.key === 'Enter') finish(true)
+		else if (e.key === 'Escape') finish(false)
+	})
+	input.addEventListener('blur', () => finish(true))
 }
 
 function place(cxPx: number, cyPx: number) {
@@ -2446,7 +2626,8 @@ hint.innerHTML = `
   <b>Sequence:</b> тянуть сообщение вверх-вниз — порядок<br>
   <b>Выделение:</b> <kbd>⇧</kbd>+клик — добавить · <kbd>⇧</kbd>+тянуть фон — рамка ·
   <kbd>⌘A</kbd> — всё<br>
-  <b>Общее:</b> двойной клик — правка · <kbd>⇧Enter</kbd> перенос строки ·
+  <b>Общее:</b> клик по заголовку схемы — меню блока · двойной клик — правка ·
+  <kbd>⇧Enter</kbd> перенос строки ·
   <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
   <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
 host.appendChild(hint)

@@ -38,6 +38,17 @@ export type MenuItem =
 			value: string
 			options: { value: string; title: string }[]
 	  }
+	| {
+			/**
+			 * Палитра значков: формы, цвета, выравнивания. Отдельный вид строки,
+			 * потому что выбирают их глазами, а не по названию, — списком из
+			 * одиннадцати подписей никто не пользуется.
+			 */
+			kind: 'grid'
+			id: string
+			cols: number
+			options: { value: string; title: string; icon?: string; style?: string; cls?: string; on?: boolean }[]
+	  }
 	| { kind: 'head'; title: string }
 	| { kind: 'rule' }
 
@@ -140,6 +151,16 @@ export function closeMenu() {
 function row(it: MenuItem, i: number): string {
 	if (it.kind === 'rule') return '<hr>'
 	if (it.kind === 'head') return `<div class="mm-menu-head">${escapeHtml(it.title)}</div>`
+	if (it.kind === 'grid') {
+		// Значки — наша же разметка из таблиц форм и выравниваний, не чужой ввод.
+		const cells = it.options
+			.map(
+				(o) =>
+					`<button data-i="${i}" data-v="${escapeHtml(o.value)}" class="${[o.cls, o.on ? 'on' : ''].filter(Boolean).join(' ')}" title="${escapeHtml(o.title)}"${o.style ? ` style="${escapeHtml(o.style)}"` : ''}>${o.icon ?? ''}</button>`
+			)
+			.join('')
+		return `<div class="mm-menu-grid" style="--cols:${it.cols}">${cells}</div>`
+	}
 	if (it.kind === 'pick') {
 		const opts = it.options
 			.map(
@@ -163,7 +184,7 @@ function onClick(e: MouseEvent) {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
 	const it = items[Number(btn.dataset.i)]
-	if (!it || (it.kind !== 'cmd' && it.kind !== 'pick')) return
+	if (!it || it.kind === 'head' || it.kind === 'rule') return
 	if (it.kind === 'cmd' && it.confirm && !btn.classList.contains('armed')) {
 		// Подтверждение той же строкой: окно браузера на телефоне закрывает
 		// пол-экрана, и отменить его уже нельзя.

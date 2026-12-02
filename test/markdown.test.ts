@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseDoc, serializeDoc } from '../src/md.ts'
+import { parseDoc, serializeDoc, setBlockTitle } from '../src/md.ts'
 import type { Block, Node } from '../src/types.ts'
 
 /**
@@ -313,4 +313,37 @@ test('пустой документ не роняет разбор', () => {
 	for (const src of ['', '\n\n', '# Только заголовок\n']) {
 		assert.doesNotThrow(() => serializeDoc(parseDoc(src)))
 	}
+})
+
+test('удаление блока уносит и его заголовок', () => {
+	const src = ['# Док', '', '## Первая', '', '- Идея', '', '## Вторая', '', '- Другая', ''].join('\n')
+	const doc = parseDoc(src)
+	assert.equal(doc.blocks.length, 2)
+	const out = serializeDoc(doc, doc.blocks[0]!)
+	assert.ok(!out.includes('## Первая'), 'заголовок удалённого блока остался')
+	assert.ok(!out.includes('Идея'), 'тело удалённого блока осталось')
+	assert.ok(out.includes('## Вторая') && out.includes('Другая'), 'соседний блок пострадал')
+})
+
+test('переименование блока правит строку заголовка', () => {
+	const doc = parseDoc(['## Старое', '', '- Идея', ''].join('\n'))
+	setBlockTitle(doc, doc.blocks[0]!, 'Новое')
+	const out = serializeDoc(doc)
+	assert.ok(out.includes('## Новое') && !out.includes('## Старое'))
+	assert.equal(parseDoc(out).blocks[0]!.title, 'Новое')
+})
+
+test('блоку без заголовка переименование его заводит', () => {
+	// Список в начале файла заголовка не имеет: имя берётся от документа
+	// или придумывается. Тогда строку надо вставить, а границы — подвинуть.
+	const doc = parseDoc(['- Идея', '', '## Схема', '', '```mermaid', 'flowchart TD', '  a[Шаг]', '```', ''].join('\n'))
+	assert.equal(doc.blocks[0]!.srcTitle, -1)
+	setBlockTitle(doc, doc.blocks[0]!, 'Карта идей')
+	const out = serializeDoc(doc)
+	const back = parseDoc(out)
+	assert.deepEqual(
+		back.blocks.map((b) => b.title),
+		['Карта идей', 'Схема']
+	)
+	assert.ok(out.includes('a[Шаг]'), 'схема уехала вместе со сдвигом границ')
 })

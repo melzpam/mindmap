@@ -134,6 +134,7 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		manual: false,
 		srcStart,
 		srcEnd,
+		srcTitle: -1,
 	}
 }
 
@@ -320,6 +321,7 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		manual,
 		srcStart,
 		srcEnd,
+		srcTitle: -1,
 	}
 }
 
@@ -335,13 +337,20 @@ export function parseDoc(md: string): Doc {
 	let heading = ''
 
 	let i = 0
+	// Где стоит строка заголовка: по ней блок потом переименовывают и вместе
+	// с ней удаляют. Сам заголовок в границы блока не входит — его пишет
+	// не `serializeBlock`, а общий обход документа.
+	let headingAt = -1
 	while (i < lines.length) {
 		const line = lines[i]!
 
 		const h = HEADING.exec(line)
 		if (h) {
 			if (h[1]!.length === 1 && !docTitle) docTitle = h[2]!.trim()
-			else heading = h[2]!.trim()
+			else {
+				heading = h[2]!.trim()
+				headingAt = i
+			}
 			i++
 			continue
 		}
@@ -352,8 +361,11 @@ export function parseDoc(md: string): Doc {
 			const body: string[] = []
 			while (i < lines.length && !/^```/.test(lines[i]!.trim())) body.push(lines[i++]!)
 			if (i < lines.length) i++ // закрывающий ```
-			blocks.push(parseMermaidBlock(body, heading || 'Схема', start, i))
+			const mb = parseMermaidBlock(body, heading || 'Схема', start, i)
+			mb.srcTitle = heading ? headingAt : -1
+			blocks.push(mb)
 			heading = ''
+			headingAt = -1
 			continue
 		}
 
@@ -369,8 +381,11 @@ export function parseDoc(md: string): Doc {
 				if (!lines[i]!.trim() && !partOfList(lines[i + 1])) break
 				body.push(lines[i++]!)
 			}
-			blocks.push(parseMindmap(body, heading || docTitle || 'Карта', start, i))
+			const mm = parseMindmap(body, heading || docTitle || 'Карта', start, i)
+			mm.srcTitle = heading ? headingAt : -1
+			blocks.push(mm)
 			heading = ''
+			headingAt = -1
 			continue
 		}
 
@@ -583,16 +598,44 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 }
 
 /** Переписывает в исходном тексте только те строки, что принадлежат схемам. */
-export function serializeDoc(doc: Doc): string {
+export function serializeDoc(doc: Doc, drop?: Block): string {
 	const out: string[] = []
 	let cursor = 0
 	for (const b of [...doc.blocks].sort((a, b2) => a.srcStart - b2.srcStart)) {
-		out.push(...doc.lines.slice(cursor, b.srcStart))
-		out.push(...serializeBlock(b))
+		// Выброшенный блок уходит вместе со своим заголовком: без этого
+		// от удалённой схемы остаётся пустой `## Заголовок`.
+		const from = b === drop && b.srcTitle >= 0 ? b.srcTitle : b.srcStart
+		out.push(...doc.lines.slice(cursor, from))
+		if (b !== drop) out.push(...serializeBlock(b))
 		cursor = b.srcEnd
 	}
 	out.push(...doc.lines.slice(cursor))
 	return out.join('\n').replace(/\n{3,}/g, '\n\n')
+}
+
+/**
+ * Переименовать блок прямо в исходнике.
+ *
+ * Заголовок в границы блока не входит, поэтому `serializeBlock` его не пишет
+ * и правка идёт по строке файла. Блоку без своего заголовка строка заводится,
+ * и тогда всё, что ниже, съезжает на две строки — поэтому границы остальных
+ * блоков поправляются здесь же.
+ */
+export function setBlockTitle(doc: Doc, b: Block, title: string) {
+	b.title = title
+	if (b.srcTitle >= 0) {
+		doc.lines[b.srcTitle] = `## ${title}`
+		return
+	}
+	const at = b.srcStart
+	doc.lines.splice(at, 0, `## ${title}`, '')
+	for (const x of doc.blocks) {
+		if (x.srcStart < at) continue
+		x.srcStart += 2
+		x.srcEnd += 2
+		if (x.srcTitle >= at) x.srcTitle += 2
+	}
+	b.srcTitle = at
 }
 
 // ───────────────────────────── обходы ────────────────────────────────────────
@@ -754,6 +797,7 @@ function parseSequence(lines: string[], title: string, srcStart: number, srcEnd:
 		manual: false,
 		srcStart,
 		srcEnd,
+		srcTitle: -1,
 	}
 }
 
@@ -858,6 +902,7 @@ function parseGantt(lines: string[], title: string, srcStart: number, srcEnd: nu
 		manual: false,
 		srcStart,
 		srcEnd,
+		srcTitle: -1,
 	}
 }
 
@@ -925,6 +970,7 @@ function parseMermaidMindmap(lines: string[], title: string, srcStart: number, s
 		manual: false,
 		srcStart,
 		srcEnd,
+		srcTitle: -1,
 	}
 }
 
@@ -999,6 +1045,7 @@ function parseKanban(lines: string[], title: string, srcStart: number, srcEnd: n
 		manual: false,
 		srcStart,
 		srcEnd,
+		srcTitle: -1,
 	}
 }
 
@@ -1068,5 +1115,6 @@ function parseJourney(lines: string[], title: string, srcStart: number, srcEnd: 
 		manual: false,
 		srcStart,
 		srcEnd,
+		srcTitle: -1,
 	}
 }
