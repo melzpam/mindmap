@@ -202,11 +202,30 @@ body {
    линия акцентом. Толщина не зависит от масштаба — это подсказка экрана,
    а не часть рисунка. */
 .mm-guide {
+	fill: none;
 	stroke: var(--accent);
 	stroke-width: 1;
 	stroke-dasharray: 4 4;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
+}
+
+/* Метка равного интервала. Сплошная и короткая — ровно тот зазор, который
+   меряет: пунктир через весь холст значил бы «выровнено», а не «столько же». */
+.mm-space {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+
+.mm-space-label {
+	fill: var(--accent);
+	font-family: var(--font-sans);
+	font-weight: 500;
+	pointer-events: none;
+	user-select: none;
 }
 
 .mm-label {

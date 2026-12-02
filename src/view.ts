@@ -44,6 +44,24 @@ const MINI: Size = { w: 180, h: 120 }
  */
 const MINI_DETAIL = 800
 
+/**
+ * Подсказка прилипания одной строкой пути. Выравнивание — просто линия через
+ * всех, кто на ней стоит; интервал — планка с засечками ровно по зазору,
+ * который она меряет, иначе её не отличить от линии выравнивания.
+ */
+function guidePath(g: Guide, tick: number): string {
+	if (g.axis === 'x') {
+		const d = `M${g.at} ${g.from}V${g.to}`
+		return g.label === undefined
+			? d
+			: `${d}M${g.at - tick} ${g.from}h${tick * 2}M${g.at - tick} ${g.to}h${tick * 2}`
+	}
+	const d = `M${g.from} ${g.at}H${g.to}`
+	return g.label === undefined
+		? d
+		: `${d}M${g.from} ${g.at - tick}v${tick * 2}M${g.to} ${g.at - tick}v${tick * 2}`
+}
+
 /** Плавный разгон и мягкое торможение. Дешевле пружины и не промахивается мимо цели. */
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
@@ -140,6 +158,8 @@ export class View {
 	/** Панель узла висит в экранных координатах, её надо двигать за камерой. */
 	onCamera: (() => void) | null = null
 	private guideLayer: SVGGElement
+	private guidePaths: SVGPathElement[] = []
+	private guideLabels: SVGTextElement[] = []
 
 	private mini: HTMLElement
 	private miniSvg: SVGSVGElement
@@ -595,6 +615,11 @@ export class View {
 		this.svg.style.height = `${Math.ceil(h)}px`
 		this.edgeLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
 		this.decoLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
+		// Направляющие живут в том же сдвинутом слое. Без этой строки они
+		// рисовались в двух тысячах пикселей от схемы — то есть за экраном:
+		// прилипание работало, а линии, которые объясняют, по чему оно
+		// произошло, никто ни разу не видел.
+		this.guideLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
 	}
 
 	/**
@@ -680,24 +705,52 @@ export class View {
 		this.schedule()
 	}
 
-	/** Линии выравнивания на время переноса. Пустой список — убрать все. */
+	/**
+	 * Линии выравнивания и метки интервала на время переноса. Пустой список —
+	 * убрать все.
+	 */
 	setGuides(guides: Guide[]) {
 		const layer = this.guideLayer
-		while (layer.childNodes.length > guides.length) layer.lastChild!.remove()
-		while (layer.childNodes.length < guides.length) {
-			const line = document.createElementNS(SVG_NS, 'line')
-			line.setAttribute('class', 'mm-guide')
-			layer.appendChild(line)
+		while (this.guidePaths.length > guides.length) this.guidePaths.pop()!.remove()
+		while (this.guidePaths.length < guides.length) {
+			const p = document.createElementNS(SVG_NS, 'path')
+			layer.appendChild(p)
+			this.guidePaths.push(p)
 		}
-		guides.forEach((g, i) => {
-			const line = layer.childNodes[i] as SVGLineElement
-			const [x1, y1, x2, y2] =
-				g.axis === 'x' ? [g.at, g.from, g.at, g.to] : [g.from, g.at, g.to, g.at]
-			line.setAttribute('x1', String(x1))
-			line.setAttribute('y1', String(y1))
-			line.setAttribute('x2', String(x2))
-			line.setAttribute('y2', String(y2))
-		})
+		const labelled = guides.filter((g) => g.label !== undefined)
+		while (this.guideLabels.length > labelled.length) this.guideLabels.pop()!.remove()
+		while (this.guideLabels.length < labelled.length) {
+			const t = document.createElementNS(SVG_NS, 'text')
+			t.setAttribute('class', 'mm-space-label')
+			layer.appendChild(t)
+			this.guideLabels.push(t)
+		}
+
+		// Засечки и подпись — подсказка экрана, а не часть рисунка, поэтому их
+		// размер делится на зум: так же, как у ручек узла.
+		const k = 1 / this.cam.z
+		let li = 0
+		for (let i = 0; i < guides.length; i++) {
+			const g = guides[i]!
+			const el = this.guidePaths[i]!
+			const label = g.label
+			const space = label !== undefined
+			// Метка отступает от края узла на экранные восемь пикселей: вплотную
+			// она сливается с рамкой, а в мировых единицах отступ менялся бы с зумом.
+			const at = space ? g.at + 8 * k : g.at
+			el.setAttribute('class', space ? 'mm-space' : 'mm-guide')
+			el.setAttribute('d', guidePath({ ...g, at }, 4 * k))
+			if (label === undefined) continue
+			const t = this.guideLabels[li++]!
+			const mid = (g.from + g.to) / 2
+			const flat = g.axis === 'y'
+			t.setAttribute('x', (flat ? mid : at + 6 * k).toFixed(1))
+			t.setAttribute('y', (flat ? at + 13 * k : mid).toFixed(1))
+			t.setAttribute('text-anchor', flat ? 'middle' : 'start')
+			t.setAttribute('dominant-baseline', flat ? 'auto' : 'middle')
+			t.style.fontSize = `${(11 * k).toFixed(2)}px`
+			t.textContent = label
+		}
 	}
 
 	/**
