@@ -1080,7 +1080,11 @@ kbd {
 	font: 500 11px var(--font-sans);
 }
 
-.libmenu {
+/* ── выпадающее меню ───────────────────────────────────────────────────── */
+
+/* Одно на всё приложение: библиотека, верхняя панель, панель выделения. */
+
+.mm-menu {
 	position: fixed;
 	z-index: 40;
 	display: none;
@@ -1092,11 +1096,21 @@ kbd {
 	background: var(--paper-2);
 }
 
-.libmenu.on {
+.mm-menu.on {
 	display: flex;
 }
 
-.libmenu button {
+/* Окно забирает фокус ради клавиш, но рамкой об этом не сообщает: рамка
+   нужна на строках, а не на коробке. */
+.mm-menu:focus {
+	outline: none;
+}
+
+.mm-menu button {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	justify-content: space-between;
 	padding: 7px 10px;
 	border: none;
 	border-radius: var(--radius-sm);
@@ -1107,15 +1121,28 @@ kbd {
 	cursor: pointer;
 }
 
-.libmenu .danger {
+.mm-menu button:focus {
+	outline: none;
+	background: var(--fill-hover);
+	color: var(--ink);
+}
+
+.mm-menu .danger {
 	color: var(--accent);
 }
 
-.libmenu .armed {
+.mm-menu .armed {
 	background: var(--accent-tint);
 }
 
-.libmenu-sep {
+/* Второй путь к той же команде: шорткат или markdown-сокращение. */
+.mm-menu-hint {
+	color: var(--soft);
+	font: 400 10px var(--font-mono);
+	white-space: nowrap;
+}
+
+.mm-menu-head {
 	padding: 8px 10px 4px;
 	color: var(--soft);
 	font: 500 8px var(--font-mono);
@@ -1123,9 +1150,46 @@ kbd {
 	text-transform: uppercase;
 }
 
+.mm-menu hr {
+	height: 1px;
+	margin: 4px 6px;
+	border: none;
+	background: var(--rule-solid);
+}
+
+/* Выбор одного из нескольких рисуется сегментами, а не строками с галочкой:
+   сегмент сам говорит, что вариант ровно один. */
+.mm-menu-row {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 3px 10px;
+	color: var(--muted);
+	font: 400 12px var(--font-sans);
+}
+
+.mm-menu-seg {
+	display: flex;
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--radius-sm);
+	background: var(--fill-hover);
+}
+
+.mm-menu-seg button {
+	padding: 3px 8px;
+	font-size: 11px;
+}
+
+.mm-menu-seg button.on {
+	background: var(--accent-tint);
+	color: var(--ink);
+}
+
 @media (hover: hover) {
 	.libpane button:hover,
-	.libmenu button:hover {
+	.mm-menu button:hover {
 		background: var(--fill-hover);
 		color: var(--ink);
 	}
@@ -1167,7 +1231,7 @@ kbd {
 		height: 32px;
 	}
 
-	.libmenu button {
+	.mm-menu button {
 		padding: 11px 12px;
 		font-size: 14px;
 	}

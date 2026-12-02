@@ -193,6 +193,12 @@ export interface Rect {
 	h: number
 }
 
+/** Прямоугольник без места: окошко миникарты, экран, размер меню. */
+export interface Size {
+	w: number
+	h: number
+}
+
 export interface Camera {
 	x: number
 	y: number
