@@ -29,11 +29,21 @@ export function renderInline(src: string): string {
 	const code: string[] = []
 	s = s.replace(/`([^`]+)`/g, (_, body) => `\u0000${code.push(body) - 1}\u0000`)
 
+	// Картинка разбирается до ссылки: `![alt](url)` отличается от `[текст](url)`
+	// одним восклицательным знаком, и разбор ссылкой съел бы её хвост.
+	s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (whole, alt, href) =>
+		safeHref(href) ? `<img class="mm-img" src="${href}" alt="${alt}" />` : whole
+	)
+
 	s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
 	s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<i>$2</i>')
 	s = s.replace(/~~([^~]+)~~/g, '<s>$1</s>')
-	s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, href) =>
-		safeHref(href) ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>` : text
+	// Перед скобкой не должно быть восклицательного знака: это картинка,
+	// её уже разобрали выше, а отвергнутую — не дело превращать в огрызок.
+	s = s.replace(/(^|[^!])\[([^\]]+)\]\(([^)\s]+)\)/g, (_, pre, text, href) =>
+		safeHref(href)
+			? `${pre}<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`
+			: `${pre}${text}`
 	)
 
 	return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[Number(i)]}</code>`)

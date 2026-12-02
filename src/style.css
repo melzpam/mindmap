@@ -299,6 +299,16 @@ body {
 	pointer-events: none;
 }
 
+/* Картинка внутри узла: `![](url)`. Потолок по размеру обязателен — иначе
+   одна фотография растянет схему на экран и утащит за собой раскладку. */
+.mm-img {
+	display: block;
+	max-width: 220px;
+	max-height: 160px;
+	margin: 2px auto;
+	border-radius: var(--radius-sm);
+}
+
 .mm-text code {
 	padding: 0 3px;
 	border-radius: var(--radius-sm);

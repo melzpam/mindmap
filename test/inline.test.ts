@@ -22,6 +22,21 @@ test('разметка: начертания', () => {
 	assert.equal(renderInline('~~долой~~'), '<s>долой</s>')
 })
 
+test('разметка: картинка остаётся картинкой, а ссылка ссылкой', () => {
+	// Отличие в одном восклицательном знаке, и разбор ссылкой съедал бы хвост.
+	assert.equal(
+		renderInline('![схема](https://a.b/x.png)'),
+		'<img class="mm-img" src="https://a.b/x.png" alt="схема" />'
+	)
+	assert.match(renderInline('[текст](https://a.b)'), /^<a href="https:\/\/a\.b"/)
+})
+
+test('разметка: картинка с чужой схемой адреса остаётся текстом', () => {
+	// Та же граница доверия, что и у ссылок: в разметку попадает только то,
+	// что ведёт наружу обычным способом.
+	assert.equal(renderInline('![x](javascript:alert(1))'), '![x](javascript:alert(1))')
+})
+
 test('разметка: внутри кода звёздочки не разметка', () => {
 	assert.equal(renderInline('`a*b*c`'), '<code>a*b*c</code>')
 })
