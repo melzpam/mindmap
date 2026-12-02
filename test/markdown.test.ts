@@ -139,6 +139,82 @@ test('схема: ручные позиции ездят через коммен
 	assert.match(roundTrip(src), /%% pos a 10 20/)
 })
 
+// ───────────────────────── точки изгиба связи ────────────────────────────────
+
+const bent = (...extra: string[]) =>
+	flow(['flowchart TD', '  a[раз] --> b[два]', '  %% pos a 10 20', '  %% pos b 30 200', ...extra].join('\n'))
+
+test('схема: маршрут связи ездит через комментарий mermaid', () => {
+	const src = bent('  %% bend a b 120 60 120 140')
+	const e = parseDoc(src).blocks[0]!.edges[0]!
+	assert.deepEqual(e.hand, [
+		{ x: 120, y: 60 },
+		{ x: 120, y: 140 },
+	])
+	assert.match(roundTrip(src), /%% bend a b 120 60 120 140/)
+})
+
+test('схема: связь без маршрута строки не пишет', () => {
+	// Пустой маршрут и отсутствие маршрута — одно и то же; строка о нём
+	// в файле была бы разницей без разницы.
+	assert.ok(!/%% bend/.test(roundTrip(bent())))
+})
+
+test('схема: у связи без точек поле маршрута не заводится', () => {
+	assert.equal(parseDoc(bent()).blocks[0]!.edges[0]!.hand, undefined)
+})
+
+test('схема: две связи одной пары не путают маршруты', () => {
+	// Номер нужен ровно здесь: без него обе строки достались бы первой связи.
+	const src = flow(
+		[
+			'flowchart TD',
+			'  a[раз] --> b[два]',
+			'  a --> b',
+			'  %% pos a 10 20',
+			'  %% pos b 30 200',
+			'  %% bend a b 60 100',
+			'  %% bend a b #2 -40 100',
+		].join('\n')
+	)
+	const es = parseDoc(src).blocks[0]!.edges
+	assert.equal(es.length, 2)
+	assert.deepEqual(es[0]!.hand, [{ x: 60, y: 100 }])
+	assert.deepEqual(es[1]!.hand, [{ x: -40, y: 100 }])
+	const out = roundTrip(src)
+	assert.match(out, /%% bend a b 60 100/)
+	assert.match(out, /%% bend a b #2 -40 100/)
+})
+
+test('схема: номер пишется только со второй связи пары', () => {
+	// У первой номер не пишется, и это не экономия места: строка с «#1»
+	// при единственной связи заставляла бы искать вторую.
+	const out = roundTrip(bent('  %% bend a b 60 100'))
+	assert.ok(!/#1/.test(out), out)
+})
+
+test('схема: маршрут на автоматической схеме в файл не попадает', () => {
+	// `%% bend` без `%% pos` — это маршрут вокруг схемы, которой нет:
+	// раскладку считает алгоритм, и точки он проложит свои.
+	const src = flow(['flowchart TD', '  a[раз] --> b[два]', '  %% bend a b 60 100'].join('\n'))
+	const d = parseDoc(src)
+	assert.equal(d.blocks[0]!.manual, false)
+	assert.ok(!/%% bend/.test(serializeDoc(d)))
+})
+
+test('схема: дробные и отрицательные координаты маршрута округляются', () => {
+	const src = bent('  %% bend a b -12.6 100.4')
+	assert.deepEqual(parseDoc(src).blocks[0]!.edges[0]!.hand, [{ x: -12.6, y: 100.4 }])
+	assert.match(roundTrip(src), /%% bend a b -13 100/)
+})
+
+test('схема: половина точки не точка', () => {
+	// Нечётный хвост — это испорченная руками строка; пара без второго числа
+	// не точка, и целое число читать вместо неё неоткуда.
+	const e = parseDoc(bent('  %% bend a b 60 100 999')).blocks[0]!.edges[0]!
+	assert.deepEqual(e.hand, [{ x: 60, y: 100 }])
+})
+
 test('схема: перенос строки в подписи ходит как <br/>', () => {
 	const src = flow(['flowchart TD', '  a[Первая<br/>Вторая] --> b[Одна]'].join('\n'))
 	assert.equal(parseDoc(src).blocks[0]!.nodes[0]!.text, 'Первая\nВторая')

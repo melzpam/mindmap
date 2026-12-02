@@ -138,7 +138,8 @@ body {
 .mm-nodes,
 .mm-labels,
 .mm-titles,
-.mm-handles {
+.mm-handles,
+.mm-bends {
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -154,9 +155,13 @@ body {
 	position: absolute;
 	top: 0;
 	left: 0;
-	/* Точка привязки — левый нижний угол: подпись растёт вверх от схемы,
-	   куда бы ни уехал масштаб. */
-	transform-origin: 0 100%;
+	/* Привязка — левый ВЕРХНИЙ угол, а вверх подпись поднимает `translateY(-100%)`
+	   внутри масштаба (см. `scaleTitles`). Привязка за нижний угол выглядит
+	   тем же самым и работает при масштабе 1, но этот угол лежит на высоту
+	   подписи ниже точки привязки — и лежит в МИРОВЫХ пикселях, которые растут
+	   вместе с зумом. При четырёхкратном приближении подпись уезжала на схему
+	   на семьдесят пикселей. */
+	transform-origin: 0 0;
 	width: max-content;
 	padding: 2px 6px;
 	margin-left: -6px;
@@ -608,6 +613,51 @@ body {
 @media (hover: hover) {
 	.mm-handle:hover {
 		background: var(--link);
+	}
+}
+
+/* ── точки изгиба связи ────────────────────────────────────────────────── */
+
+/* Своя точка маршрута — белый кружок в обводке цвета связи; её хорошо видно
+   на самой линии. Серединная — та же точка, но бледная: она ещё не существует
+   и появится только от протяжки. */
+.mm-bend {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 9px;
+	height: 9px;
+	border: var(--stroke-strong) solid var(--accent);
+	border-radius: 50%;
+	background: var(--paper);
+	cursor: grab;
+	transform-origin: 50% 50%;
+}
+
+.mm-bend.mid {
+	width: 7px;
+	height: 7px;
+	border-color: var(--soft);
+	background: var(--paper-2);
+	opacity: 0.75;
+}
+
+/* Площадь нажатия больше самой точки — ровно как у точек на краю узла. */
+.mm-bend::after {
+	content: "";
+	position: absolute;
+	inset: -7px;
+	border-radius: 50%;
+}
+
+@media (hover: hover) {
+	.mm-bend:hover {
+		border-color: var(--link);
+	}
+
+	.mm-bend.mid:hover {
+		border-color: var(--accent);
+		opacity: 1;
 	}
 }
 

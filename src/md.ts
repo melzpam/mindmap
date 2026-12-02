@@ -188,6 +188,18 @@ function connStyle(tok: string): { style: EdgeStyle; arrow: boolean } {
  */
 const POS = /^%%\s*pos\s+([\w\u0400-\u04FF-]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*$/
 
+/**
+ * `%% bend <\u043E\u0442\u043A\u0443\u0434\u0430> <\u043A\u0443\u0434\u0430> [#n] x y x y \u2026` \u2014 \u043C\u0430\u0440\u0448\u0440\u0443\u0442 \u0441\u0432\u044F\u0437\u0438, \u0432\u044B\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043D\u044B\u0439 \u0440\u0443\u043A\u0430\u043C\u0438.
+ *
+ * \u0422\u0430 \u0436\u0435 \u043F\u0440\u0438\u0440\u043E\u0434\u0430, \u0447\u0442\u043E \u0443 `%% pos`: \u0434\u043B\u044F mermaid \u044D\u0442\u043E \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439, \u0434\u043B\u044F \u043D\u0430\u0441 \u2014
+ * \u043A\u043E\u043E\u0440\u0434\u0438\u043D\u0430\u0442\u044B, \u0438 \u0444\u0430\u0439\u043B \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0432\u0430\u043B\u0438\u0434\u043D\u043E\u0439 \u0441\u0445\u0435\u043C\u043E\u0439 \u0432\u0435\u0437\u0434\u0435, \u0433\u0434\u0435 \u0435\u0433\u043E \u043E\u0442\u043A\u0440\u043E\u044E\u0442.
+ * `#n` \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u043E\u0433\u0434\u0430 \u043C\u0435\u0436\u0434\u0443 \u043E\u0434\u043D\u043E\u0439 \u043F\u0430\u0440\u043E\u0439 \u0443\u0437\u043B\u043E\u0432 \u0441\u0432\u044F\u0437\u0435\u0439 \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E: \u0431\u0435\u0437 \u043D\u043E\u043C\u0435\u0440\u0430
+ * \u0432\u0435\u0441\u044C \u043C\u0430\u0440\u0448\u0440\u0443\u0442 \u0434\u043E\u0441\u0442\u0430\u043B\u0441\u044F \u0431\u044B \u043F\u0435\u0440\u0432\u043E\u0439 \u0438\u0437 \u043D\u0438\u0445. \u041D\u0443\u043C\u0435\u0440\u0430\u0446\u0438\u044F \u0441 \u0435\u0434\u0438\u043D\u0438\u0446\u044B, \u0438 \u043F\u0435\u0440\u0432\u043E\u0439 \u043D\u043E\u043C\u0435\u0440
+ * \u043D\u0435 \u043F\u0438\u0448\u0435\u0442\u0441\u044F \u2014 \u0441\u0442\u0440\u043E\u043A\u0430 \u0438 \u0442\u0430\u043A \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0433\u043B\u0430\u0437\u0430\u043C\u0438.
+ */
+const BEND =
+	/^%%\s*bend\s+([\w\u0400-\u04FF-]+)\s+([\w\u0400-\u04FF-]+)(?:\s+#(\d+))?\s+(-?[\d.]+(?:\s+-?[\d.]+)*)\s*$/
+
 /** `style n1 fill:#23344f,stroke:#3b82f6` — штатная директива mermaid. */
 const STYLE = /^style\s+([\w\u0400-\u04FF-]+)\s+(.+)$/i
 
@@ -196,6 +208,7 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 	const edges: Edge[] = []
 	const byId = new Map<string, Node>()
 	const pos = new Map<string, { x: number; y: number }>()
+	const bends: { from: string; to: string; nth: number; pts: { x: number; y: number }[] }[] = []
 	const colors = new Map<string, string>()
 	const lanes: string[] = []
 	let lane = -1
@@ -223,6 +236,17 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		const posM = POS.exec(raw.trim())
 		if (posM) {
 			pos.set(posM[1]!, { x: Number(posM[2]), y: Number(posM[3]) })
+			continue
+		}
+		const bendM = BEND.exec(raw.trim())
+		if (bendM) {
+			const nums = bendM[4]!.trim().split(/\s+/).map(Number)
+			const pts: { x: number; y: number }[] = []
+			// Нечётный хвост отбрасываем: половина точки — не точка.
+			for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i]!, y: nums[i + 1]! })
+			if (pts.length) {
+				bends.push({ from: bendM[1]!, to: bendM[2]!, nth: Number(bendM[3] ?? 1), pts })
+			}
 			continue
 		}
 		const line = raw.replace(/%%.*$/, '').trim()
@@ -301,6 +325,13 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		if (!p) continue
 		n.mx = p.x
 		n.my = p.y
+	}
+	// Маршрут ищет свою связь по именам концов, а среди нескольких связей
+	// одной пары — по порядку объявления: тому же, в котором их считали выше.
+	for (const b of bends) {
+		const same = edges.filter((e) => e.from.key === b.from && e.to.key === b.to)
+		const target = same[b.nth - 1]
+		if (target) target.hand = b.pts
 	}
 	const manual = pos.size > 0
 
@@ -591,6 +622,17 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		for (const n of b.nodes) {
 			if (n.dummy || n.mx === undefined || n.my === undefined) continue
 			out.push(`  %% pos ${nameOf(n)} ${Math.round(n.mx)} ${Math.round(n.my)}`)
+		}
+		// Счётчик идёт по всем связям пары, а не только по гнутым: номер должен
+		// значить то же самое, что при чтении, — который по счёту это `a --> b`.
+		const nth = new Map<string, number>()
+		for (const e of b.edges) {
+			const pair = `${nameOf(e.from)}\u0000${nameOf(e.to)}`
+			const i = (nth.get(pair) ?? 0) + 1
+			nth.set(pair, i)
+			if (!e.hand?.length) continue
+			const xy = e.hand.map((p) => `${Math.round(p.x)} ${Math.round(p.y)}`).join(' ')
+			out.push(`  %% bend ${nameOf(e.from)} ${nameOf(e.to)}${i > 1 ? ` #${i}` : ''} ${xy}`)
 		}
 	}
 	out.push('```')

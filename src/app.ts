@@ -396,6 +396,26 @@ function toManual(b: Block) {
 		n.mx = n.x
 		n.my = n.y
 	}
+	// Ручные координаты пересобираются от нынешних мировых на каждом жесте:
+	// блок базируется по своему левому верхнему углу, и угол этот уезжает,
+	// стоит крайнему узлу сдвинуться. Маршруты связей живут в той же системе
+	// и пересобираются вместе с узлами — иначе на следующем жесте точка
+	// изгиба отсчитывалась бы от старого угла.
+	for (const e of b.edges) if (e.hand?.length) e.hand = e.bend.map((p) => ({ ...p }))
+}
+
+/**
+ * Убрать точку изгиба. Когда ушла последняя, поля не остаётся вовсе: пустой
+ * маршрут и отсутствие маршрута — одно и то же, и в файл от него не должно
+ * оставаться строки.
+ */
+function dropBend(e: Edge, i: number) {
+	if (!e.hand || i < 0 || i >= e.hand.length) return
+	mutate(() => {
+		const rest = e.hand!.filter((_, k) => k !== i)
+		e.hand = rest.length ? rest : undefined
+	})
+	selectEdge(e)
 }
 
 /**
@@ -575,15 +595,23 @@ function foldSiblings() {
 	refreshCtx()
 }
 
+/**
+ * Возврат к автоматической раскладке. Ручные маршруты связей уходят вместе
+ * с ручными координатами узлов: они расставлены вокруг схемы, которой после
+ * пересчёта не будет, и остались бы петлять в пустоте.
+ */
+function toAuto(b: Block) {
+	b.manual = false
+	for (const n of b.nodes) {
+		n.mx = undefined
+		n.my = undefined
+	}
+	for (const e of b.edges) e.hand = undefined
+}
+
 function relayoutBlock(b: Block) {
 	if (!b.manual) return
-	mutate(() => {
-		b.manual = false
-		for (const n of b.nodes) {
-			n.mx = undefined
-			n.my = undefined
-		}
-	})
+	mutate(() => toAuto(b))
 }
 
 function setDirection(b: Block, dir: FlowDirection) {
@@ -592,13 +620,7 @@ function setDirection(b: Block, dir: FlowDirection) {
 		b.dir = dir
 		// Направление задаёт поток слоёв, поэтому смена направления возвращает
 		// схему к автоматической раскладке — иначе кнопка не делала бы ничего.
-		if (b.manual) {
-			b.manual = false
-			for (const n of b.nodes) {
-				n.mx = undefined
-				n.my = undefined
-			}
-		}
+		if (b.manual) toAuto(b)
 	})
 }
 
@@ -802,6 +824,10 @@ type Drag =
 	| { kind: 'bar'; id: number; node: Node; x0: number; start: number; end: number; group: { n: Node; s: number; e: number }[] }
 	/** Правый край полосы Ганта: длительность. */
 	| { kind: 'barResize'; id: number; node: Node; x0: number; end: number }
+	/** Нажали на точку изгиба: двойной клик её убирает, так что ждём движения. */
+	| { kind: 'maybeBend'; id: number; edge: Edge; at: number; add: boolean; sx: number; sy: number }
+	/** Тянут точку изгиба связи. */
+	| { kind: 'bend'; id: number; edge: Edge; at: number; near: Rect[] }
 	/** Нажали на сообщение sequence: клик это или перестановка — решит движение. */
 	| { kind: 'maybeMsg'; id: number; edge: Edge; sx: number; sy: number }
 	/** Перестановка сообщения по вертикали: меняется его место в порядке. */
@@ -1011,7 +1037,13 @@ const slop = (e: PointerEvent) => (e.pointerType === 'touch' ? TOUCH_SLOP : DRAG
 function dropPendingDrag(): boolean {
 	if (!drag) return true
 	if (drag.kind === 'pan') canvas.classList.remove('panning')
-	else if (drag.kind !== 'maybe' && drag.kind !== 'maybeLink' && drag.kind !== 'maybeMsg') return false
+	else if (
+		drag.kind !== 'maybe' &&
+		drag.kind !== 'maybeLink' &&
+		drag.kind !== 'maybeMsg' &&
+		drag.kind !== 'maybeBend'
+	)
+		return false
 	drag = null
 	return true
 }
@@ -1129,6 +1161,23 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
+	// 1.2. точка изгиба выделенной связи: тянут её саму или заводят новую
+	if (t.classList.contains('mm-bend') && selectedEdge) {
+		drag = {
+			kind: 'maybeBend',
+			id: e.pointerId,
+			edge: selectedEdge,
+			at: Number(t.dataset.i),
+			add: t.dataset.mid === '1',
+			sx: e.clientX,
+			sy: e.clientY,
+		}
+		capture(e.pointerId)
+		e.preventDefault()
+		e.stopPropagation()
+		return
+	}
+
 	// 1.5. галочка — переключаем, узел при этом не выделяем
 	if (t.classList.contains('mm-box') && nodeEl) {
 		const n = nodeById(nodeEl.dataset.id!)
@@ -1233,6 +1282,50 @@ canvas.addEventListener('pointermove', (e) => {
 		drag.slot = sequenceSlotAt(b, w.y)
 		const span = sequenceSpan(b)
 		view.setDropLine({ x: span.x, y: sequenceSlotY(b, drag.slot), w: span.w })
+		return
+	}
+
+	if (drag.kind === 'maybeBend') {
+		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
+		const edge = drag.edge
+		const b = blockOfEdge(edge)
+		if (!b) {
+			drag = null
+			return
+		}
+		history.push(doc, `bend:${edge.uid}`)
+		// Маршрут руками означает ручную раскладку: иначе первый же пересчёт
+		// слоёв проложил бы связь заново, и точка никуда бы не делась — просто
+		// перестала бы что-либо значить. Тот же переход, что и у переноса узла.
+		toManual(b)
+		// Нынешний маршрут становится ручным целиком: в автоматической схеме
+		// связь могла огибать слои, и обнулить этот обход ради одной новой
+		// точки значило бы сломать линию на ровном месте.
+		edge.hand = edge.bend.map((p) => ({ ...p }))
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		if (drag.add) edge.hand.splice(drag.at, 0, { x: w.x, y: w.y })
+		canvas.classList.add('dragging-node')
+		drag = {
+			kind: 'bend',
+			id: drag.id,
+			edge,
+			at: drag.at,
+			// Прилипать есть к чему: точка встаёт по краям и центрам узлов
+			// и по сетке — шесть линий прямоугольника работают и для точки.
+			near: b.nodes.filter((m) => !m.dummy).map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h })),
+		}
+	}
+
+	if (drag.kind === 'bend') {
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		const point = { x: w.x, y: w.y, w: 0, h: 0 }
+		const s = e.altKey ? { dx: 0, dy: 0, guides: [] } : snap(point, drag.near, SNAP_PX / view.cam.z, gridNow())
+		view.setGuides(s.guides)
+		buzz(s.dx !== 0 || s.dy !== 0)
+		const hand = drag.edge.hand
+		if (hand?.[drag.at]) hand[drag.at] = { x: point.x + s.dx, y: point.y + s.dy }
+		view.relayout(false, false)
+		refreshCtx()
 		return
 	}
 
@@ -1405,6 +1498,23 @@ canvas.addEventListener('pointermove', (e) => {
 	}
 })
 
+/**
+ * Хвост жеста, правившего документ напрямую, в обход `mutate`: перенос узла,
+ * полоса Ганта, точка изгиба.
+ *
+ * Главное здесь — `touch`. Без него ручная раскладка жила только в памяти:
+ * узел перетащили, `%% pos` в текст записался, а в библиотеку текст так
+ * и не ушёл — перезагрузка возвращала схему к автоматической. Остальные
+ * правки идут через `mutate`, и запись у них была с самого начала.
+ */
+function afterDrag() {
+	assignUids(doc.blocks)
+	view.relayout(true)
+	syncTextFromDoc()
+	updateStats()
+	touch()
+}
+
 function endDrag(e: PointerEvent) {
 	if (e.pointerType === 'touch') untrackTouch(e)
 	if (!drag || e.pointerId !== drag.id) return
@@ -1413,7 +1523,15 @@ function endDrag(e: PointerEvent) {
 	release(e.pointerId)
 	canvas.classList.remove('dragging-node')
 
-	if (d.kind === 'maybe' || d.kind === 'maybeMsg') return // был обычный клик
+	// был обычный клик
+	if (d.kind === 'maybe' || d.kind === 'maybeMsg' || d.kind === 'maybeBend') return
+
+	if (d.kind === 'bend') {
+		view.setGuides([])
+		wasSnapped = false
+		afterDrag()
+		return
+	}
 
 	if (d.kind === 'marquee') {
 		view.setMarquee(null)
@@ -1475,10 +1593,7 @@ function endDrag(e: PointerEvent) {
 
 	if (d.kind === 'bar' || d.kind === 'barResize') {
 		view.elementOf(d.node.uid)?.classList.remove('dragging')
-		assignUids(doc.blocks)
-		view.relayout(true)
-		syncTextFromDoc()
-		updateStats()
+		afterDrag()
 		return
 	}
 
@@ -1486,10 +1601,7 @@ function endDrag(e: PointerEvent) {
 		view.setGuides([])
 		wasSnapped = false
 		view.elementOf(d.node.uid)?.classList.remove('dragging')
-		assignUids(doc.blocks)
-		view.relayout(true)
-		syncTextFromDoc()
-		updateStats()
+		afterDrag()
 		return
 	}
 
@@ -1587,6 +1699,12 @@ canvas.addEventListener('dblclick', (e) => {
 	// только что разобрали сами; второй раз входить в правку незачем.
 	if (Date.now() - tapEditAt < 700) return
 	const t = e.target as HTMLElement
+	// Двойной клик по точке изгиба её убирает. Серединная точка так не
+	// убирается: её ещё нет.
+	if (t.classList.contains('mm-bend') && t.dataset.mid !== '1' && selectedEdge) {
+		dropBend(selectedEdge, Number(t.dataset.i))
+		return
+	}
 	const label = t.closest('.mm-label') as HTMLElement | null
 	if (label?.dataset.edge) {
 		const edge = edgeById(label.dataset.edge)
