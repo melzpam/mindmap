@@ -592,8 +592,15 @@ export class View {
 	zoomAt(screenX: number, screenY: number, factor: number) {
 		const z = Math.min(4, Math.max(0.08, this.cam.z * factor))
 		const k = z / this.cam.z
-		this.cam.x = screenX - (screenX - this.cam.x) * k
-		this.cam.y = screenY - (screenY - this.cam.y) * k
+		// Камера живёт в координатах холста, а точка приходит в координатах
+		// окна. Пока холст начинался с левого края, разница была нулевой;
+		// с панелью документов слева она равна её ширине, и без этого
+		// вычитания зум уезжал бы в сторону тем сильнее, чем шире панель.
+		const r = this.host.getBoundingClientRect()
+		const x = screenX - r.left
+		const y = screenY - r.top
+		this.cam.x = x - (x - this.cam.x) * k
+		this.cam.y = y - (y - this.cam.y) * k
 		this.cam.z = z
 		this.camDirty = true
 		this.schedule()
