@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Cmds } from '../src/cmd.ts'
+import { Cmds, rank } from '../src/cmd.ts'
 
 test('команды хранятся в порядке регистрации и находятся по имени', () => {
 	const c = new Cmds()
@@ -42,4 +42,62 @@ test('повторный идентификатор — ошибка, а не т
 	const c = new Cmds()
 	c.add({ id: 'a', title: 'Первая', run: () => {} })
 	assert.throws(() => c.add({ id: 'a', title: 'Другая', run: () => {} }), /уже зарегистрирована/)
+})
+
+// ───────────────────────────── отбор для ⌘K ──────────────────────────────────
+
+const items = [
+	{ id: 'a', title: 'Схема' },
+	{ id: 'b', title: 'Новая схема' },
+	{ id: 'c', title: 'Код .md', alt: 'markdown исходник' },
+	{ id: 'd', title: 'Выгрузить PNG' },
+	{ id: 'e', title: 'Шкура: тёмная', alt: 'тема' },
+]
+
+test('пустой запрос поднимает недавние, остальное идёт как было', () => {
+	assert.deepEqual(
+		rank(items, '', ['d', 'a']).map((x) => x.id),
+		['d', 'a', 'b', 'c', 'e']
+	)
+})
+
+test('начало строки весит больше начала слова', () => {
+	// «Схема» начинается с запроса, «Новая схема» — только её второе слово.
+	assert.deepEqual(
+		rank(items, 'схе').map((x) => x.id),
+		['a', 'b']
+	)
+})
+
+test('регистр и ё не мешают', () => {
+	assert.deepEqual(
+		rank(items, 'ШКУРА').map((x) => x.id),
+		['e']
+	)
+	assert.deepEqual(
+		rank(items, 'ТЁМНАЯ').map((x) => x.id),
+		['e']
+	)
+})
+
+test('латиница находит русскую команду через синоним', () => {
+	assert.deepEqual(
+		rank(items, 'markdown').map((x) => x.id),
+		['c']
+	)
+})
+
+test('совпадение по названию обходит совпадение по синониму', () => {
+	const pair = [
+		{ id: 'alt', title: 'Что-то другое', alt: 'тема' },
+		{ id: 'name', title: 'Тема оформления' },
+	]
+	assert.deepEqual(
+		rank(pair, 'тема').map((x) => x.id),
+		['name', 'alt']
+	)
+})
+
+test('не совпавшее не показывается', () => {
+	assert.deepEqual(rank(items, 'ничего такого'), [])
 })

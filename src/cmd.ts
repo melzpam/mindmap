@@ -20,6 +20,8 @@ export interface Cmd {
 	keys?: string
 	/** Подсказка под курсором — когда название не объясняет само. */
 	hint?: string
+	/** Как команду ещё набирают в ⌘K: латиницей, другим словом. */
+	alt?: string
 	/**
 	 * Когда команда неприменима. Неприменимую не показывают и не выполняют:
 	 * серая кнопка занимает то же место и требует объяснения, почему серая.
@@ -70,3 +72,54 @@ export class Cmds {
 
 /** Общий реестр приложения. Отдельный класс — чтобы тесты заводили свой. */
 export const cmds = new Cmds()
+
+/** Всё, что можно искать в ⌘K: команда, документ, узел. */
+export interface Rankable {
+	id: string
+	title: string
+	/** Как это ещё набирают: латиницей, другим словом. */
+	alt?: string
+}
+
+const fold = (s: string) => s.toLocaleLowerCase('ru')
+
+/**
+ * Насколько строка подходит запросу: 3 — с неё начинается, 2 — начинается
+ * слово, 1 — встречается внутри слова, 0 — не встречается вовсе.
+ *
+ * Подпоследовательности («нс» → «Новая схема») соблазнительны, но на коротких
+ * русских словах дают мусор: под них подходит слишком многое.
+ */
+function score(title: string, q: string): number {
+	const t = fold(title)
+	const i = t.indexOf(q)
+	if (i < 0) return 0
+	if (i === 0) return 3
+	return /[\s.,:;—–(-]/.test(t[i - 1]!) ? 2 : 1
+}
+
+/**
+ * Отбор и порядок для ⌘K. Пустой запрос показывает недавнее — именно это
+ * делает поле быстрым: в половине случаев нужное уже сверху и набирать
+ * ничего не надо.
+ */
+export function rank<T extends Rankable>(items: T[], query: string, recent: string[] = []): T[] {
+	const q = fold(query.trim())
+	if (!q) {
+		const first = recent
+			.map((id) => items.find((x) => x.id === id))
+			.filter((x): x is T => x !== undefined)
+		return [...first, ...items.filter((x) => !first.includes(x))]
+	}
+	return items
+		.map((x, i) => ({
+			x,
+			i,
+			// Совпадение по синониму не должно обходить совпадение по названию:
+			// человек видит название, а не синоним.
+			s: Math.max(score(x.title, q), x.alt ? Math.min(score(x.alt, q), 2) : 0),
+		}))
+		.filter((r) => r.s > 0)
+		.sort((a, b) => b.s - a.s || a.x.title.length - b.x.title.length || a.i - b.i)
+		.map((r) => r.x)
+}

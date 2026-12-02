@@ -171,6 +171,11 @@ export class Library {
 		if (name) this.renameAt(name)
 	}
 
+	/** Открыть документ по идентификатору: ⌘K ищет по всей библиотеке. */
+	openDoc(id: string) {
+		this.switchTo(id)
+	}
+
 	private switchTo(id: string) {
 		if (id === this.store.lib.current) {
 			if (window.innerWidth <= 760) this.toggle(false)
