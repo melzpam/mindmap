@@ -62,6 +62,50 @@ test('дерево: узлы не накладываются', () => {
 	}
 })
 
+test('дерево: высокий узел не налезает на соседа', () => {
+	// Так выглядит многострочный узел рядом с обычным: он выше всех своих
+	// детей вместе взятых, и раньше вылезал за отведённую полосу, потому что
+	// центрировался по детям, прижатым к её верху.
+	const b = mapBlock(['- a', '- b', '  - b1', '- c'].join('\n'))
+	for (const n of b.nodes) if (n.text === 'b') n.h = n.ah = 240
+	layoutTidy(b, OPTS)
+	const ns = visible(b.root!)
+	for (let i = 0; i < ns.length; i++) {
+		for (let j = i + 1; j < ns.length; j++) {
+			assert.equal(
+				overlap(ns[i]!, ns[j]!),
+				false,
+				`${ns[i]!.text} и ${ns[j]!.text} налезли друг на друга`
+			)
+		}
+	}
+})
+
+test('дерево: узел любой высоты остаётся в своей полосе', () => {
+	// Перебор вместо примера: перекрытие ловится не на той высоте, которую
+	// придумаешь, а на той, которую даст чужой шрифт.
+	let seed = 7
+	const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+	for (let round = 0; round < 60; round++) {
+		const b = mapBlock(['- a', '  - a1', '  - a2', '    - a21', '- b', '  - b1', '- c', '  - c1', '    - c11'].join('\n'))
+		for (const n of b.nodes) {
+			n.h = n.ah = 28 + Math.round(rnd() * 200)
+			n.w = n.aw = 60 + Math.round(rnd() * 120)
+		}
+		layoutTidy(b, { ...OPTS, twoSided: round % 2 === 1 })
+		const ns = visible(b.root!)
+		for (let i = 0; i < ns.length; i++) {
+			for (let j = i + 1; j < ns.length; j++) {
+				assert.equal(
+					overlap(ns[i]!, ns[j]!),
+					false,
+					`круг ${round}: ${ns[i]!.text} (${ns[i]!.h}) и ${ns[j]!.text} (${ns[j]!.h}) налезли`
+				)
+			}
+		}
+	}
+})
+
 test('дерево: ребёнок правее родителя, зазор выдержан', () => {
 	const b = mapBlock(TREE)
 	layoutTidy(b, OPTS)

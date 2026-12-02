@@ -40,7 +40,12 @@ function place(n: Node, edge: number, yTop: number, dir: 1 | -1, o: LayoutOption
 	}
 
 	const childEdge = dir === 1 ? n.x + n.w + o.gapX : n.x - o.gapX
-	let cy = yTop
+	// Дети встают по центру отведённой полосы, а не прижимаются к её верху:
+	// узел бывает выше всех своих детей вместе взятых, и тогда полоса шире
+	// их столбика. Прижать детей к верху значило бы увести за край самого
+	// родителя — он центруется по ним.
+	const total = sumExtents(cs, o.gapY)
+	let cy = yTop + (n.extent - total) / 2
 	for (const c of cs) {
 		place(c, childEdge, cy, dir, o)
 		cy += c.extent + o.gapY
@@ -48,7 +53,11 @@ function place(n: Node, edge: number, yTop: number, dir: 1 | -1, o: LayoutOption
 
 	const first = cs[0]!
 	const last = cs[cs.length - 1]!
-	n.y = (first.y + first.h / 2 + (last.y + last.h / 2)) / 2 - n.h / 2
+	// Середина между первым и последним ребёнком — это не середина их столбика:
+	// у крайних детей бывают поддеревья разной высоты. Поэтому результат ещё
+	// и зажимается в полосу: за её краями стоят соседи, и там узлу не место.
+	const want = (first.y + first.h / 2 + (last.y + last.h / 2)) / 2 - n.h / 2
+	n.y = Math.min(Math.max(want, yTop), yTop + n.extent - n.h)
 }
 
 function sumExtents(ns: Node[], gapY: number): number {
