@@ -156,6 +156,15 @@ body {
 	stroke-width: calc(var(--stroke-strong) * 2);
 }
 
+/* Разрыв на пересечении: штрих бумагой поперёк нижней линии. Он рисуется
+   перед своей связью, поэтому режет только то, что лежит под ней. */
+.mm-break {
+	fill: none;
+	stroke: var(--paper);
+	stroke-width: calc(var(--stroke-strong) * 5);
+	stroke-linecap: butt;
+}
+
 .mm-edge.sel {
 	stroke: var(--accent);
 	stroke-width: calc(var(--stroke-strong) * 2);
