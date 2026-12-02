@@ -3,7 +3,7 @@ import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { cmds } from './cmd.ts'
 import { openMenu, type MenuItem, type MenuPick } from './menu.ts'
-import { extraItems, panelSlots, type Sel } from './panel.ts'
+import { panelSlots, type Sel } from './panel.ts'
 import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
@@ -1734,14 +1734,36 @@ find.addEventListener('click', (e) => {
 
 const busyTyping = () => !!editing || document.activeElement === ta || document.activeElement === findInput
 
-function putToClipboard(e: ClipboardEvent): boolean {
+/** Выделение как markdown — одинаково для ⌘C и для строки меню. */
+function selectionMarkdown(): string {
 	const b = selected ? blockOf(selected) : null
-	if (!selection.length || !b) return false
-	const md = copyMarkdown(selection, b)
+	return selection.length && b ? copyMarkdown(selection, b) : ''
+}
+
+function putToClipboard(e: ClipboardEvent): boolean {
+	const md = selectionMarkdown()
 	if (!md) return false
 	e.clipboardData?.setData('text/plain', md)
 	e.preventDefault()
 	return true
+}
+
+/**
+ * Копирование из меню. Через буфер напрямую, а не через событие `copy`:
+ * нажатие на строку меню — такое же действие человека, и браузер его
+ * пропускает. Обратного — чтения буфера из меню — браузер без разрешения
+ * не даёт, поэтому «Вставить» в меню нет, а ⌘V работает как работал.
+ */
+function copySelection() {
+	const md = selectionMarkdown()
+	if (!md) return
+	// Отказать браузер может и при живом нажатии: окно не в фокусе, страница
+	// не по https, разрешение снято. Молча терять нажатие нельзя — тем более
+	// что рабочий путь рядом и человек его знает.
+	void navigator.clipboard
+		?.writeText(md)
+		.then(() => flash(`Скопировано: ${selection.length} узл.`))
+		.catch(() => flash('Буфер недоступен — скопируйте через ⌘C'))
 }
 
 document.addEventListener('copy', (e) => {
@@ -2020,27 +2042,7 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 			})
 		}
 	} else {
-		for (const x of extraItems({
-			kind: b.kind === 'flow' ? 'flow' : 'mindmap',
-			count: 1,
-			manual: !!b.manual,
-			children: false,
-			coarse: false,
-		})) {
-			if (x === 'dup') items.push({ kind: 'cmd', id: 'dup', title: 'Дублировать', hint: '⌘D' })
-			if (x === 'auto') {
-				items.push({ kind: 'cmd', id: 'auto', title: 'Вернуть автоматическую раскладку' })
-			}
-			if (x === 'dir') {
-				items.push({
-					kind: 'pick',
-					id: 'dir',
-					title: 'Направление',
-					value: b.dir,
-					options: DIRS.map((d) => ({ value: d, title: d })),
-				})
-			}
-		}
+		items.push(...nodeMenu(false))
 	}
 	openMenu(anchor, items, (p) => onFoldPick(p, n, b))
 }
@@ -2052,7 +2054,8 @@ function onFoldPick(p: MenuPick, n: Node, b: Block) {
 	else if (p.id === 'arrange') arrangeSelection(p.value as AlignEdge | 'dx' | 'dy')
 	else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
 	else if (p.id === 'dup') duplicate(n)
-	else if (p.id === 'auto') relayoutBlock(b)
+	else if (p.id === 'copy') copySelection()
+	else if (p.id === 'del') deleteSelection()
 }
 
 function refreshCtx() {
@@ -2231,6 +2234,46 @@ function renameBlockAt(el: HTMLElement, b: Block) {
 	})
 	input.addEventListener('blur', () => finish(true))
 }
+
+/**
+ * Что можно сделать с выделенными узлами. Один список на две поверхности:
+ * «…» в панели и правый клик — это один и тот же вопрос, заданный двумя
+ * способами. Свойства схемы целиком сюда не входят: они у её заголовка.
+ */
+function nodeMenu(withDelete: boolean): MenuItem[] {
+	const items: MenuItem[] = [
+		{ kind: 'cmd', id: 'copy', title: 'Копировать', hint: '⌘C' },
+		{ kind: 'cmd', id: 'dup', title: 'Дублировать', hint: '⌘D' },
+	]
+	if (withDelete) {
+		items.push({ kind: 'rule' })
+		items.push({ kind: 'cmd', id: 'del', title: 'Удалить', hint: '⌫', danger: true })
+	}
+	return items
+}
+
+/*
+ * Правый клик — не отдельная поверхность, а короткий путь к уже собранным:
+ * по узлу открывается то же, что в «…», по пустому холсту — то же, что
+ * в «Добавить». Поэтому и кода здесь почти нет.
+ */
+canvas.addEventListener('contextmenu', (e) => {
+	// Пока правят текст, меню браузера нужнее: в нём словарь и подстановки.
+	if (busyTyping()) return
+	e.preventDefault()
+	const at = { x: e.clientX, y: e.clientY, w: 0, h: 0 }
+	const id = view.nodeAt(e.clientX, e.clientY)
+	const n = id ? nodeById(id) : null
+	if (!n) {
+		openMenu(at, TEMPLATES.map(([tid]) => itemOf(`new:${tid}`)), onPick)
+		return
+	}
+	// Клик по узлу вне выделения выделяет его: иначе непонятно, к чему
+	// относится меню.
+	if (!selection.includes(n)) select(n)
+	const b = blockOf(n)
+	if (b) openMenu(at, nodeMenu(true), (p) => onFoldPick(p, n, b))
+})
 
 function place(cxPx: number, cyPx: number) {
 	ctx.classList.add('on')
@@ -2626,7 +2669,8 @@ hint.innerHTML = `
   <b>Sequence:</b> тянуть сообщение вверх-вниз — порядок<br>
   <b>Выделение:</b> <kbd>⇧</kbd>+клик — добавить · <kbd>⇧</kbd>+тянуть фон — рамка ·
   <kbd>⌘A</kbd> — всё<br>
-  <b>Общее:</b> клик по заголовку схемы — меню блока · двойной клик — правка ·
+  <b>Общее:</b> правый клик — меню · клик по заголовку схемы — меню блока ·
+  двойной клик — правка ·
   <kbd>⇧Enter</kbd> перенос строки ·
   <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
   <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`

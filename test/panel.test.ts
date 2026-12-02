@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { extraItems, LIMIT, panelSlots, type Sel } from '../src/panel.ts'
+import { LIMIT, panelSlots, type Sel } from '../src/panel.ts'
 
 const sel = (p: Partial<Sel> = {}): Sel => ({
 	kind: 'mindmap',
@@ -74,10 +74,4 @@ test('ни одна раскладка не длиннее предела', () =
 		}
 	}
 	assert.ok(worst <= LIMIT, `самая длинная панель — ${worst} слотов при пределе ${LIMIT}`)
-})
-
-test('в «…» всегда есть дублирование, а раскладка — только у ручной схемы', () => {
-	assert.deepEqual(extraItems(sel()), ['dup'])
-	assert.deepEqual(extraItems(sel({ kind: 'flow' })), ['dup', 'dir'])
-	assert.deepEqual(extraItems(sel({ kind: 'flow', manual: true })), ['dup', 'auto', 'dir'])
 })
