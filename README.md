@@ -10,6 +10,9 @@
 Ноль зависимостей в рантайме. Вся страница — **44 КБ gzip** (40 КБ JS + 4 КБ CSS),
 исходник — ~7 500 строк TypeScript.
 
+**[Живое демо](https://melzpam.github.io/mindmap/)** — текущий `main`, собранный
+из этого репозитория. Или локально:
+
 ```bash
 npm install
 npm run dev      # http://localhost:5190
