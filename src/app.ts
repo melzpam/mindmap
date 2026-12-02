@@ -1,6 +1,7 @@
 import './style.css'
 import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
+import { cmds } from './cmd.ts'
 import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
@@ -21,7 +22,7 @@ import {
 	serializeDoc,
 	subtreeUids,
 } from './md.ts'
-import { stripLink, toggleWrap } from './inline.ts'
+import { escapeHtml, stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
 import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
 import { align, distribute, type AlignEdge } from './layout/arrange.ts'
@@ -2233,84 +2234,129 @@ setInterval(watchFile, 1500)
 
 // ───────────────────────────── верхняя панель ────────────────────────────────
 
+/*
+ * Верхняя панель собирается из реестра: кнопка — это ссылка на команду,
+ * а не ветка в обработчике. Поэтому то же самое действие дальше покажут
+ * меню, правый клик и ⌘K, не переписывая его заново.
+ */
+
+/** Что делает «Шкура», «Оформление» и прочие тумблеры — отдельными функциями. */
+function toggleSkin() {
+	const next = view.skin === 'dark' ? 'light' : 'dark'
+	view.setSkin(next)
+	localStorage.setItem('mm-skin', next)
+}
+
+function toggleTheme() {
+	const next = view.theme === 'card' ? 'branch' : 'card'
+	view.setTheme(next)
+	localStorage.setItem('mm-theme', next)
+}
+
+function toggleSides() {
+	view.opts.twoSided = !view.opts.twoSided
+	view.relayout(true)
+}
+
+function toggleMinimap() {
+	// Два состояния вместо трёх: «авто» и так прячет окошко, когда всё видно,
+	// а «всегда» отличалось бы от него только на мелком документе.
+	const next = view.miniMode === 'off' ? 'auto' : 'off'
+	view.setMinimap(next)
+	localStorage.setItem('mm-minimap', next)
+}
+
+function toggleGrid() {
+	snapGrid = !snapGrid
+	localStorage.setItem('mm-grid', snapGrid ? 'on' : 'off')
+}
+
+function newFlow() {
+	let b: Block | null = null
+	mutate(() => {
+		b = addFlowBlock(doc)
+	})
+	if (b) {
+		select((b as Block).nodes[0]!)
+		view.zoomToFit()
+	}
+}
+
+cmds.add(
+	{ id: 'lib', title: 'Документы', keys: '⌘B', run: () => library.toggle() },
+	{ id: 'open', title: 'Открыть .md', run: () => void open() },
+	{ id: 'save', title: 'Сохранить', keys: '⌘S', run: () => void save() },
+	{ id: 'undo', title: 'Отменить', keys: '⌘Z', run: () => undo() },
+	{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => redo() },
+	{ id: 'png', title: 'PNG', hint: 'Выгрузить картинкой', run: () => void exportImage('png') },
+	{ id: 'svg', title: 'SVG', hint: 'Выгрузить вектором', run: () => void exportImage('svg') },
+	{ id: 'newflow', title: 'Новая схема', run: newFlow },
+	{ id: 'md', title: 'Код .md', keys: '⌘\\', run: () => setPane(!paneOpen) },
+	{ id: 'theme', title: 'Оформление', run: toggleTheme },
+	{ id: 'skin', title: 'Шкура', run: toggleSkin },
+	{ id: 'sides', title: 'Две стороны', on: () => view.opts.twoSided, run: toggleSides },
+	{ id: 'fit', title: 'По размеру', hint: 'F — всё, ⇧F — выделенное', run: () => view.zoomToFit() },
+	{ id: 'mini', title: 'Миникарта', on: () => view.miniMode !== 'off', run: toggleMinimap },
+	{
+		id: 'grid',
+		title: 'Сетка',
+		hint: 'Прилипание к сетке · ⌥ — поставить свободно',
+		on: () => snapGrid,
+		run: toggleGrid,
+	}
+)
+
+/** Порядок кнопок панели; «|» — разделитель группы. */
+const BAR = [
+	'lib',
+	'|',
+	'open',
+	'save',
+	'|',
+	'undo',
+	'redo',
+	'|',
+	'png',
+	'svg',
+	'|',
+	'newflow',
+	'md',
+	'theme',
+	'skin',
+	'sides',
+	'fit',
+	'mini',
+	'grid',
+]
+
 const bar = document.createElement('div')
 bar.className = 'bar top'
-bar.innerHTML = `
-  <button data-a="lib" title="⌘B">Документы</button>
-  <span class="sep"></span>
-  <button data-a="open">Открыть .md</button>
-  <button data-a="save">Сохранить</button>
-  <span class="sep"></span>
-  <button data-a="undo" title="⌘Z">Отменить</button>
-  <button data-a="redo" title="⌘⇧Z">Вернуть</button>
-  <span class="sep"></span>
-  <button data-a="png" title="Выгрузить картинкой">PNG</button>
-  <button data-a="svg" title="Выгрузить вектором">SVG</button>
-  <span class="sep"></span>
-  <button data-a="newflow">Новая схема</button>
-  <button data-a="md" title="⌘\\">Код .md</button>
-  <button data-a="theme">Оформление</button>
-  <button data-a="skin">Шкура</button>
-  <button data-a="sides">Две стороны</button>
-  <button data-a="fit" title="F — всё, ⇧F — выделенное">По размеру</button>
-  <button data-a="mini" title="Миникарта">Миникарта</button>
-  <button data-a="grid" title="Прилипание к сетке · ⌥ — поставить свободно">Сетка</button>
-  <span class="sep"></span>
-  <span class="stat" id="stat"></span>`
+bar.innerHTML =
+	BAR.map((id) => {
+		if (id === '|') return '<span class="sep"></span>'
+		const c = cmds.get(id)!
+		const tip = c.hint ?? c.keys
+		return `<button data-cmd="${c.id}"${tip ? ` title="${escapeHtml(tip)}"` : ''}>${escapeHtml(c.title)}</button>`
+	}).join('') + '<span class="sep"></span><span class="stat" id="stat"></span>'
 host.appendChild(bar)
 
 /**
- * Тумблеры панели: нажатое состояние видно глазом. Кнопка, которая что-то
- * включает и ничем об этом не сообщает, заставляет проверять догадку делом.
+ * Нажатое состояние тумблеров видно глазом: кнопка, которая что-то включает
+ * и ничем об этом не сообщает, заставляет проверять догадку делом.
  */
-const markToggle = (a: string, on: boolean) =>
-	bar.querySelector(`[data-a="${a}"]`)!.classList.toggle('on', on)
-markToggle('grid', snapGrid)
-markToggle('mini', view.miniMode !== 'off')
+function syncBar() {
+	for (const el of bar.querySelectorAll<HTMLButtonElement>('[data-cmd]')) {
+		const c = cmds.get(el.dataset.cmd!)
+		el.classList.toggle('on', c?.on?.() === true)
+	}
+}
+syncBar()
 
 bar.addEventListener('click', (e) => {
-	const a = (e.target as HTMLElement).dataset.a
-	if (a === 'lib') library.toggle()
-	else if (a === 'md') setPane(!paneOpen)
-	else if (a === 'open') void open()
-	else if (a === 'save') void save()
-	else if (a === 'undo') undo()
-	else if (a === 'redo') redo()
-	else if (a === 'svg' || a === 'png') void exportImage(a)
-	else if (a === 'skin') {
-		const next = view.skin === 'dark' ? 'light' : 'dark'
-		view.setSkin(next)
-		localStorage.setItem('mm-skin', next)
-	} else if (a === 'theme') {
-		const next = view.theme === 'card' ? 'branch' : 'card'
-		view.setTheme(next)
-		localStorage.setItem('mm-theme', next)
-	} else if (a === 'fit') view.zoomToFit()
-	else if (a === 'mini') {
-		// Два состояния вместо трёх: «авто» и так прячет окошко, когда всё
-		// видно, а «всегда» отличалось бы от него только на мелком документе.
-		const next = view.miniMode === 'off' ? 'auto' : 'off'
-		view.setMinimap(next)
-		localStorage.setItem('mm-minimap', next)
-		markToggle('mini', next !== 'off')
-	} else if (a === 'grid') {
-		snapGrid = !snapGrid
-		localStorage.setItem('mm-grid', snapGrid ? 'on' : 'off')
-		markToggle('grid', snapGrid)
-	}
-	else if (a === 'sides') {
-		view.opts.twoSided = !view.opts.twoSided
-		view.relayout(true)
-	} else if (a === 'newflow') {
-		let b: Block | null = null
-		mutate(() => {
-			b = addFlowBlock(doc)
-		})
-		if (b) {
-			select((b as Block).nodes[0]!)
-			view.zoomToFit()
-		}
-	}
+	const id = (e.target as HTMLElement).closest('button')?.dataset.cmd
+	if (!id) return
+	cmds.run(id)
+	syncBar()
 })
 
 const hint = document.createElement('div')
