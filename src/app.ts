@@ -2,6 +2,7 @@ import './style.css'
 import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { cmds } from './cmd.ts'
+import { openMenu, type MenuItem, type MenuPick } from './menu.ts'
 import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
@@ -9,7 +10,6 @@ import { Library } from './library.ts'
 import { union } from './rect.ts'
 import { Store } from './store.ts'
 import {
-	addFlowBlock,
 	addFlowNode,
 	assignUids,
 	freshKey,
@@ -1799,22 +1799,9 @@ ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
 ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
-	const { shape, dir, act, mark, tag, score, grow, lines, arrange } = btn.dataset
+	const { shape, dir, act, mark, tag, score, arrange } = btn.dataset
 	if (arrange) {
 		arrangeSelection(arrange as AlignEdge | 'dx' | 'dy')
-		return
-	}
-	if (grow || lines) {
-		// Форма дерева — состояние вида, а не содержания: в markdown ей негде
-		// жить, поэтому помним её рядом с темой и шкурой.
-		if (grow) {
-			view.setTreeShape({ vertical: grow === 'v' })
-			localStorage.setItem('mm-grow', grow)
-		} else {
-			view.setTreeShape({ lines: lines as 'curvy' | 'angular' })
-			localStorage.setItem('mm-lines', lines!)
-		}
-		if (selected) select(selected)
 		return
 	}
 	const color = btn.getAttribute('data-color')
@@ -1913,23 +1900,6 @@ function refreshCtx() {
 		'<svg viewBox="0 0 20 20"><path d="M8 12a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4l-1 1M12 8a3 3 0 0 0-4 0l-3 3a3 3 0 0 0 4 4l1-1"/></svg>' +
 		'</button>'
 
-	const TREE = [
-		['grow', 'h', 'Дерево вбок', '<svg viewBox="0 0 20 20"><path d="M4 10h5M9 10V5h7M9 10v5h7"/></svg>'],
-		['grow', 'v', 'Дерево вниз', '<svg viewBox="0 0 20 20"><path d="M10 4v5M10 9H5v7M10 9h5v7"/></svg>'],
-		['lines', 'curvy', 'Связи кривыми', '<svg viewBox="0 0 20 20"><path d="M3 15C9 15 11 5 17 5"/></svg>'],
-		['lines', 'angular', 'Связи ломаными', '<svg viewBox="0 0 20 20"><path d="M3 15h7V5h7"/></svg>'],
-	] as const
-	const tree = isFlow
-		? ''
-		: '<span class="sep"></span>' +
-			TREE.map(([group, value, title, svg], i) => {
-				const on =
-					group === 'grow'
-						? view.opts.vertical === (value === 'v')
-						: view.opts.lines === value
-				return `${i === 2 ? '<span class="sep"></span>' : ''}<button data-${group}="${value}" class="${on ? 'on' : ''}" title="${title}">${svg}</button>`
-			}).join('')
-
 	const shapes = SHAPES.map(
 		(sh, i) =>
 			`<button data-shape="${sh.id}" class="${n.shape === sh.id ? 'on' : ''}" title="${sh.title} (${i + 1})"><svg viewBox="0 0 20 20">${sh.svg}</svg></button>`
@@ -2014,7 +1984,6 @@ function refreshCtx() {
 		(isFlow && b.manual
 			? '<button data-act="auto" class="wide" title="Вернуть автоматическую раскладку">Авто</button>'
 			: '') +
-		tree +
 		colors +
 		arrange +
 		tags +
@@ -2241,16 +2210,38 @@ setInterval(watchFile, 1500)
  */
 
 /** Что делает «Шкура», «Оформление» и прочие тумблеры — отдельными функциями. */
-function toggleSkin() {
-	const next = view.skin === 'dark' ? 'light' : 'dark'
-	view.setSkin(next)
-	localStorage.setItem('mm-skin', next)
+/*
+ * Верхняя панель — про документ, а не про всё сразу. Вид холста уехал
+ * в меню «Вид», файловое — в «Файл», создание блоков — в «+». Каждая строка
+ * меню та же команда реестра, что и кнопка: одно действие описано один раз.
+ */
+
+function setSkin(v: 'dark' | 'light') {
+	view.setSkin(v)
+	localStorage.setItem('mm-skin', v)
 }
 
-function toggleTheme() {
-	const next = view.theme === 'card' ? 'branch' : 'card'
-	view.setTheme(next)
-	localStorage.setItem('mm-theme', next)
+function setTheme(v: 'card' | 'branch') {
+	view.setTheme(v)
+	localStorage.setItem('mm-theme', v)
+}
+
+/**
+ * Направление роста дерева и форма связей — состояние вида, а не свойство
+ * узла: в markdown им негде жить, и помнятся они рядом с темой и шкурой.
+ * Поэтому и живут в меню «Вид», а не в панели над узлом, где попадались
+ * на глаза при каждом выделении.
+ */
+function setGrow(v: 'h' | 'v') {
+	view.setTreeShape({ vertical: v === 'v' })
+	localStorage.setItem('mm-grow', v)
+	refreshCtx()
+}
+
+function setLines(v: 'curvy' | 'angular') {
+	view.setTreeShape({ lines: v })
+	localStorage.setItem('mm-lines', v)
+	refreshCtx()
 }
 
 function toggleSides() {
@@ -2261,9 +2252,8 @@ function toggleSides() {
 function toggleMinimap() {
 	// Два состояния вместо трёх: «авто» и так прячет окошко, когда всё видно,
 	// а «всегда» отличалось бы от него только на мелком документе.
-	const next = view.miniMode === 'off' ? 'auto' : 'off'
-	view.setMinimap(next)
-	localStorage.setItem('mm-minimap', next)
+	view.setMinimap(view.miniMode === 'off' ? 'auto' : 'off')
+	localStorage.setItem('mm-minimap', view.miniMode)
 }
 
 function toggleGrid() {
@@ -2271,63 +2261,147 @@ function toggleGrid() {
 	localStorage.setItem('mm-grid', snapGrid ? 'on' : 'off')
 }
 
-function newFlow() {
-	let b: Block | null = null
-	mutate(() => {
-		b = addFlowBlock(doc)
-	})
-	if (b) {
-		select((b as Block).nodes[0]!)
-		view.zoomToFit()
-	}
+/**
+ * Новый блок добавляется текстом, а не сборкой модели руками.
+ *
+ * Так он по построению выразим в markdown — а это единственное требование,
+ * которое у нас к содержимому и есть. Заодно образец показывает, как тип
+ * выглядит в исходнике: его правят, а не угадывают.
+ */
+function addBlock(md: string) {
+	history.push(doc)
+	const next = parseDoc(serializeDoc(doc).replace(/\s+$/, '') + '\n\n' + md)
+	applyDoc(next)
+	const fresh = next.blocks[next.blocks.length - 1]?.nodes.find((n) => !n.dummy)
+	if (fresh) select(fresh)
+	view.zoomToFit()
+}
+
+/** Образцы блоков для «+»: минимальный рабочий пример каждого типа. */
+const today = new Date().toISOString().slice(0, 10)
+const TEMPLATES: [string, string, string][] = [
+	['map', 'Карта', '## Новая карта\n\n- Идея\n  - Первая ветка\n  - Вторая ветка\n'],
+	[
+		'flow',
+		'Схема',
+		'## Новая схема\n\n```mermaid\nflowchart TD\n  a([Начало]) --> b[Шаг]\n  b --> c{Развилка}\n```\n',
+	],
+	[
+		'lanes',
+		'Дорожки',
+		'## Дорожки\n\n```mermaid\nflowchart LR\n  subgraph Первый\n    l1[Шаг]\n  end\n  subgraph Второй\n    l2[Шаг]\n  end\n  l1 --> l2\n```\n',
+	],
+	[
+		'kanban',
+		'Доска',
+		'## Доска задач\n\n```mermaid\nkanban\n  Бэклог\n    k1[Задача]\n  В работе\n  Готово\n```\n',
+	],
+	[
+		'sequence',
+		'Обмен сообщениями',
+		'## Обмен сообщениями\n\n```mermaid\nsequenceDiagram\n  participant A as Клиент\n  participant B as Сервис\n  A ->> B: Запрос\n  B -->> A: Ответ\n```\n',
+	],
+	[
+		'gantt',
+		'План работ',
+		`## План работ\n\n\`\`\`mermaid\ngantt\n  title План\n  dateFormat YYYY-MM-DD\n  section Этап\n  Первая задача :a1, ${today}, 14d\n  Вторая задача :a2, after a1, 10d\n\`\`\`\n`,
+	],
+	[
+		'journey',
+		'Путь пользователя',
+		'## Путь пользователя\n\n```mermaid\njourney\n  title Путь\n  section Знакомство\n    Пришёл: 3: Гость\n    Разобрался: 5: Гость\n```\n',
+	],
+]
+
+/** Кнопка панели, под которой раскрывается её меню. */
+const anchorOf = (id: string) => bar.querySelector(`[data-cmd="${id}"]`)!
+
+/** Строка меню из команды реестра: подпись, подсказка и состояние — оттуда. */
+function itemOf(id: string): MenuItem {
+	const c = cmds.get(id)!
+	return { kind: 'cmd', id, title: c.title, hint: c.keys ?? c.hint, on: c.on?.() }
+}
+
+/** Выбор одного из нескольких: значение дописывается к имени команды. */
+function pickOf(id: string, title: string, value: string, options: [string, string][]): MenuItem {
+	return { kind: 'pick', id, title, value, options: options.map(([v, t]) => ({ value: v, title: t })) }
+}
+
+const onPick = (p: MenuPick) => {
+	cmds.run(p.value === undefined ? p.id : `${p.id}:${p.value}`)
+	syncBar()
+}
+
+function fileMenu() {
+	openMenu(anchorOf('file'), ['open', 'save', 'rule', 'png', 'svg'].map((id) => (id === 'rule' ? { kind: 'rule' } : itemOf(id))), onPick)
+}
+
+function viewMenu() {
+	openMenu(
+		anchorOf('view'),
+		[
+			pickOf('skin', 'Шкура', view.skin, [
+				['dark', 'тёмная'],
+				['light', 'светлая'],
+			]),
+			pickOf('theme', 'Оформление', view.theme, [
+				['card', 'карточки'],
+				['branch', 'ветки'],
+			]),
+			pickOf('grow', 'Дерево', view.opts.vertical ? 'v' : 'h', [
+				['h', 'вбок'],
+				['v', 'вниз'],
+			]),
+			pickOf('lines', 'Связи', view.opts.lines, [
+				['curvy', 'кривые'],
+				['angular', 'ломаные'],
+			]),
+			{ kind: 'rule' },
+			itemOf('sides'),
+			itemOf('mini'),
+			itemOf('grid'),
+			{ kind: 'rule' },
+			itemOf('fit'),
+			itemOf('fitsel'),
+		],
+		onPick
+	)
+}
+
+function addMenu() {
+	openMenu(anchorOf('add'), TEMPLATES.map(([id]) => itemOf(`new:${id}`)), onPick)
 }
 
 cmds.add(
 	{ id: 'lib', title: 'Документы', keys: '⌘B', run: () => library.toggle() },
+	{ id: 'file', title: 'Файл', fold: true, run: fileMenu },
 	{ id: 'open', title: 'Открыть .md', run: () => void open() },
 	{ id: 'save', title: 'Сохранить', keys: '⌘S', run: () => void save() },
+	{ id: 'png', title: 'Выгрузить PNG', run: () => void exportImage('png') },
+	{ id: 'svg', title: 'Выгрузить SVG', run: () => void exportImage('svg') },
 	{ id: 'undo', title: 'Отменить', keys: '⌘Z', run: () => undo() },
 	{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => redo() },
-	{ id: 'png', title: 'PNG', hint: 'Выгрузить картинкой', run: () => void exportImage('png') },
-	{ id: 'svg', title: 'SVG', hint: 'Выгрузить вектором', run: () => void exportImage('svg') },
-	{ id: 'newflow', title: 'Новая схема', run: newFlow },
+	{ id: 'add', title: 'Добавить', fold: true, run: addMenu },
+	{ id: 'view', title: 'Вид', fold: true, run: viewMenu },
 	{ id: 'md', title: 'Код .md', keys: '⌘\\', run: () => setPane(!paneOpen) },
-	{ id: 'theme', title: 'Оформление', run: toggleTheme },
-	{ id: 'skin', title: 'Шкура', run: toggleSkin },
+	{ id: 'skin:dark', title: 'Шкура: тёмная', run: () => setSkin('dark') },
+	{ id: 'skin:light', title: 'Шкура: светлая', run: () => setSkin('light') },
+	{ id: 'theme:card', title: 'Оформление: карточки', run: () => setTheme('card') },
+	{ id: 'theme:branch', title: 'Оформление: ветки', run: () => setTheme('branch') },
+	{ id: 'grow:h', title: 'Дерево вбок', run: () => setGrow('h') },
+	{ id: 'grow:v', title: 'Дерево вниз', run: () => setGrow('v') },
+	{ id: 'lines:curvy', title: 'Связи кривыми', run: () => setLines('curvy') },
+	{ id: 'lines:angular', title: 'Связи ломаными', run: () => setLines('angular') },
 	{ id: 'sides', title: 'Две стороны', on: () => view.opts.twoSided, run: toggleSides },
-	{ id: 'fit', title: 'По размеру', hint: 'F — всё, ⇧F — выделенное', run: () => view.zoomToFit() },
 	{ id: 'mini', title: 'Миникарта', on: () => view.miniMode !== 'off', run: toggleMinimap },
-	{
-		id: 'grid',
-		title: 'Сетка',
-		hint: 'Прилипание к сетке · ⌥ — поставить свободно',
-		on: () => snapGrid,
-		run: toggleGrid,
-	}
+	{ id: 'grid', title: 'Сетка', hint: '⌥ — поставить свободно', on: () => snapGrid, run: toggleGrid },
+	{ id: 'fit', title: 'Вписать всё', keys: 'F', run: () => view.zoomToFit() },
+	{ id: 'fitsel', title: 'Вписать выделенное', keys: '⇧F', run: () => fitSelection() },
+	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
 )
 
 /** Порядок кнопок панели; «|» — разделитель группы. */
-const BAR = [
-	'lib',
-	'|',
-	'open',
-	'save',
-	'|',
-	'undo',
-	'redo',
-	'|',
-	'png',
-	'svg',
-	'|',
-	'newflow',
-	'md',
-	'theme',
-	'skin',
-	'sides',
-	'fit',
-	'mini',
-	'grid',
-]
+const BAR = ['lib', '|', 'file', '|', 'undo', 'redo', '|', 'add', 'view', '|', 'md']
 
 const bar = document.createElement('div')
 bar.className = 'bar top'
@@ -2336,7 +2410,8 @@ bar.innerHTML =
 		if (id === '|') return '<span class="sep"></span>'
 		const c = cmds.get(id)!
 		const tip = c.hint ?? c.keys
-		return `<button data-cmd="${c.id}"${tip ? ` title="${escapeHtml(tip)}"` : ''}>${escapeHtml(c.title)}</button>`
+		const label = escapeHtml(c.title) + (c.fold ? ' <span class="caret">▾</span>' : '')
+		return `<button data-cmd="${c.id}"${tip ? ` title="${escapeHtml(tip)}"` : ''}>${label}</button>`
 	}).join('') + '<span class="sep"></span><span class="stat" id="stat"></span>'
 host.appendChild(bar)
 
@@ -2363,7 +2438,7 @@ const hint = document.createElement('div')
 hint.className = 'hint'
 hint.innerHTML = `
   <b>Карта:</b> <kbd>Tab</kbd> ребёнок · <kbd>Enter</kbd> сосед · <kbd>Space</kbd> свернуть ·
-  в панели — направление дерева и форма связей<br>
+  в меню «Вид» — направление дерева и форма связей<br>
   <b>Схема:</b> <kbd>Tab</kbd> шаг · <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь ·
   <kbd>⌥</kbd> — расстояния, <kbd>⌥</kbd>+стрелки — сдвиг, <kbd>⌥⇧</kbd> — на шаг сетки<br>
   <b>Доска:</b> тянуть карточку между колонками<br>
