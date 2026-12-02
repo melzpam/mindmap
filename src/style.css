@@ -626,6 +626,11 @@ body {
 	}
 }
 
+.bar button.on {
+	border-color: var(--accent);
+	background: var(--accent-tint);
+}
+
 .bar .sep,
 .ctx .sep {
 	width: 1px;

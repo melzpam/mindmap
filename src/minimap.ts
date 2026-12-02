@@ -72,22 +72,6 @@ export function fitsScreen(content: Rect, host: Size, z: number, slack = 1.1): b
 	return content.w * z <= host.w * slack && content.h * z <= host.h * slack
 }
 
-/** Общий прямоугольник — для «вписать выделенное» и для габаритов блока. */
-export function union(rects: Rect[]): Rect | null {
-	if (rects.length === 0) return null
-	let minX = Infinity
-	let minY = Infinity
-	let maxX = -Infinity
-	let maxY = -Infinity
-	for (const r of rects) {
-		minX = Math.min(minX, r.x)
-		minY = Math.min(minY, r.y)
-		maxX = Math.max(maxX, r.x + r.w)
-		maxY = Math.max(maxY, r.y + r.h)
-	}
-	return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
-}
-
 /**
  * Схема для окошка одной строкой `path`. Прямоугольник тоньше пикселя
  * браузер рисует бледнее, чем надо, поэтому ширину и высоту не опускаем
