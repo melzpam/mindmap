@@ -1,5 +1,6 @@
 import './style.css'
 import exampleMd from './example.md?raw'
+import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
@@ -1487,6 +1488,61 @@ find.addEventListener('click', (e) => {
 	if (f === 'next') goHit(hitAt + 1)
 	else if (f === 'prev') goHit(hitAt - 1)
 	else if (f === 'close') openFind(false)
+})
+
+// ───────────────────────────── буфер обмена ──────────────────────────────────
+
+/*
+ * Копирование и вставка идут через события буфера, а не через
+ * `navigator.clipboard`: тот просит разрешение и работает не везде, а
+ * события приходят от самого нажатия ⌘C и несут данные с собой.
+ *
+ * Пока правят текст, буфер не наш: внутри узла и в редакторе markdown
+ * ⌘C должен копировать выделенные буквы, а не узел целиком.
+ */
+
+const busyTyping = () => !!editing || document.activeElement === ta || document.activeElement === findInput
+
+function putToClipboard(e: ClipboardEvent): boolean {
+	const b = selected ? blockOf(selected) : null
+	if (!selection.length || !b) return false
+	const md = copyMarkdown(selection, b)
+	if (!md) return false
+	e.clipboardData?.setData('text/plain', md)
+	e.preventDefault()
+	return true
+}
+
+document.addEventListener('copy', (e) => {
+	if (busyTyping()) return
+	if (putToClipboard(e)) flash(`Скопировано: ${selection.length} узл.`)
+})
+
+document.addEventListener('cut', (e) => {
+	if (busyTyping()) return
+	if (putToClipboard(e)) deleteSelection()
+})
+
+document.addEventListener('paste', (e) => {
+	if (busyTyping()) return
+	const text = e.clipboardData?.getData('text/plain') ?? ''
+	if (!text.trim()) return
+	e.preventDefault()
+	const b = selected ? blockOf(selected) : null
+	let res: Pasted = { select: [], grew: false }
+	mutate(() => {
+		res = pasteMarkdown(doc, text, { block: b, node: selected })
+	})
+	if (res.grew) {
+		// Новый блок дописан в конец документа — его ещё не видно.
+		assignUids(doc.blocks)
+		view.setDoc(doc, true)
+	}
+	if (res.select.length) {
+		selectMany(res.select)
+		const n = res.select[0]!
+		view.reveal({ x: n.x, y: n.y, w: n.w, h: n.h })
+	}
 })
 
 // ───────────────────────────── панель узла ───────────────────────────────────
