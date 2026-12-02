@@ -569,7 +569,9 @@ function startEdit(n: Node, all = false) {
 	// В правке показываем исходный markdown: иначе `**жирный**` превратился бы
 	// в «жирный» и разметка потерялась бы при сохранении.
 	view.showRawText(n, true)
-	beginContentEdit(el, el.firstElementChild as HTMLElement, all)
+	// Правку заводим на самом тексте, а не на первом ребёнке: у узла-задачи
+	// первым идёт галочка, и выделять надо не её.
+	beginContentEdit(el, (el.querySelector('.mm-text') as HTMLElement | null) ?? el, all)
 }
 
 function startEdgeEdit(e: Edge) {

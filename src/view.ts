@@ -419,7 +419,7 @@ export class View {
 				}
 				if (box) box.dataset.on = n.checked ? '1' : '0'
 
-				const span = el.querySelector('.mm-text') as HTMLElement
+				const span = this.textOf(el)
 				if (span.dataset.src !== n.text) {
 					span.dataset.src = n.text
 					span.innerHTML = renderInline(n.text)
@@ -496,6 +496,28 @@ export class View {
 	 * Замер размеров: сначала пишем весь текст, потом читаем все размеры.
 	 * Один форсированный пересчёт на всю схему вместо одного на узел.
 	 */
+	/**
+	 * Внутренний span узла, восстановленный, если его не стало.
+	 *
+	 * В правке узел — contenteditable, и браузер вправе снести вложенный
+	 * элемент: выделили всё, набрали заново — и `.mm-text` исчез вместе
+	 * с выделенным. Дальше любая пересборка падала на обращении к нему,
+	 * раскладка обрывалась на середине, а узлы оставались там, где стояли
+	 * до неё, — и налезали друг на друга.
+	 */
+	private textOf(el: HTMLElement): HTMLElement {
+		let span = el.querySelector('.mm-text') as HTMLElement | null
+		if (!span) {
+			// Галочку задачи сохраняем, набранный в узел голый текст выбрасываем:
+			// он уже перенесён в модель, а здесь остался бы вторым экземпляром.
+			const box = el.querySelector('.mm-box')
+			span = document.createElement('span')
+			span.className = 'mm-text'
+			el.replaceChildren(...(box ? [box] : []), span)
+		}
+		return span
+	}
+
 	private measure() {
 		for (const n of this.allNodes()) {
 			const el = this.els.get(n.uid)
@@ -1344,8 +1366,9 @@ export class View {
 
 	/** Перед правкой показываем исходный markdown, а не отрисованный результат. */
 	showRawText(n: Node, raw: boolean) {
-		const span = this.els.get(n.uid)?.firstElementChild as HTMLElement | undefined
-		if (!span) return
+		const el = this.els.get(n.uid)
+		if (!el) return
+		const span = this.textOf(el)
 		if (raw) span.textContent = n.text
 		else {
 			span.dataset.src = n.text
