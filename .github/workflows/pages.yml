@@ -1,0 +1,47 @@
+# Демо на GitHub Pages. Сборка идёт через `npm run build`, то есть через те же
+# проверку типов, контрастный контракт и тесты: в демо попадает только то, что
+# их прошло. Сломанный main остаётся без деплоя, а не выкладывается сломанным.
+name: demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Деплою нужны Pages и OIDC-токен; до кода — только чтение.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Два деплоя разом Pages не примет: лишний отменяем, последний push главнее.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Из package-lock.json, а не npm install: в демо должны уехать те же
+      # версии vite и tsc, на которых всё проверено локально.
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
