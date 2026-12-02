@@ -323,6 +323,12 @@ export class View {
 				if (span.dataset.src !== n.text) {
 					span.dataset.src = n.text
 					span.innerHTML = renderInline(n.text)
+					// Размер узла считается замером, а картинка приходит позже
+					// сети: без повторной раскладки узел так и остался бы
+					// размером с пустое место под неё.
+					for (const img of span.querySelectorAll('img')) {
+						img.addEventListener('load', () => this.relayout(true), { once: true })
+					}
 				}
 				el.classList.toggle('mm-multiline', n.text.includes('\n'))
 				el.classList.toggle('mm-collapsed', n.collapsed && n.children.length > 0)
