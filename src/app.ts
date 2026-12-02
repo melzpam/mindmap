@@ -20,7 +20,8 @@ import {
 } from './md.ts'
 import { stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
-import type { Block, Doc, Edge, FlowDirection, Node, NodeShape } from './types.ts'
+import type { Block, Doc, Edge, FlowDirection, Node, NodeShape, Rect } from './types.ts'
+import { snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { View } from './view.ts'
 
@@ -526,7 +527,16 @@ type Drag =
 	/** Перенос узла карты: меняется место в дереве, не координата. */
 	| { kind: 'reorder'; id: number; node: Node; banned: Set<string>; drop: Drop | null }
 	/** Перенос узла схемы: меняется координата. */
-	| { kind: 'move'; id: number; node: Node; gx: number; gy: number; group: { n: Node; dx: number; dy: number }[] }
+	| {
+			kind: 'move'
+			id: number
+			node: Node
+			gx: number
+			gy: number
+			group: { n: Node; dx: number; dy: number }[]
+			/** Соседи, к которым можно прилипнуть; они за жест не двигаются. */
+			near: Rect[]
+		}
 	/** Карточка доски: меняется ячейка, а не координата. */
 	| { kind: 'card'; id: number; node: Node; cell: { lane: number; col: number } | null }
 	/** Полоса Ганта: сдвиг по времени и смена секции. */
@@ -550,6 +560,9 @@ const DAY = 86400000
  * её целиком и не видит, куда попал.
  */
 const resizeEdge = () => (matchMedia('(pointer: coarse)').matches ? 22 : 12)
+
+/** Насколько близко к линии соседа узел к ней дотягивается — в пикселях ЭКРАНА. */
+const SNAP_PX = 7
 
 /** Ячейка доски под мировой точкой. */
 function cellAt(b: Block, wx: number, wy: number) {
@@ -976,6 +989,11 @@ canvas.addEventListener('pointermove', (e) => {
 				gx: w.x - n.x,
 				gy: w.y - n.y,
 				group: peers.map((m) => ({ n: m, dx: m.x - n.x, dy: m.y - n.y })),
+				// Снимок соседей на начало жеста: они стоят на месте, и
+				// пересобирать список на каждое движение мыши незачем.
+				near: b.nodes
+					.filter((m) => !m.dummy && m !== n && !peers.includes(m))
+					.map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h })),
 			}
 		} else {
 			drag = null
@@ -1046,8 +1064,14 @@ canvas.addEventListener('pointermove', (e) => {
 
 	if (drag.kind === 'move') {
 		const w = view.screenToWorld(e.clientX, e.clientY)
-		drag.node.mx = w.x - drag.gx
-		drag.node.my = w.y - drag.gy
+		const n = drag.node
+		// Прилипание считается по тому месту, куда узел попал бы без него,
+		// и только потом двигает: иначе поправка копилась бы кадр за кадром.
+		const moving = { x: w.x - drag.gx, y: w.y - drag.gy, w: n.w, h: n.h }
+		const s = snap(moving, drag.near, SNAP_PX / view.cam.z)
+		view.setGuides(s.guides)
+		drag.node.mx = moving.x + s.dx
+		drag.node.my = moving.y + s.dy
 		for (const g of drag.group) {
 			g.n.mx = drag.node.mx + g.dx
 			g.n.my = drag.node.my + g.dy
@@ -1156,6 +1180,7 @@ function endDrag(e: PointerEvent) {
 	}
 
 	if (d.kind === 'move') {
+		view.setGuides([])
 		view.elementOf(d.node.uid)?.classList.remove('dragging')
 		assignUids(doc.blocks)
 		view.relayout(true)
