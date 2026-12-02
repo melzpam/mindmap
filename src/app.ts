@@ -1189,6 +1189,16 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
+	// 1.4. кружок сворачивания — сворачиваем ветку, выделение не трогаем:
+	// `toggleCollapse` работает по переданному узлу, а сворачивают чаще
+	// чужую ветку — ту, что мешает смотреть на свою.
+	if (t.classList.contains('mm-fold') && nodeEl) {
+		const n = nodeById(nodeEl.dataset.id!)
+		if (n) toggleCollapse(n)
+		e.stopPropagation()
+		return
+	}
+
 	// 1.5. галочка — выделяем узел и переключаем его
 	if (t.classList.contains('mm-box') && nodeEl) {
 		const n = nodeById(nodeEl.dataset.id!)
@@ -1869,6 +1879,14 @@ window.addEventListener('keydown', (e) => {
 		if (b) selectMany(b.nodes.filter((n) => !n.dummy))
 		return
 	}
+	// F2 — правка текста. На мыши до неё иначе никак не догадаться: двойной
+	// клик работает, но о нём ниоткуда не узнать, а строку «правка» панель
+	// показывает только пальцу.
+	if (e.key === 'F2' && selected) {
+		e.preventDefault()
+		startEdit(selected, true)
+		return
+	}
 	if (e.key.toLowerCase() === 'f' && !mod) {
 		if (e.shiftKey) fitSelection()
 		else view.zoomToFit()
@@ -2472,6 +2490,7 @@ function onFoldPick(p: MenuPick, n: Node, b: Block) {
 	else if (p.id === 'color') setColor(n, p.value || null)
 	else if (p.id === 'arrange') arrangeSelection(p.value as AlignEdge | 'dx' | 'dy')
 	else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
+	else if (p.id === 'edit') startEdit(n, true)
 	else if (p.id === 'dup') duplicate(n)
 	else if (p.id === 'copy') copySelection()
 	else if (p.id === 'del') deleteSelection()
@@ -2675,6 +2694,7 @@ function renameBlockAt(el: HTMLElement, b: Block) {
  */
 function nodeMenu(withDelete: boolean): MenuItem[] {
 	const items: MenuItem[] = [
+		{ kind: 'cmd', id: 'edit', title: 'Править', hint: 'F2' },
 		{ kind: 'cmd', id: 'copy', title: 'Копировать', hint: '⌘C' },
 		{ kind: 'cmd', id: 'dup', title: 'Дублировать', hint: '⌘D' },
 	]
@@ -3304,6 +3324,14 @@ cmds.add(
 		keys: '⇧Space',
 		when: () => !!selected?.parent && blockOf(selected)!.kind === 'mindmap',
 		run: foldSiblings,
+	},
+	{
+		id: 'edit-text',
+		title: 'Править текст',
+		keys: 'F2',
+		alt: 'переименовать изменить',
+		when: () => !!selected,
+		run: () => selected && startEdit(selected, true),
 	},
 	// Элементы рельса. Действие у первых пяти одно и то же — «следующий того же
 	// рода»; разные у них только имя и блок, в котором они есть. Имя тут и есть
