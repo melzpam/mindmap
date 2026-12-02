@@ -5,6 +5,7 @@ import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
+import { union } from './minimap.ts'
 import { Store } from './store.ts'
 import {
 	addFlowBlock,
@@ -1325,6 +1326,24 @@ canvas.addEventListener('dblclick', (e) => {
 	}
 })
 
+/**
+ * Вписать выделенное, а без выделения — схему под серединой экрана. Без этого
+ * «по размеру» на документе из пяти схем отъезжает так, что читать нечего.
+ */
+function fitSelection() {
+	const pad = window.innerWidth <= 760 ? 20 : 64
+	const b = union(selection.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
+	if (b) {
+		view.zoomToFit(pad, b)
+		return
+	}
+	const r = canvas.getBoundingClientRect()
+	const c = view.screenToWorld(r.left + r.width / 2, r.top + r.height / 2)
+	const block =
+		doc.blocks.find((bl) => c.y >= bl.bounds.y && c.y <= bl.bounds.y + bl.bounds.h) ?? doc.blocks[0]
+	if (block) view.zoomToFit(pad, block.bounds)
+}
+
 // ───────────────────────────── клавиатура ────────────────────────────────────
 
 window.addEventListener('keydown', (e) => {
@@ -1404,8 +1423,9 @@ window.addEventListener('keydown', (e) => {
 		if (b) selectMany(b.nodes.filter((n) => !n.dummy))
 		return
 	}
-	if (e.key === 'f' && !mod) {
-		view.zoomToFit()
+	if (e.key.toLowerCase() === 'f' && !mod) {
+		if (e.shiftKey) fitSelection()
+		else view.zoomToFit()
 		return
 	}
 
@@ -2067,7 +2087,8 @@ bar.innerHTML = `
   <button data-a="theme">Оформление</button>
   <button data-a="skin">Шкура</button>
   <button data-a="sides">Две стороны</button>
-  <button data-a="fit">По размеру</button>
+  <button data-a="fit" title="F — всё, ⇧F — выделенное">По размеру</button>
+  <button data-a="mini" title="Миникарта">Миникарта</button>
   <span class="sep"></span>
   <span class="stat" id="stat"></span>`
 host.appendChild(bar)
@@ -2090,6 +2111,13 @@ bar.addEventListener('click', (e) => {
 		view.setTheme(next)
 		localStorage.setItem('mm-theme', next)
 	} else if (a === 'fit') view.zoomToFit()
+	else if (a === 'mini') {
+		// Два состояния вместо трёх: «авто» и так прячет окошко, когда всё
+		// видно, а «всегда» отличалось бы от него только на мелком документе.
+		const next = view.miniMode === 'off' ? 'auto' : 'off'
+		view.setMinimap(next)
+		localStorage.setItem('mm-minimap', next)
+	}
 	else if (a === 'sides') {
 		view.opts.twoSided = !view.opts.twoSided
 		view.relayout(true)
@@ -2263,6 +2291,7 @@ view.opts.vertical = localStorage.getItem('mm-grow') === 'v'
 view.opts.lines = (localStorage.getItem('mm-lines') as 'curvy' | 'angular') ?? 'curvy'
 view.setSkin((localStorage.getItem('mm-skin') as 'dark' | 'light') ?? 'dark')
 view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch') ?? 'card')
+view.setMinimap((localStorage.getItem('mm-minimap') as 'auto' | 'on' | 'off') ?? 'auto')
 view.setDoc(doc)
 // На телефоне «вписать всё» ужимает девять схем до нечитаемого размера.
 // Там открываемся на первой — остальные в двух движениях пальца.
