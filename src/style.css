@@ -784,6 +784,60 @@ body {
 	}
 }
 
+/* ── миникарта ─────────────────────────────────────────────────────────── */
+
+/* Окошко лежит в левом нижнем углу холста: справа внизу уже живёт подсказка.
+   Размер задаёт view.ts — по нему же идёт пересчёт мира в окошко, и двух
+   источников у этого числа быть не должно. */
+.mm-mini {
+	position: absolute;
+	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+	left: 12px;
+	z-index: 9;
+	display: none;
+	overflow: hidden;
+	border: var(--stroke-default) solid var(--rule);
+	border-radius: var(--radius-md);
+	background: var(--paper-2);
+	cursor: crosshair;
+}
+
+.mm-mini.on {
+	display: block;
+}
+
+/* На телефоне окошка нет вовсе: там дорог каждый пиксель, а панорама
+   пальцем и так дешёвая. */
+@media (max-width: 760px) {
+	.mm-mini.on {
+		display: none;
+	}
+}
+
+.mm-mini-shape {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+/* Схема в окошке ориентирует, а смысл несёт рамка. Поэтому схема бледная —
+   это тот случай, для которого в контракте и сделана оговорка про
+   декоративное, — а рамка в полный тон. */
+.mm-mini-block {
+	fill: var(--muted);
+	fill-opacity: 0.55;
+}
+
+.mm-mini-frame {
+	position: absolute;
+	top: 0;
+	left: 0;
+	border: var(--stroke-strong) solid var(--ink);
+	border-radius: 2px;
+	background: var(--fill-node);
+	pointer-events: none;
+}
+
 /* ── подсказка ─────────────────────────────────────────────────────────── */
 
 .hint {

@@ -1,4 +1,15 @@
 import { renderInline } from './inline.ts'
+import {
+	camFor,
+	fit,
+	fitsScreen,
+	rectPath,
+	toBox,
+	union,
+	viewRect,
+	type Fit,
+	type Size,
+} from './minimap.ts'
 import { branchColor, branchWidth, swatchOf, type Skin } from './palette.ts'
 import { arrowHead, crossings, edgePorts, flowGeom, previewPath, treePath, type Pt } from './layout/edges.ts'
 import { layoutGantt } from './layout/gantt.ts'
@@ -23,6 +34,15 @@ const DEFAULTS: LayoutOptions = {
 /** Зазор между схемами, лежащими на одном холсте. */
 const BLOCK_GAP = 140 // кратно 4
 const ANIM_MS = 380
+
+/** Окошко миникарты. Размер задаётся здесь, а не в CSS: по нему идёт счёт. */
+const MINI: Size = { w: 180, h: 120 }
+/**
+ * Выше этого числа узлов миникарта рисует блоки, а не узлы: на такой
+ * плотности отдельные узлы всё равно сливаются, и структура документа
+ * говорит больше, чем каша из волосяных штрихов.
+ */
+const MINI_DETAIL = 800
 
 /** Плавный разгон и мягкое торможение. Дешевле пружины и не промахивается мимо цели. */
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -121,6 +141,22 @@ export class View {
 	onCamera: (() => void) | null = null
 	private guideLayer: SVGGElement
 
+	private mini: HTMLElement
+	private miniSvg: SVGSVGElement
+	private miniShapes: SVGPathElement[] = []
+	private miniFrame: HTMLElement
+	/** Перевод мира в окошко и габариты содержимого — считаются после раскладки. */
+	private miniFit: Fit | null = null
+	private miniContent: Rect | null = null
+	/** Показ миникарты: «авто» — когда содержимое не влезает в экран. */
+	miniMode: 'auto' | 'on' | 'off' = 'auto'
+	/**
+	 * Размер холста. Рамке миникарты он нужен на каждом кадре камеры, а
+	 * getBoundingClientRect на кадре — это принудительный layout, поэтому
+	 * размер кешируется и обновляется наблюдателем.
+	 */
+	private hostSize: Size = { w: 0, h: 0 }
+
 	constructor(host: HTMLElement) {
 		this.host = host
 		host.classList.add('mm-host')
@@ -185,6 +221,28 @@ export class View {
 
 		this.world.append(this.svg, this.labelLayer, this.nodeLayer, this.handleLayer)
 		host.appendChild(this.world)
+
+		// Миникарта лежит поверх мира и в экранных координатах: её не касается
+		// ни трансформ камеры, ни пересборка схемы.
+		this.mini = document.createElement('div')
+		this.mini.className = 'mm-mini'
+		this.mini.style.width = `${MINI.w}px`
+		this.mini.style.height = `${MINI.h}px`
+		this.miniSvg = document.createElementNS(SVG_NS, 'svg')
+		this.miniSvg.setAttribute('class', 'mm-mini-shape')
+		this.miniSvg.setAttribute('viewBox', `0 0 ${MINI.w} ${MINI.h}`)
+		this.miniFrame = document.createElement('div')
+		this.miniFrame.className = 'mm-mini-frame'
+		this.mini.append(this.miniSvg, this.miniFrame)
+		host.appendChild(this.mini)
+		this.bindMini()
+
+		this.hostSize = { w: host.clientWidth, h: host.clientHeight }
+		new ResizeObserver(() => {
+			this.hostSize = { w: host.clientWidth, h: host.clientHeight }
+			this.camDirty = true
+			this.schedule()
+		}).observe(host)
 	}
 
 	// ───────────────────────── документ ──────────────────────────────────────
@@ -491,6 +549,7 @@ export class View {
 
 		this.paintDeco()
 		this.resizeEdgeSurface(cursorY)
+		this.buildMini()
 
 		const nodes = this.allNodes()
 		for (const n of nodes) {
@@ -667,19 +726,7 @@ export class View {
 	}
 
 	contentBounds(): Rect | null {
-		const ns = this.allNodes()
-		if (ns.length === 0) return null
-		let minX = Infinity
-		let minY = Infinity
-		let maxX = -Infinity
-		let maxY = -Infinity
-		for (const n of ns) {
-			minX = Math.min(minX, n.x)
-			minY = Math.min(minY, n.y)
-			maxX = Math.max(maxX, n.x + n.w)
-			maxY = Math.max(maxY, n.y + n.h)
-		}
-		return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+		return union(this.allNodes().map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
 	}
 
 	/** Вписать содержимое — всё или один переданный прямоугольник. */
@@ -693,6 +740,90 @@ export class View {
 		this.cam.y = r.height / 2 - (b.y + b.h / 2) * this.cam.z
 		this.camDirty = true
 		this.schedule()
+	}
+
+	// ───────────────────────── миникарта ─────────────────────────────────────
+
+	setMinimap(mode: 'auto' | 'on' | 'off') {
+		this.miniMode = mode
+		this.camDirty = true
+		this.schedule()
+	}
+
+	/** Узлы блока так, как их видно: свёрнутая ветка свёрнута и в окошке. */
+	private miniRects(b: Block): Rect[] {
+		const out: Node[] = []
+		if (b.kind === 'mindmap' && b.root) collectVisible(b.root, out)
+		else for (const n of b.nodes) if (!n.dummy) out.push(n)
+		return out.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }))
+	}
+
+	/** Пересобрать схему в окошке. Зовётся после раскладки, а не на кадре. */
+	private buildMini() {
+		const blocks = this.doc?.blocks ?? []
+		this.miniContent = this.contentBounds()
+		this.camDirty = true
+		if (!this.miniContent) {
+			this.miniFit = null
+			this.setMiniShapes([])
+			return
+		}
+		const t = fit(this.miniContent, MINI)
+		this.miniFit = t
+		const total = blocks.reduce((s, b) => s + b.nodes.length, 0)
+		this.setMiniShapes(blocks.map((b) => rectPath(total > MINI_DETAIL ? [b.bounds] : this.miniRects(b), t)))
+	}
+
+	private setMiniShapes(paths: string[]) {
+		while (this.miniShapes.length > paths.length) this.miniShapes.pop()!.remove()
+		while (this.miniShapes.length < paths.length) {
+			const p = document.createElementNS(SVG_NS, 'path')
+			p.setAttribute('class', 'mm-mini-block')
+			this.miniSvg.appendChild(p)
+			this.miniShapes.push(p)
+		}
+		paths.forEach((d, i) => this.miniShapes[i]!.setAttribute('d', d))
+	}
+
+	/** Рамка видимого куска — всё, что считается при движении камеры. */
+	private paintMini() {
+		const t = this.miniFit
+		const content = this.miniContent
+		const show =
+			!!t &&
+			!!content &&
+			this.miniMode !== 'off' &&
+			this.hostSize.w > 0 &&
+			(this.miniMode === 'on' || !fitsScreen(content, this.hostSize, this.cam.z))
+		this.mini.classList.toggle('on', show)
+		if (!show || !t) return
+		const r = toBox(viewRect(this.cam, this.hostSize), t)
+		this.miniFrame.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0)`
+		this.miniFrame.style.width = `${Math.max(3, r.w).toFixed(1)}px`
+		this.miniFrame.style.height = `${Math.max(3, r.h).toFixed(1)}px`
+	}
+
+	private bindMini() {
+		// Клик — прыжок камерой, тяга — панорама: прицел один и тот же.
+		const jump = (e: PointerEvent) => {
+			const t = this.miniFit
+			if (!t) return
+			const b = this.mini.getBoundingClientRect()
+			this.setCamera(camFor(e.clientX - b.left, e.clientY - b.top, t, this.hostSize, this.cam.z))
+		}
+		this.mini.addEventListener('pointerdown', (e) => {
+			// Иначе жест достанется холсту и станет панорамой или рамкой выделения.
+			e.stopPropagation()
+			e.preventDefault()
+			this.mini.setPointerCapture(e.pointerId)
+			jump(e)
+		})
+		this.mini.addEventListener('pointermove', (e) => {
+			if (this.mini.hasPointerCapture(e.pointerId)) jump(e)
+		})
+		this.mini.addEventListener('pointerup', (e) => this.mini.releasePointerCapture(e.pointerId))
+		// Колесо над окошком — не зум холста в точку, которой под ним нет.
+		this.mini.addEventListener('wheel', (e) => e.stopPropagation())
 	}
 
 	// ───────────────────────── отрисовка ─────────────────────────────────────
@@ -741,6 +872,7 @@ export class View {
 			this.host.style.backgroundPosition = `${this.cam.x}px ${this.cam.y}px`
 			this.camDirty = false
 			this.positionHandles()
+			this.paintMini()
 			this.onCamera?.()
 		}
 		if (!this.geomDirty) return
