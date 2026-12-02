@@ -22,7 +22,7 @@ import {
 } from './md.ts'
 import { stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
-import type { Block, Doc, Edge, FlowDirection, Node, NodeShape, Rect } from './types.ts'
+import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
 import { snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { View } from './view.ts'
@@ -435,6 +435,35 @@ function deleteSelection() {
 		view.markDying(doomed)
 	})
 	select(next)
+}
+
+/**
+ * Убрать шаг из цепочки, не разрывая её: входящие связи переподключаются
+ * к исходящим. Удалить середину процесса и остаться с двумя обрубками —
+ * почти всегда не то, чего хотели.
+ */
+function deleteKeepingLinks(n: Node) {
+	const b = blockOf(n)
+	if (!b || b.kind !== 'flow') {
+		deleteSelection()
+		return
+	}
+	mutate(() => {
+		const ins = b.edges.filter((e) => e.to === n && e.from !== n)
+		const outs = b.edges.filter((e) => e.from === n && e.to !== n)
+		for (const i of ins) {
+			for (const o of outs) {
+				if (i.from === o.to) continue
+				const e = connect(b, i.from, o.to)
+				// Подпись достаётся от входящей связи: обычно условие написано
+				// до развилки, а не после неё.
+				if (e && !e.label) e.label = i.label || o.label
+			}
+		}
+		view.markDying([n])
+		removeFlowNode(b, n)
+	})
+	select(null)
 }
 
 function toggleCollapse(n: Node) {
@@ -1232,6 +1261,32 @@ function endDrag(e: PointerEvent) {
 		requestAnimationFrame(() => startEdit(created!, true))
 	}
 }
+/**
+ * Бросить начатый жест и вернуть всё как было.
+ *
+ * Перенос, растяжка полосы и перестановка меняют модель прямо по ходу, но
+ * каждый из них в начале кладёт снимок в историю — поэтому «как было» это
+ * обычная отмена. Остальным жестам достаточно убрать за собой подсказки.
+ */
+function cancelDrag(): boolean {
+	if (!drag) return false
+	const d = drag
+	drag = null
+	canvas.classList.remove('dragging-node', 'panning')
+	view.setGuides([])
+	view.setGhost(null)
+	view.setDropLine(null)
+	view.setCellBox(null)
+	view.setPreview(null, null)
+	view.setMarquee(null)
+	if (d.kind === 'msg') view.markEdgeDragging(d.edge.uid, false)
+	if ('node' in d) view.elementOf(d.node.uid)?.classList.remove('dragging')
+	if (d.kind === 'reorder' && d.drop) showDrop(null, d.drop)
+	if (d.kind === 'move' || d.kind === 'bar' || d.kind === 'barResize') undo()
+	if (d.kind === 'marquee') selectMany(d.add)
+	return true
+}
+
 canvas.addEventListener('pointerup', endDrag)
 canvas.addEventListener('pointercancel', endDrag)
 
@@ -1300,6 +1355,12 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
+	// Жест бросается первым делом: пока он идёт, остальные клавиши не к месту.
+	if (e.key === 'Escape' && cancelDrag()) {
+		e.preventDefault()
+		return
+	}
+
 	const mod = e.metaKey || e.ctrlKey
 	if (mod && e.key.toLowerCase() === 'z') {
 		e.preventDefault()
@@ -1320,6 +1381,16 @@ window.addEventListener('keydown', (e) => {
 	if (mod && e.key.toLowerCase() === 'f') {
 		e.preventDefault()
 		openFind(true)
+		return
+	}
+	if (mod && e.key.toLowerCase() === 'd' && selected) {
+		e.preventDefault()
+		duplicate(selected)
+		return
+	}
+	if (mod && (e.key === 'Backspace' || e.key === 'Delete') && selected) {
+		e.preventDefault()
+		deleteKeepingLinks(selected)
 		return
 	}
 	if (mod && e.key.toLowerCase() === 's') {
@@ -1624,10 +1695,12 @@ ctx.addEventListener('click', (e) => {
 	else if (act === 'auto' && selected) {
 		const b = blockOf(selected)
 		if (b) relayoutBlock(b)
-	} else if (act === 'dash' && selectedEdge) {
+	} else if ((act === 'dash' || act === 'thick' || act === 'arrow') && selectedEdge) {
 		const edge = selectedEdge
+		const want = act === 'dash' ? 'dashed' : 'thick'
 		mutate(() => {
-			edge.style = edge.style === 'dashed' ? 'solid' : 'dashed'
+			if (act === 'arrow') edge.arrow = !edge.arrow
+			else edge.style = edge.style === want ? 'solid' : (want as EdgeStyle)
 		})
 		selectEdge(edge)
 	} else if (act === 'label' && selectedEdge) startEdgeEdit(selectedEdge)
@@ -1641,9 +1714,13 @@ function refreshCtx() {
 			return
 		}
 		const seq = blockOfEdge(selectedEdge)?.kind === 'sequence'
+		const st = selectedEdge.style
 		ctx.innerHTML = `
 			<button data-act="label" class="wide">Подпись</button>
-			${seq ? `<button data-act="dash" class="wide ${selectedEdge.style === 'dashed' ? 'on' : ''}" title="Ответ пунктиром">- -</button>` : ''}
+			<span class="sep"></span>
+			<button data-act="dash" class="wide ${st === 'dashed' ? 'on' : ''}" title="${seq ? 'Ответ пунктиром' : 'Пунктиром'}">- -</button>
+			${seq ? '' : `<button data-act="thick" class="wide ${st === 'thick' ? 'on' : ''}" title="Толстая">━</button>`}
+			${seq ? '' : `<button data-act="arrow" class="wide ${selectedEdge.arrow ? 'on' : ''}" title="Со стрелкой">→</button>`}
 			<span class="sep"></span>
 			<button data-act="del" class="danger" title="Удалить связь">
 				<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
