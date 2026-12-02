@@ -12,6 +12,7 @@
  * меню, который его и запускает.
  */
 
+import { openMenu, type MenuItem } from './menu.ts'
 import type { Store } from './store.ts'
 
 export interface LibraryHooks {
@@ -35,7 +36,6 @@ const ICON = {
 export class Library {
 	private el: HTMLElement
 	private list: HTMLElement
-	private menu: HTMLElement
 	private store: Store
 	private hooks: LibraryHooks
 	private open = false
@@ -61,17 +61,8 @@ export class Library {
 		host.appendChild(this.el)
 		this.list = this.el.querySelector('.liblist')!
 
-		this.menu = document.createElement('div')
-		this.menu.className = 'libmenu'
-		host.appendChild(this.menu)
-
 		this.el.addEventListener('click', (e) => this.onClick(e))
 		this.el.addEventListener('dblclick', (e) => this.onDblClick(e))
-		this.menu.addEventListener('click', (e) => this.onMenu(e))
-		// Меню закрывается от любого нажатия мимо него — в том числе по холсту.
-		document.addEventListener('pointerdown', (e) => {
-			if (!this.menu.contains(e.target as HTMLElement)) this.closeMenu()
-		})
 		// Поворот телефона меняет ширину панели: на узком экране она во весь
 		// экран, а «весь экран» после поворота уже другой.
 		window.addEventListener('resize', () => {
@@ -247,65 +238,49 @@ export class Library {
 		input.addEventListener('blur', () => done(true))
 	}
 
+	/**
+	 * Меню строки. Содержимое — данные, остальное делает общий примитив:
+	 * место у края экрана, закрытие по Esc и мимо, подтверждение удаления
+	 * той же строкой.
+	 */
 	private openMenu(dots: HTMLElement) {
 		const key = dots.dataset.menu!
 		const isDoc = key.startsWith('d:')
-		const moves = isDoc
-			? [
-					'<div class="libmenu-sep">Переместить</div>',
-					...this.store.lib.projects.map(
-						(p) => `<button data-act="move" data-to="${p.id}">${esc(p.name)}</button>`
-					),
-					'<button data-act="move" data-to="">Без проекта</button>',
-				].join('')
-			: ''
-		this.menu.dataset.key = key
-		this.menu.innerHTML =
-			`<button data-act="rename">Переименовать</button>` +
-			(isDoc ? '<button data-act="dup">Дублировать</button>' : '') +
-			moves +
-			`<button data-act="del" class="danger">Удалить</button>`
-		const r = dots.getBoundingClientRect()
-		this.menu.classList.add('on')
-		const h = this.menu.getBoundingClientRect().height
-		this.menu.style.left = `${r.left}px`
-		this.menu.style.top = `${Math.min(r.bottom + 4, window.innerHeight - h - 8)}px`
+		const items: MenuItem[] = [{ kind: 'cmd', id: 'rename', title: 'Переименовать' }]
+		if (isDoc) {
+			items.push({ kind: 'cmd', id: 'dup', title: 'Дублировать' })
+			items.push({ kind: 'head', title: 'Переместить' })
+			for (const p of this.store.lib.projects) {
+				items.push({ kind: 'cmd', id: `move:${p.id}`, title: p.name })
+			}
+			items.push({ kind: 'cmd', id: 'move:', title: 'Без проекта' })
+		}
+		items.push({
+			kind: 'cmd',
+			id: 'del',
+			title: 'Удалить',
+			danger: true,
+			confirm: 'Удалить насовсем',
+		})
+		openMenu(dots, items, (p) => this.onMenu(key, p.id))
 	}
 
-	private closeMenu() {
-		this.menu.classList.remove('on')
-		this.menu.dataset.key = ''
-	}
-
-	private onMenu(e: MouseEvent) {
-		const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
-		const key = this.menu.dataset.key
-		if (!btn || !key) return
+	private onMenu(key: string, act: string) {
 		const isDoc = key.startsWith('d:')
 		const id = key.slice(2)
-		const act = btn.dataset.act
 
 		if (act === 'del') {
-			// Удаление спрашивает подтверждение той же кнопкой: диалог браузера
-			// на телефоне закрывает пол-экрана, а отменить это уже нельзя.
-			if (!btn.classList.contains('armed')) {
-				btn.classList.add('armed')
-				btn.textContent = 'Удалить насовсем'
-				return
-			}
 			if (isDoc) {
 				this.store.remove(id)
 				const next = this.store.lib.current
 				this.hooks.open(next ? this.store.text(next) : '# Новый документ\n\n- Идея\n')
 				if (!next) this.store.setCurrent(this.store.create('# Новый документ\n\n- Идея\n'))
 			} else this.store.removeProject(id)
-			this.closeMenu()
 			this.refresh()
 			return
 		}
 
 		if (act === 'rename') {
-			this.closeMenu()
 			const span = this.list.querySelector(`[data-name="${key}"]`) as HTMLElement | null
 			if (span) this.renameAt(span)
 			return
@@ -314,10 +289,9 @@ export class Library {
 			this.save()
 			this.store.setCurrent(this.store.duplicate(id))
 			this.hooks.open(this.store.text(this.store.lib.current!))
-		} else if (act === 'move') {
-			this.store.move(id, btn.dataset.to || null)
+		} else if (act.startsWith('move:')) {
+			this.store.move(id, act.slice(5) || null)
 		}
-		this.closeMenu()
 		this.refresh()
 	}
 }

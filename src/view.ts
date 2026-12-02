@@ -1,5 +1,5 @@
 import { renderInline } from './inline.ts'
-import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit, type Size } from './minimap.ts'
+import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
 import { branchColor, branchWidth, swatchOf, type Skin } from './palette.ts'
 import { arrowHead, crossings, edgePorts, flowGeom, previewPath, treePath, type Pt } from './layout/edges.ts'
@@ -9,7 +9,7 @@ import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
 import type { Guide } from './layout/snap.ts'
 import { layoutTidy } from './layout/tidy.ts'
-import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect } from './types.ts'
+import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect, Size } from './types.ts'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 

@@ -7,12 +7,7 @@
  * для этого не нужно.
  */
 
-import type { Camera, Rect } from './types.ts'
-
-export interface Size {
-	w: number
-	h: number
-}
+import type { Camera, Rect, Size } from './types.ts'
 
 /** Перевод мира в окошко: `bx = x * k + ox`. */
 export interface Fit {
