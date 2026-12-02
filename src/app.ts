@@ -1,6 +1,7 @@
 import './style.css'
 import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
+import { buildSvg, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
@@ -1870,6 +1871,37 @@ async function open() {
 	input.click()
 }
 
+/** Отдать файл пользователю. Единственный способ, который работает везде. */
+function download(blob: Blob, name: string) {
+	const a = document.createElement('a')
+	a.href = URL.createObjectURL(blob)
+	a.download = name
+	a.click()
+	URL.revokeObjectURL(a.href)
+}
+
+/** Имя файла из названия документа: по нему его потом и ищут. */
+function docName() {
+	const title = store.lib.docs.find((d) => d.id === store.lib.current)?.title ?? 'схема'
+	return title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80)
+}
+
+async function exportImage(kind: 'svg' | 'png') {
+	const paper = getComputedStyle(canvas).getPropertyValue('--paper').trim() || '#ffffff'
+	const svg = buildSvg(canvas, view.cam, paper)
+	if (kind === 'svg') {
+		download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${docName()}.svg`)
+		flash('SVG выгружен')
+		return
+	}
+	try {
+		download(await toPng(svg), `${docName()}.png`)
+		flash('PNG выгружен')
+	} catch {
+		flash('PNG не собрался — выгрузите SVG')
+	}
+}
+
 async function save() {
 	const md = serializeDoc(doc)
 	if (fileHandle) {
@@ -1882,12 +1914,7 @@ async function save() {
 		flash(`Сохранено в ${fileName}`)
 		return
 	}
-	const blob = new Blob([md], { type: 'text/markdown' })
-	const a = document.createElement('a')
-	a.href = URL.createObjectURL(blob)
-	a.download = fileName
-	a.click()
-	URL.revokeObjectURL(a.href)
+	download(new Blob([md], { type: 'text/markdown' }), fileName)
 	flash('Файл выгружен')
 }
 
@@ -1955,6 +1982,9 @@ bar.innerHTML = `
   <button data-a="undo" title="⌘Z">Отменить</button>
   <button data-a="redo" title="⌘⇧Z">Вернуть</button>
   <span class="sep"></span>
+  <button data-a="png" title="Выгрузить картинкой">PNG</button>
+  <button data-a="svg" title="Выгрузить вектором">SVG</button>
+  <span class="sep"></span>
   <button data-a="newflow">Новая схема</button>
   <button data-a="md" title="⌘\\">Код .md</button>
   <button data-a="theme">Оформление</button>
@@ -1973,6 +2003,7 @@ bar.addEventListener('click', (e) => {
 	else if (a === 'save') void save()
 	else if (a === 'undo') undo()
 	else if (a === 'redo') redo()
+	else if (a === 'svg' || a === 'png') void exportImage(a)
 	else if (a === 'skin') {
 		const next = view.skin === 'dark' ? 'light' : 'dark'
 		view.setSkin(next)
