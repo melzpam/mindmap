@@ -74,23 +74,84 @@ let selectedEdge: Edge | null = null
 let fileHandle: FileSystemFileHandle | null = null
 let fileName = 'mindmap.md'
 
-// ───────────────────────────── поиск по модели ───────────────────────────────
+/*
+ * ───────────────────────────── поиск по модели ───────────────────────────────
+ *
+ * Четыре вопроса к документу: в каком блоке этот узел, в каком эта связь, кто
+ * носит такой uid среди узлов и среди связей. Раньше каждый был перебором всех
+ * блоков с `Array.includes` внутри. На восьмидесяти узлах это ничто, но
+ * `blockOf` зовут из пятидесяти мест, в том числе из предикатов `when()`
+ * реестра команд — а их пересчитывают на каждое нажатие в ⌘K.
+ *
+ * Теперь ответы лежат в картах. Собираются они по первому вопросу после
+ * изменения документа, а не на каждое изменение: за правку буквы в подписи
+ * платить перестройкой карт, которых потом никто не спросит, незачем.
+ *
+ * Карты строятся по осевшему документу, а `blockOf` зовут и изнутри `mutate` —
+ * например, при удалении группы узлов. Поэтому промах по карте не считается
+ * ответом «нет»: узел мог родиться в правке, которая ещё идёт. Промах стоит
+ * того же перебора, что раньше стоил каждый вызов, и ответ запоминается.
+ */
+interface Index {
+	block: Map<Node, Block>
+	edgeBlock: Map<Edge, Block>
+	node: Map<string, Node>
+	edge: Map<string, Edge>
+}
+
+let cache: Index | null = null
+
+/** Документ изменился: карты поиска больше ничего не обещают. */
+function reindex() {
+	cache = null
+}
+
+function index(): Index {
+	if (cache) return cache
+	cache = { block: new Map(), edgeBlock: new Map(), node: new Map(), edge: new Map() }
+	for (const b of doc.blocks) {
+		for (const n of b.nodes) {
+			cache.block.set(n, b)
+			cache.node.set(n.uid, n)
+		}
+		for (const e of b.edges) {
+			cache.edgeBlock.set(e, b)
+			cache.edge.set(e.uid, e)
+		}
+	}
+	return cache
+}
 
 function blockOf(n: Node): Block | null {
-	for (const b of doc.blocks) if (b.nodes.includes(n)) return b
+	const known = index().block.get(n)
+	if (known) return known
+	for (const b of doc.blocks) {
+		if (b.nodes.includes(n)) {
+			index().block.set(n, b)
+			return b
+		}
+	}
 	return null
 }
 function blockOfEdge(e: Edge): Block | null {
-	for (const b of doc.blocks) if (b.edges.includes(e)) return b
+	const known = index().edgeBlock.get(e)
+	if (known) return known
+	for (const b of doc.blocks) {
+		if (b.edges.includes(e)) {
+			index().edgeBlock.set(e, b)
+			return b
+		}
+	}
 	return null
 }
+// По uid спрашивают только о том, что нарисовано: uid ставит `assignUids`
+// после правки, и у новорождённого узла его ещё нет. Промах здесь — это
+// честное «такого нет», перебирать незачем.
 function nodeById(id: string): Node | null {
-	for (const b of doc.blocks) for (const n of b.nodes) if (n.uid === id) return n
-	return null
+	return index().node.get(id) ?? null
 }
 function edgeById(id: string): Edge | null {
-	for (const b of doc.blocks) for (const e of b.edges) if (e.uid === id) return e
-	return null
+	return index().edge.get(id) ?? null
 }
 
 // ───────────────────────────── выделение ─────────────────────────────────────
@@ -140,6 +201,7 @@ function selectEdge(e: Edge | null) {
 function mutate(fn: () => void, mergeKey?: string) {
 	history.push(doc, mergeKey)
 	fn()
+	reindex()
 	// uid карты зависит от места в дереве, поэтому после любой перестройки
 	// их надо проставить заново — иначе DOM переиспользуется не для тех узлов.
 	assignUids(doc.blocks)
@@ -203,6 +265,7 @@ function applyDoc(next: Doc, opts: { fit?: boolean; animate?: boolean; keepUid?:
 	// Окно заметки держит номер блока, а в новом документе он уже про другое.
 	hideNote()
 	doc = next
+	reindex()
 	resolveEmbeds(doc)
 	selection = []
 	selected = null
