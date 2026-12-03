@@ -372,11 +372,41 @@ export function parseDoc(md: string): Doc {
 	// с ней удаляют. Сам заголовок в границы блока не входит — его пишет
 	// не `serializeBlock`, а общий обход документа.
 	let headingAt = -1
+
+	/*
+	 * Текст, не ставший ни схемой, ни узлом, становится заметкой блока,
+	 * рядом с которым написан. Правило одно: после заголовка проза относится
+	 * к тому, что заголовок вводит, то есть к СЛЕДУЮЩЕМУ блоку; без заголовка
+	 * между ними — к ПРЕДЫДУЩЕМУ, как замечание к только что нарисованному.
+	 *
+	 * Поэтому заголовок обнуляет «текущий блок»: пока его нет, проза копится
+	 * и достаётся тому, кто появится следом.
+	 */
+	let cur: Block | null = null
+	let pending: string[] = []
+
+	const addNote = (b: Block, text: string) => {
+		const t = text.replace(/^\n+|\s+$/g, '')
+		if (t) b.note = b.note ? `${b.note}\n\n${t}` : t
+	}
+	/** Блок родился: забирает прозу, которая ждала его после заголовка. */
+	const born = (b: Block) => {
+		if (pending.length) addNote(b, pending.join('\n'))
+		pending = []
+		cur = b
+	}
+
 	while (i < lines.length) {
 		const line = lines[i]!
 
 		const h = HEADING.exec(line)
 		if (h) {
+			// Проза перед заголовком принадлежала предыдущему блоку, и, если
+			// его не было, пропадает: относить её к тому, что начнётся после
+			// чужого заголовка, было бы враньём.
+			if (cur && pending.length) addNote(cur, pending.join('\n'))
+			pending = []
+			cur = null
 			if (h[1]!.length === 1 && !docTitle) docTitle = h[2]!.trim()
 			else {
 				heading = h[2]!.trim()
@@ -395,6 +425,7 @@ export function parseDoc(md: string): Doc {
 			const mb = parseMermaidBlock(body, heading || 'Схема', start, i)
 			mb.srcTitle = heading ? headingAt : -1
 			blocks.push(mb)
+			born(mb)
 			heading = ''
 			headingAt = -1
 			continue
@@ -415,13 +446,18 @@ export function parseDoc(md: string): Doc {
 			const mm = parseMindmap(body, heading || docTitle || 'Карта', start, i)
 			mm.srcTitle = heading ? headingAt : -1
 			blocks.push(mm)
+			born(mm)
 			heading = ''
 			headingAt = -1
 			continue
 		}
 
+		// Всё остальное — проза. Пустые строки держим только между строками
+		// текста: ведущие и хвостовые всё равно срежет `addNote`.
+		if (line.trim() || pending.length) pending.push(line)
 		i++
 	}
+	if (cur && pending.length) addNote(cur, pending.join('\n'))
 
 	assignUids(blocks)
 	return { title: docTitle || 'Без названия', blocks, lines }

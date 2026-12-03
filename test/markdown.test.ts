@@ -441,3 +441,58 @@ test('внутренняя ссылка находит схему, а с име�
 	assert.equal(findAnchor(doc, '#разбор-запроса--запрос')?.node?.text, 'Запрос')
 	assert.equal(findAnchor(doc, '#нет-такого'), null)
 })
+
+// ───────────────────────────── заметки ───────────────────────────────────────
+
+test('проза после блока становится его заметкой', () => {
+	const src = ['# t', '', '- Идея', '  - Ветка', '', 'Это замечание к карте.', ''].join('\n')
+	const d = parseDoc(src)
+	assert.equal(d.blocks.length, 1)
+	assert.equal(d.blocks[0]!.note, 'Это замечание к карте.')
+})
+
+test('проза после заголовка достаётся следующему блоку', () => {
+	// После заголовка текст вводит то, что идёт за ним, а не завершает
+	// предыдущее: так читается любой документ.
+	const src = ['# t', '', '- Первая', '', '## Вторая', '', 'Вводный абзац.', '', '- Пункт'].join('\n')
+	const b = parseDoc(src).blocks
+	assert.equal(b.length, 2)
+	assert.equal(b[0]!.note, undefined)
+	assert.equal(b[1]!.note, 'Вводный абзац.')
+})
+
+test('заметка не меняет текст документа', () => {
+	// Главное свойство: заметка ничего не пишет в файл. Строки остаются там,
+	// где лежали, и выходят общим обходом документа.
+	const src = ['# t', '', '- Идея', '', 'Абзац между.', '', '## Вторая карта', '', 'И ещё абзац.', '', '- Пункт', ''].join('\n')
+	assert.equal(norm(roundTrip(src)), norm(src))
+	const b = parseDoc(src).blocks
+	assert.deepEqual(b.map((x) => x.note), ['Абзац между.', 'И ещё абзац.'])
+})
+
+test('блок кода не из mermaid становится заметкой, а не схемой', () => {
+	const src = ['# t', '', '- Идея', '', '```sh', 'git tag v1.0.0', '```', ''].join('\n')
+	const d = parseDoc(src)
+	assert.equal(d.blocks.length, 1)
+	assert.equal(d.blocks[0]!.kind, 'mindmap')
+	assert.equal(d.blocks[0]!.note, '```sh\ngit tag v1.0.0\n```')
+	assert.equal(norm(roundTrip(src)), norm(src))
+})
+
+test('проза до и после одного блока собирается в одну заметку', () => {
+	const src = ['# t', '', '## Схема', '', 'До.', '', '- Пункт', '', 'После.', ''].join('\n')
+	assert.equal(parseDoc(src).blocks[0]!.note, 'До.\n\nПосле.')
+})
+
+test('у блока без прозы заметки нет вовсе', () => {
+	// Пустая строка не заметка, и поля быть не должно: иначе точка у заголовка
+	// появится там, где читать нечего.
+	assert.equal(parseDoc(['# t', '', '- Идея', '', ''].join('\n')).blocks[0]!.note, undefined)
+})
+
+test('проза без единого блока никуда не девается', () => {
+	const src = ['# t', '', 'Просто текст, и ни одной схемы.', ''].join('\n')
+	const d = parseDoc(src)
+	assert.equal(d.blocks.length, 0)
+	assert.equal(norm(serializeDoc(d)), norm(src))
+})

@@ -183,6 +183,8 @@ export class View {
 	onCamera: (() => void) | null = null
 	/** Нажали на заголовок схемы: её номер в документе и сам элемент. */
 	onBlockMenu: ((i: number, el: HTMLElement) => void) | null = null
+	/** Нажали точку заметки у заголовка блока. */
+	onBlockNote: ((i: number, el: HTMLElement) => void) | null = null
 	private guideLayer: SVGGElement
 	private guidePaths: SVGPathElement[] = []
 	private guideLabels: SVGTextElement[] = []
@@ -243,7 +245,11 @@ export class View {
 			// Пока имя правят, клик принадлежит полю ввода, а не меню.
 			if (t.tagName === 'INPUT') return
 			const el = t.closest('[data-block]') as HTMLElement | null
-			if (el) this.onBlockMenu?.(Number(el.dataset.block), el)
+			if (!el) return
+			// Точка заметки живёт внутри заголовка, поэтому разбирается первой:
+			// иначе щелчок по ней открыл бы меню блока.
+			if (t.classList.contains('mm-note-dot')) this.onBlockNote?.(Number(el.dataset.block), t)
+			else this.onBlockMenu?.(Number(el.dataset.block), el)
 		})
 		this.bendLayer = document.createElement('div')
 		this.bendLayer.className = 'mm-bends'
@@ -791,6 +797,15 @@ export class View {
 			el.dataset.x = b.bounds.x.toFixed(1)
 			el.dataset.y = b.bounds.y.toFixed(1)
 			el.textContent = b.title
+			// Точка — весь след заметки на холсте. Показывать текст рядом
+			// со схемой значило бы отдать ему место, которого у схемы нет;
+			// точка говорит «здесь ещё написано» и ничего не занимает.
+			if (b.note) {
+				const dot = document.createElement('span')
+				dot.className = 'mm-note-dot'
+				dot.title = 'Заметка'
+				el.appendChild(dot)
+			}
 			this.titleLayer.appendChild(el)
 		})
 		this.scaleTitles()

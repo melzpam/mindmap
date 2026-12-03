@@ -1939,3 +1939,70 @@ kbd {
 	font: 400 10px var(--font-mono);
 	white-space: nowrap;
 }
+
+/* ── заметка блока ─────────────────────────────────────────────────────── */
+
+/* Точка у заголовка: весь след заметки на холсте. Размер экранный — она
+   живёт внутри заголовка, который масштаб уже погасил. */
+.mm-note-dot {
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	margin-left: 6px;
+	border-radius: 50%;
+	border: var(--stroke-default) solid var(--soft);
+	vertical-align: 2px;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.mm-note-dot:hover {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+}
+
+/* Само окно стоит в экранных координатах, как меню, и теми же средствами. */
+.mm-note {
+	position: fixed;
+	z-index: 30;
+	display: none;
+	max-width: 380px;
+	max-height: 50vh;
+	padding: 10px 12px;
+	overflow-y: auto;
+	border: var(--stroke-default) solid var(--rule);
+	border-radius: var(--radius-lg);
+	background: var(--paper-2);
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.55;
+	box-shadow: 0 6px 24px rgb(0 0 0 / 0.28);
+}
+
+.mm-note.on {
+	display: block;
+}
+
+.mm-note p {
+	margin: 0 0 8px;
+}
+
+.mm-note p:last-child {
+	margin-bottom: 0;
+}
+
+.mm-note b {
+	color: var(--ink);
+}
+
+/* Блок кода внутри заметки: он там чаще всего и оказывается. */
+.mm-note pre {
+	margin: 0 0 8px;
+	padding: 8px 10px;
+	overflow-x: auto;
+	border-radius: var(--radius-sm);
+	background: var(--fill-node);
+	color: var(--ink);
+	font: 400 11px/1.5 var(--font-mono);
+}
