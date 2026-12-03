@@ -3036,7 +3036,33 @@ view.onCamera = () => refreshCtx()
 
 function load(md: string) {
 	history.clear()
-	applyDoc(parseDoc(md), true)
+	const next = parseDoc(md)
+	applyDoc(next, true)
+	applyDocView(next)
+}
+
+/**
+ * Вид, заданный самим документом, перекрывает то, что помнит браузер.
+ *
+ * Только при открытии документа, а не при каждом разборе: иначе человек
+ * не смог бы переключить тему на документе, который её задал, — следующая
+ * же правка текста вернула бы всё обратно. Документ говорит, каким его
+ * задумали; дальше смотрят как хотят.
+ *
+ * В `localStorage` это не пишется: там остаётся выбор человека, к которому
+ * он вернётся на документе без своих настроек.
+ */
+function applyDocView(d: Doc) {
+	if (d.view.skin) view.setSkin(d.view.skin)
+	if (d.view.theme) view.setTheme(d.view.theme)
+	if (d.view.grow) {
+		view.opts.vertical = d.view.grow === 'v'
+		view.relayout(true)
+	}
+	if (d.view.lines) {
+		view.opts.lines = d.view.lines
+		view.relayout(true)
+	}
 }
 
 async function open() {

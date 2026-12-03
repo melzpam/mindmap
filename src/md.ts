@@ -1,6 +1,6 @@
 import { parseDate, parseDuration } from './layout/gantt.ts'
 import { colorFromFill, swatchOf } from './palette.ts'
-import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
+import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
 
 /**
  * Документ — это обычный .md файл. В нём могут жить схемы двух видов:
@@ -428,14 +428,64 @@ const FENCE = /^```\s*(mermaid|flow|flowchart|graph)\s*$/i
 const ANY_FENCE = /^```(.*)$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 
+/*
+ * Начальный блок документа — то, что в markdown называют frontmatter.
+ *
+ * Полного YAML здесь нет и не будет: нам нужны четыре ключа со значениями
+ * из списка, и разбирать ради них чужой формат целиком значило бы принести
+ * в проект парсер больше самого проекта. Читаем ровно `mm:` и вдвинутые
+ * под ним `ключ: значение`; всё остальное в блоке — чужое, и мы его
+ * не трогаем, но и не теряем: строки остаются в файле как были.
+ */
+const VIEW_VALUES: Record<string, readonly string[]> = {
+	skin: ['dark', 'light'],
+	theme: ['card', 'branch', 'classic'],
+	grow: ['h', 'v'],
+	lines: ['curvy', 'angular'],
+}
+
+/** Разобрать начальный блок. Возвращает вид и номер строки за ним. */
+function parseFront(lines: string[]): { view: DocView; end: number } {
+	const view: DocView = {}
+	if (lines[0]?.trim() !== '---') return { view, end: 0 }
+	let end = 1
+	while (end < lines.length && lines[end]!.trim() !== '---') end++
+	if (end >= lines.length) return { view, end: 0 } // не закрыт — это не блок
+	let inside = false
+	for (let i = 1; i < end; i++) {
+		const line = lines[i]!
+		if (/^mm:\s*$/.test(line.trim())) {
+			inside = true
+			continue
+		}
+		// Невдвинутый ключ закрывает наш раздел: дальше чужие настройки.
+		if (inside && !/^\s/.test(line) && line.trim()) inside = false
+		if (!inside) continue
+		// Ключ — что угодно без пробелов и двоеточия: незнакомое слово должно
+		// получить замечание, а не пройти мимо из-за того, что оно не латиницей.
+		const m = /^\s+([^\s:]+)\s*:\s*(.+?)\s*$/.exec(line)
+		if (!m) continue
+		const key = m[1]!
+		const val = m[2]!.replace(/^['"]|['"]$/g, '')
+		const allowed = VIEW_VALUES[key]
+		if (!allowed) warn(`mm: ${key} — не знаю такой настройки вида`)
+		else if (!allowed.includes(val)) warn(`mm: ${key}: ${val} — можно ${allowed.join(', ')}`)
+		else (view as Record<string, string>)[key] = val
+	}
+	return { view, end: end + 1 }
+}
+
 export function parseDoc(md: string): Doc {
 	warnings = []
 	const lines = md.split(/\r?\n/)
+	const front = parseFront(lines)
 	const blocks: Block[] = []
 	let docTitle = ''
 	let heading = ''
 
-	let i = 0
+	// Начальный блок пропускаем целиком: он уже разобран, а в прозу ему
+	// нельзя — иначе настройки вида станут заметкой первой схемы.
+	let i = front.end
 	// Где стоит строка заголовка: по ней блок потом переименовывают и вместе
 	// с ней удаляют. Сам заголовок в границы блока не входит — его пишет
 	// не `serializeBlock`, а общий обход документа.
@@ -549,7 +599,7 @@ export function parseDoc(md: string): Doc {
 	if (cur && pending.length) addNote(cur, pending.join('\n'))
 
 	assignUids(blocks)
-	return { title: docTitle || 'Без названия', blocks, lines, warnings }
+	return { title: docTitle || 'Без названия', blocks, lines, warnings, view: front.view }
 }
 
 /**

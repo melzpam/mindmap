@@ -706,3 +706,47 @@ test('одно и то же замечание не повторяется', () 
 	const d = parseDoc(['# t', '', '- Раз <!-- mm: colour=a -->', '- Два <!-- mm: colour=b -->'].join('\n'))
 	assert.equal(d.warnings.length, 1)
 })
+
+// ───────────────────────── вид из документа ─────────────────────────────────
+
+const front = (...body: string[]) => `---\n${body.join('\n')}\n---\n\n# t\n\n- Идея\n`
+
+test('документ может задать вид', () => {
+	const d = parseDoc(front('mm:', '  theme: classic', '  grow: v'))
+	assert.deepEqual(d.view, { theme: 'classic', grow: 'v' })
+	assert.deepEqual(d.warnings, [])
+})
+
+test('начальный блок не становится заметкой', () => {
+	// Иначе настройки вида повисли бы точкой у первой схемы.
+	const d = parseDoc(front('mm:', '  theme: classic'))
+	assert.equal(d.blocks[0]!.note, undefined)
+})
+
+test('начальный блок остаётся в файле', () => {
+	const src = front('mm:', '  theme: branch')
+	assert.match(roundTrip(src), /mm:\n {2}theme: branch/)
+})
+
+test('чужие ключи в начальном блоке не наши и не трогаются', () => {
+	const d = parseDoc(front('title: Про всё', 'mm:', '  skin: light'))
+	assert.deepEqual(d.view, { skin: 'light' })
+	assert.deepEqual(d.warnings, [])
+})
+
+test('негодное значение вида — замечание, а не тихий пропуск', () => {
+	const d = parseDoc(front('mm:', '  theme: полосатая'))
+	assert.deepEqual(d.view, {})
+	assert.match(d.warnings[0]!, /полосатая/)
+})
+
+test('незнакомая настройка вида тоже замечание', () => {
+	assert.match(parseDoc(front('mm:', '  шрифт: крупный')).warnings[0]!, /шрифт/)
+})
+
+test('незакрытый начальный блок блоком не считается', () => {
+	// Иначе первая же строка `---` съела бы весь документ.
+	const d = parseDoc(['---', 'mm:', '  theme: classic', '', '# t', '', '- Идея'].join('\n'))
+	assert.deepEqual(d.view, {})
+	assert.equal(d.blocks.length, 1)
+})
