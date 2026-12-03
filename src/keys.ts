@@ -35,8 +35,12 @@ export interface Combo {
  * общее — убрать выделенное.
  */
 function normKey(s: string): string {
+	// Пробел проверяется до обрезки, иначе от него ничего не остаётся: имя этой
+	// клавиши в событии — сам пробел, и `trim` превращал его в пустую строку.
+	// В записи шортката пробел пишут словом, `Space`.
+	if (s === ' ') return ' '
 	const k = s.trim().toLowerCase()
-	if (k === 'space' || k === ' ') return ' '
+	if (k === 'space') return ' '
 	if (k === '⌫' || k === 'backspace' || k === 'delete') return 'backspace'
 	return k
 }

@@ -13,6 +13,12 @@ test('пробел пишется словом, а зовётся пробело
 	assert.equal(parseCombo('Space')?.key, ' ')
 	assert.equal(parseCombo('⇧Space')?.key, ' ')
 	assert.deepEqual(parseCombo('⇧Space'), { key: ' ', mod: false, shift: true, alt: false })
+	// Сверять надо и в обратную сторону: в событии имя этой клавиши — сам
+	// пробел, и первая `normKey` обрезала его в пустую строку. Пробел работал
+	// в одну сторону — запись разбиралась, нажатие не находилось.
+	assert.equal(matchKeys('Space', { key: ' ' }), true)
+	assert.equal(matchKeys('⇧Space', { key: ' ', shiftKey: true }), true)
+	assert.equal(matchKeys('Space', { key: ' ', shiftKey: true }), false)
 })
 
 test('Delete и Backspace — одна клавиша: на ноутбуке она одна', () => {
