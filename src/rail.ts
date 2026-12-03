@@ -28,7 +28,18 @@ export interface RailSel {
 }
 
 /** Типы блоков в порядке рельса; хвост идентификатора команды `new:*`. */
-export const BLOCKS = ['map', 'flow', 'lanes', 'kanban', 'sequence', 'gantt', 'journey', 'table', 'code'] as const
+export const BLOCKS = [
+	'map',
+	'flow',
+	'lanes',
+	'kanban',
+	'sequence',
+	'gantt',
+	'journey',
+	'table',
+	'code',
+	'sticky',
+] as const
 
 /** Род элемента, который добавляется внутрь блока. */
 export type AddKind = 'child' | 'step' | 'card' | 'task' | 'actor' | 'row' | 'none'
@@ -40,8 +51,8 @@ export type AddKind = 'child' | 'step' | 'card' | 'task' | 'actor' | 'row' | 'no
 export function addKind(s: Pick<RailSel, 'kind' | 'board'>): AddKind {
 	// Дорожки — это flowchart с subgraph, но ведут себя как доска: следующий
 	// элемент там карточка в той же полосе, а не следующий шаг потока.
-	// В блоке кода добавлять нечего: он весь один узел.
-	if (s.kind === 'code') return 'none'
+	// В блоке кода и в стикере добавлять нечего: каждый весь один узел.
+	if (s.kind === 'code' || s.kind === 'sticky') return 'none'
 	if (s.kind === 'table') return 'row'
 	if (s.board === 'swimlane' || s.kind === 'board') return 'card'
 	if (s.kind === 'gantt') return 'task'
@@ -67,7 +78,14 @@ export function railSlots(sel: RailSel | null): string[] {
 	if (k === 'child') {
 		out.push('add-child')
 		// У корня соседа нет: он один на весь блок, и уровня над ним тоже нет.
-		if (sel.hasParent) out.push('add-sibling', 'add-parent')
+		//
+		// Соседа и родителя прячет свёртка, и это цена десятого типа блока:
+		// типов стало десять, у карты к ним добавлялись три кнопки — выходило
+		// тринадцать, а правило рельса одно: тринадцатая кнопка означает, что
+		// группу пора сворачивать. Свернулась младшая из двух групп, и внутри
+		// неё — то, у чего есть клавиша: Enter и ⇧Tab работают и без рельса,
+		// а Tab на виду, потому что ребёнок — самое частое действие.
+		if (sel.hasParent) out.push('add-more')
 	} else if (k === 'step') out.push('flow-next', 'flow-branch')
 	else if (k === 'card') out.push('board-card')
 	else if (k === 'task') out.push('gantt-task')

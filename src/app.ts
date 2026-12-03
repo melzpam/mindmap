@@ -27,9 +27,11 @@ import {
 	slug,
 	findAnchor,
 	subtreeUids,
+	clampW,
+	STICKY_W,
 } from './md.ts'
 import { escapeHtml, renderInline, stripLink, toggleWrap } from './inline.ts'
-import { PALETTE, PALETTE_NAMES } from './palette.ts'
+import { PALETTE, PALETTE_NAMES, STICKY_DEFAULT, stickySwatch } from './palette.ts'
 import type { Block, Camera, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
 import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
 import { measure, snap } from './layout/snap.ts'
@@ -390,6 +392,18 @@ function setColor(_n: Node, color: string | null) {
 		if (color) n.color = color
 		else delete n.color
 	})
+}
+
+/**
+ * Ширина стикера шагом по сорок пикселей. Подряд нажатые кнопки сливаются
+ * в один шаг истории: человек подгоняет ширину глазом, и каждое нажатие
+ * отдельной записью сделало бы «отменить» бесполезным.
+ */
+function stickyResize(b: Block | null, d: number) {
+	if (!b || b.kind !== 'sticky') return
+	mutate(() => {
+		b.width = clampW((b.width ?? STICKY_W.def) + d)
+	}, 'sticky-w')
 }
 
 function setShape(_n: Node, shape: NodeShape) {
@@ -929,6 +943,12 @@ type Drag =
 	| { kind: 'maybeMsg'; id: number; edge: Edge; sx: number; sy: number }
 	/** Перестановка сообщения по вертикали: меняется его место в порядке. */
 	| { kind: 'msg'; id: number; edge: Edge; slot: number }
+	/**
+	 * Перенос стикера: меняется место ЛИСТА на холсте, а не узла в блоке.
+	 * Единственный жест, который двигает целый блок, — и он же единственный,
+	 * которому это позволено: только у стикера место есть в файле.
+	 */
+	| { kind: 'sticky'; id: number; block: Block; gx: number; gy: number; near: Rect[] }
 	/** Рамка выделения: тянется по фону с зажатым Shift. */
 	| { kind: 'marquee'; id: number; sx: number; sy: number; add: Node[] }
 
@@ -1478,7 +1498,21 @@ canvas.addEventListener('pointermove', (e) => {
 		// движения получается ровно ноль.
 		const w0 = view.screenToWorld(drag.sx, drag.sy)
 
-		if (b?.kind === 'board' || b?.board === 'swimlane') {
+		if (b?.kind === 'sticky') {
+			history.push(doc, `sticky:${n.uid}`)
+			drag = {
+				kind: 'sticky',
+				id: drag.id,
+				block: b,
+				// Хват за точку нажатия, а не за угол: иначе лист прыгнул бы
+				// под курсор в первый же кадр.
+				gx: w0.x - b.bounds.x,
+				gy: w0.y - b.bounds.y,
+				// Прилипать есть к чему: края остальных блоков. Стикеры
+				// ставят рядком, и ровнять их на глаз — лишняя работа.
+				near: doc.blocks.filter((o) => o !== b).map((o) => ({ ...o.bounds })),
+			}
+		} else if (b?.kind === 'board' || b?.board === 'swimlane') {
 			drag = { kind: 'card', id: drag.id, node: n, cell: null }
 		} else if (b?.kind === 'gantt') {
 			history.push(doc, `bar:${n.uid}`)
@@ -1527,6 +1561,19 @@ canvas.addEventListener('pointermove', (e) => {
 			canvas.classList.remove('dragging-node')
 			return
 		}
+	}
+
+	if (drag.kind === 'sticky') {
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		const b = drag.block
+		const want = { x: w.x - drag.gx, y: w.y - drag.gy, w: b.bounds.w, h: b.bounds.h }
+		const s = e.altKey ? { dx: 0, dy: 0, guides: [] } : snap(want, drag.near, SNAP_PX / view.cam.z, gridNow())
+		view.setGuides(s.guides)
+		buzz(s.dx !== 0 || s.dy !== 0)
+		b.at = { x: Math.round(want.x + s.dx), y: Math.round(want.y + s.dy) }
+		view.relayout(false, false)
+		refreshCtx()
+		return
 	}
 
 	if (drag.kind === 'marquee') {
@@ -1664,6 +1711,13 @@ function endDrag(e: PointerEvent) {
 	if (d.kind === 'maybe' || d.kind === 'maybeMsg' || d.kind === 'maybeBend') return
 
 	if (d.kind === 'bend') {
+		view.setGuides([])
+		wasSnapped = false
+		afterDrag()
+		return
+	}
+
+	if (d.kind === 'sticky') {
 		view.setGuides([])
 		wasSnapped = false
 		afterDrag()
@@ -2410,12 +2464,14 @@ const RAIL_ICON: Record<string, string> = {
 		'<rect x="2" y="3.5" width="16" height="13" rx="1.4"/><path d="M7.6 8 5.4 10l2.2 2M12.4 8l2.2 2-2.2 2"/>',
 	'new:table':
 		'<rect x="2" y="3.5" width="16" height="13" rx="1.4"/><path d="M2 8h16M8 3.5v13M13 3.5v13"/>',
+	'new:sticky': '<path d="M3 3.4h14v8.6l-4.6 4.6H3z"/><path d="M17 12h-4.6v4.6"/>',
 	'new:journey':
 		'<path d="M2.6 13.6 7 8.2l4.4 4L17.4 5.2"/><circle cx="2.6" cy="13.6" r="1.4"/><circle cx="7" cy="8.2" r="1.4"/><circle cx="11.4" cy="12.2" r="1.4"/><circle cx="17.4" cy="5.2" r="1.4"/>',
 	// Элементы: где стоит плюс относительно узла, туда элемент и встанет.
 	'add-child': '<rect x="1.4" y="7" width="6.4" height="6" rx="1.6"/><path d="M14.6 6.6v6.8M11.2 10h6.8"/>',
 	'add-sibling': '<rect x="7" y="1.4" width="6" height="6.4" rx="1.6"/><path d="M10 11.2v6.8M6.6 14.6h6.8"/>',
 	'add-parent': '<rect x="7" y="12.2" width="6" height="6.4" rx="1.6"/><path d="M10 2v6.8M6.6 5.4h6.8"/>',
+	'add-more': '<rect x="6.4" y="6.4" width="7.2" height="7.2" rx="1.8"/><circle cx="10" cy="2.6" r="1.3"/><circle cx="10" cy="17.4" r="1.3"/><circle cx="2.6" cy="10" r="1.3"/>',
 	'flow-next': '<rect x="5.6" y="1.6" width="8.8" height="5.4" rx="1.3"/><path d="M10 10v8M6 14h8"/>',
 	'flow-branch': '<path d="M10 2.6v5.6M10 8.2 5.4 12.8v4.6M10 8.2l4.6 4.6v4.6"/>',
 	'board-card': '<rect x="1.8" y="4.6" width="8.4" height="10.8" rx="1.6"/><path d="M15 6.6v6.8M11.6 10h6.8"/>',
@@ -2503,6 +2559,8 @@ ctx.addEventListener('click', (e) => {
 	else if (dir && selected) {
 		const b = blockOf(selected)
 		if (b) setDirection(b, dir as FlowDirection)
+	} else if ((act === 'wider' || act === 'narrower') && selected) {
+		stickyResize(blockOf(selected), act === 'wider' ? 40 : -40)
 	} else if (act === 'del') deleteSelection()
 	else if (act === 'add' && selected) addElement(selected)
 	else if (act === 'edit' && selected) startEdit(selected, true)
@@ -2591,6 +2649,12 @@ function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
 			return fold(k, `Форма: ${cur.title}`, svg(cur.svg))
 		}
 		if (k === 'color') {
+			// У стикера цвет — свойство листа, а не узла в нём: лист один,
+			// и красить внутри него нечего.
+			if (b.kind === 'sticky') {
+				const st = stickySwatch(b.color)
+				return `<button data-fold="color" class="swatch" style="--sw-fill:${st.fill};--sw-stroke:${st.stroke}" title="Цвет бумаги"></button>`
+			}
 			const sw = n.color ? PALETTE[n.color] : null
 			const style = sw ? ` style="--sw-fill:${sw.fill};--sw-stroke:${sw.stroke}"` : ''
 			return `<button data-fold="color" class="swatch${n.color ? '' : ' none'}"${style} title="Цвет"></button>`
@@ -2618,6 +2682,10 @@ function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
 				'Свернуть / развернуть (Space)',
 				n.collapsed ? ICON.expand : ICON.collapse
 			)
+		case 'narrower':
+			return btn('data-act="narrower"', 'Уже', '◂▸', false, 'wide')
+		case 'wider':
+			return btn('data-act="wider"', 'Шире', '◂  ▸', false, 'wide')
 		case 'del':
 			return btn('data-act="del"', 'Удалить (⌫)', ICON.del, false, 'danger')
 	}
@@ -2646,6 +2714,22 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 				icon: svg(sh.svg),
 				on: n.shape === sh.id,
 			})),
+		})
+	} else if (kind === 'color' && b.kind === 'sticky') {
+		items.push({
+			kind: 'grid',
+			id: 'sticky-color',
+			cols: 5,
+			options: PALETTE_NAMES.map((c) => {
+				const st = stickySwatch(c)
+				return {
+					value: c,
+					title: c,
+					cls: 'sw',
+					style: `--sw-fill:${st.fill};--sw-stroke:${st.stroke}`,
+					on: (b.color || STICKY_DEFAULT) === c,
+				}
+			}),
 		})
 	} else if (kind === 'color') {
 		items.push({
@@ -2707,6 +2791,7 @@ function onFoldPick(p: MenuPick, n: Node, b: Block) {
 	if (p.id.startsWith('mark:')) toggleMark(n, p.id.slice(5))
 	else if (p.id === 'shape') setShape(n, p.value as NodeShape)
 	else if (p.id === 'color') setColor(n, p.value || null)
+	else if (p.id === 'sticky-color') mutate(() => (b.color = p.value))
 	else if (p.id === 'arrange') arrangeSelection(p.value as AlignEdge | 'dx' | 'dy')
 	else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
 	else if (p.id === 'wire') setBranchWire(b, n, p.value as EdgeStyle)
@@ -3599,6 +3684,13 @@ const TEMPLATES: [string, string, string][] = [
 		'## Таблица\n\n| Что | Почему |\n| --- | --- |\n| раз | два |\n| три | четыре |\n',
 	],
 	[
+		'sticky',
+		'Стикер',
+		// Без своего `## Заголовка`: имя стикеру даёт первая строка тела,
+		// и заголовок над ним был бы эхом той же строки.
+		'> <!-- mm: kind=sticky color=mustard -->\n> Новый стикер\n',
+	],
+	[
 		'journey',
 		'Путь пользователя',
 		'## Путь пользователя\n\n```mermaid\njourney\n  title Путь\n  section Знакомство\n    Пришёл: 3: Гость\n    Разобрался: 5: Гость\n```\n',
@@ -3920,6 +4012,16 @@ cmds.add(
 		keys: '⌥Enter',
 		when: () => !!selected?.parent && blockOf(selected)!.kind === 'mindmap',
 		run: () => selected && addParent(selected),
+	},
+	{
+		id: 'add-more',
+		title: 'Куда ещё добавить',
+		fold: true,
+		when: () => addRole() === 'child' && !!selected?.parent,
+		run: () => {
+			const at = rail.querySelector('[data-cmd="add-more"]')
+			if (at) openMenu(at, [itemOf('add-sibling'), itemOf('add-parent')], onPick)
+		},
 	},
 	{ id: 'fitsel', title: 'Вписать выделенное', keys: '⇧F', run: () => fitSelection() },
 	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
