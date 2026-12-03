@@ -10,6 +10,16 @@ import { outlineToMarkdown, parseOutline, toOpml, type Outline } from './outline
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
+import {
+	barDays,
+	barEnd,
+	cardSlot,
+	cellAt,
+	dropMode,
+	grabKind,
+	marquee,
+	past,
+} from './drag.ts'
 import { Prefs, type Choice } from './prefs.ts'
 import { union } from './rect.ts'
 import { Store } from './store.ts'
@@ -1170,14 +1180,6 @@ let snapGrid = prefs.on('grid')
 /** Сетка для прилипания — или null, когда к ней не тянем. */
 const gridNow = () => (snapGrid ? { step: GRID, tol: GRID_PX / view.cam.z } : null)
 
-/** Ячейка доски под мировой точкой. */
-function cellAt(b: Block, wx: number, wy: number) {
-	for (const c of b.cells ?? []) {
-		if (wx >= c.x && wx <= c.x + c.w && wy >= c.y && wy <= c.y + c.h) return c
-	}
-	return null
-}
-
 /**
  * Кладёт карточку в ячейку и восстанавливает порядок внутри неё по высоте,
  * чтобы соседи не прыгали относительно того, куда её отпустили.
@@ -1190,7 +1192,7 @@ function dropCard(b: Block, node: Node, lane: number, col: number, wy: number) {
 		// шага в другую дорожку меняет исполнителя, а не место в потоке.
 		if (!isSwimlane) node.col = col
 		const peers = b.nodes.filter((n) => n !== node && n.lane === lane && n.col === (isSwimlane ? n.col : col))
-		const before = peers.filter((n) => n.y + n.h / 2 < wy).length
+		const before = cardSlot(peers, wy)
 		const rest = b.nodes.filter((n) => n !== node)
 		const at = rest.indexOf(peers[before] ?? peers[peers.length - 1] ?? node)
 		rest.splice(at < 0 ? rest.length : at + (before >= peers.length ? 1 : 0), 0, node)
@@ -1216,14 +1218,7 @@ function computeDrop(dragged: Node, wx: number, wy: number): Drop | null {
 	const n = cands[i]
 	if (!n) return null
 
-	// Куда именно: доля по высоте узла. Выше узла доля отрицательная, ниже —
-	// больше единицы, и оба случая сами попадают в «перед» и «после».
-	const t = (wy - n.y) / Math.max(n.h, 1)
-	let mode: Drop['mode'] = t < 0.3 ? 'before' : t > 0.7 ? 'after' : 'child'
-	// У корня соседей нет: он один на весь блок, и «перед корнем» значило бы
-	// второй корень.
-	if (!n.parent && mode !== 'child') mode = 'child'
-	return { target: n, mode }
+	return { target: n, mode: dropMode({ y: n.y, h: n.h, hasParent: !!n.parent }, wy) }
 }
 
 function showDrop(d: Drop | null, prev: Drop | null) {
@@ -1309,6 +1304,10 @@ const ptOf = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY })
 
 /** Порог, за которым нажатие считается протяжкой. */
 const slop = (e: PointerEvent) => (e.pointerType === 'touch' ? TOUCH_SLOP : DRAG_THRESHOLD)
+
+/** Нажатие ушло дальше порога — значит, это уже перенос, а не клик. */
+const moved = (e: PointerEvent, d: { sx: number; sy: number }) =>
+	past({ x: d.sx, y: d.sy }, { x: e.clientX, y: e.clientY }, slop(e))
 
 /**
  * Жест, который ещё ничего не изменил в документе, можно бросить на полпути:
@@ -1570,7 +1569,7 @@ canvas.addEventListener('pointermove', (e) => {
 	if (!drag || e.pointerId !== drag.id) return
 
 	if (drag.kind === 'maybeLink') {
-		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
+		if (!moved(e, drag)) return
 		const b = blockOf(drag.from)
 		if (b?.kind !== 'flow') {
 			drag = null // в карте связи не рисуют: структура задаётся деревом
@@ -1580,7 +1579,7 @@ canvas.addEventListener('pointermove', (e) => {
 	}
 
 	if (drag.kind === 'maybeMsg') {
-		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
+		if (!moved(e, drag)) return
 		canvas.classList.add('dragging-node')
 		view.markEdgeDragging(drag.edge.uid, true)
 		drag = { kind: 'msg', id: drag.id, edge: drag.edge, slot: -1 }
@@ -1596,7 +1595,7 @@ canvas.addEventListener('pointermove', (e) => {
 	}
 
 	if (drag.kind === 'maybeBend') {
-		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
+		if (!moved(e, drag)) return
 		const edge = drag.edge
 		const b = blockOfEdge(edge)
 		if (!b) {
@@ -1641,17 +1640,30 @@ canvas.addEventListener('pointermove', (e) => {
 
 	// Порог: пока палец не ушёл дальше нескольких пикселей, это ещё клик.
 	if (drag.kind === 'maybe') {
-		if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < slop(e)) return
+		if (!moved(e, drag)) return
 		const n = drag.node
 		const b = blockOf(n)
-		canvas.classList.add('dragging-node')
-		view.elementOf(n.uid)?.classList.add('dragging')
 		// Отсчёт берётся от точки НАЖАТИЯ, а не от первого движения: иначе
 		// сдвиг теряет порог в несколько пикселей, а при одном событии
 		// движения получается ровно ноль.
 		const w0 = view.screenToWorld(drag.sx, drag.sy)
+		// Что именно начинается, решает `drag.ts` по виду блока и месту хвата.
+		const grab = b
+			? grabKind({
+					kind: b.kind,
+					swimlane: b.board === 'swimlane',
+					hasParent: !!n.parent,
+					atRightEdge: w0.x > n.ax + n.aw - resizeEdge() / view.cam.z,
+				})
+			: null
+		if (!b || !grab) {
+			drag = null
+			return
+		}
+		canvas.classList.add('dragging-node')
+		view.elementOf(n.uid)?.classList.add('dragging')
 
-		if (b?.kind === 'sticky') {
+		if (grab === 'sticky') {
 			history.push(doc, `sticky:${n.uid}`)
 			drag = {
 				kind: 'sticky',
@@ -1665,27 +1677,26 @@ canvas.addEventListener('pointermove', (e) => {
 				// ставят рядком, и ровнять их на глаз — лишняя работа.
 				near: doc.blocks.filter((o) => o !== b).map((o) => ({ ...o.bounds })),
 			}
-		} else if (b?.kind === 'board' || b?.board === 'swimlane') {
+		} else if (grab === 'card') {
 			drag = { kind: 'card', id: drag.id, node: n, cell: null }
-		} else if (b?.kind === 'gantt') {
+		} else if (grab === 'barResize') {
 			history.push(doc, `bar:${n.uid}`)
-			const edge = resizeEdge() / view.cam.z
+			drag = { kind: 'barResize', id: drag.id, node: n, x0: w0.x, end: n.ganttEnd! }
+		} else if (grab === 'bar') {
+			history.push(doc, `bar:${n.uid}`)
 			const peers = selection.filter((m) => m !== n && blockOf(m) === b && m.ganttStart !== undefined)
-			drag =
-				w0.x > n.ax + n.aw - edge
-					? { kind: 'barResize', id: drag.id, node: n, x0: w0.x, end: n.ganttEnd! }
-					: {
-							kind: 'bar',
-							id: drag.id,
-							node: n,
-							x0: w0.x,
-							start: n.ganttStart!,
-							end: n.ganttEnd!,
-							group: peers.map((m) => ({ n: m, s: m.ganttStart!, e: m.ganttEnd! })),
-						}
-		} else if (b?.kind === 'mindmap' && n.parent) {
+			drag = {
+				kind: 'bar',
+				id: drag.id,
+				node: n,
+				x0: w0.x,
+				start: n.ganttStart!,
+				end: n.ganttEnd!,
+				group: peers.map((m) => ({ n: m, s: m.ganttStart!, e: m.ganttEnd! })),
+			}
+		} else if (grab === 'reorder') {
 			drag = { kind: 'reorder', id: drag.id, node: n, banned: subtreeUids(n), drop: null }
-		} else if (b?.kind === 'flow') {
+		} else {
 			const w = view.screenToWorld(e.clientX, e.clientY)
 			history.push(doc, `move:${n.uid}`)
 			// Первый перенос переводит всю схему на ручную раскладку: смешивать
@@ -1709,10 +1720,6 @@ canvas.addEventListener('pointermove', (e) => {
 					.filter((m) => !m.dummy && m !== n && !peers.includes(m))
 					.map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h })),
 			}
-		} else {
-			drag = null
-			canvas.classList.remove('dragging-node')
-			return
 		}
 	}
 
@@ -1730,12 +1737,7 @@ canvas.addEventListener('pointermove', (e) => {
 	}
 
 	if (drag.kind === 'marquee') {
-		const r = {
-			x: Math.min(drag.sx, e.clientX),
-			y: Math.min(drag.sy, e.clientY),
-			w: Math.abs(e.clientX - drag.sx),
-			h: Math.abs(e.clientY - drag.sy),
-		}
+		const r = marquee({ x: drag.sx, y: drag.sy }, { x: e.clientX, y: e.clientY })
 		const host = canvas.getBoundingClientRect()
 		view.setMarquee({ x: r.x - host.left, y: r.y - host.top, w: r.w, h: r.h })
 		const a = view.screenToWorld(r.x, r.y)
@@ -1749,7 +1751,7 @@ canvas.addEventListener('pointermove', (e) => {
 		const b = blockOf(drag.node)!
 		const w = view.screenToWorld(e.clientX, e.clientY)
 		view.setGhost(drag.node, w.x - drag.node.aw / 2, w.y - drag.node.ah / 2)
-		const c = cellAt(b, w.x, w.y)
+		const c = cellAt(b.cells ?? [], w.x, w.y)
 		drag.cell = c ? { lane: c.lane, col: c.col } : null
 		view.setCellBox(c)
 		return
@@ -1758,7 +1760,7 @@ canvas.addEventListener('pointermove', (e) => {
 	if (drag.kind === 'bar' || drag.kind === 'barResize') {
 		const b = blockOf(drag.node)!
 		const w = view.screenToWorld(e.clientX, e.clientY)
-		const days = Math.round((w.x - drag.x0) / (b.pxDay ?? 1))
+		const days = barDays(drag.x0, w.x, b.pxDay ?? 1)
 		if (drag.kind === 'bar') {
 			drag.node.ganttStart = drag.start + days * DAY
 			drag.node.ganttEnd = drag.end + days * DAY
@@ -1767,8 +1769,7 @@ canvas.addEventListener('pointermove', (e) => {
 				g.n.ganttEnd = g.e + days * DAY
 			}
 		} else {
-			// Минимум сутки: полоса нулевой длины неотличима от вехи.
-			drag.node.ganttEnd = Math.max(drag.node.ganttStart! + DAY, drag.end + days * DAY)
+			drag.node.ganttEnd = barEnd(drag.node.ganttStart!, drag.end, days, DAY)
 		}
 		view.relayout(false, false)
 		refreshCtx()
