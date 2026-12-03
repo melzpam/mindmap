@@ -1157,9 +1157,15 @@ body {
 /* ── подсказка ─────────────────────────────────────────────────────────── */
 
 .hint {
-	right: calc(12px + env(safe-area-inset-right, 0px));
+	/* Угол холста, а не окна. Панели — дети `#app`, то есть лежат во всю
+	   ширину окна, и про сузившийся холст каждая узнаёт сама. Без `--pane`
+	   подсказка при открытом редакторе уходила под него целиком, а не краем:
+	   на окне 1024 стояла на 722–1012 при холсте, кончающемся на 604. */
+	right: calc(12px + var(--pane) + env(safe-area-inset-right, 0px));
 	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-	max-width: 290px;
+	/* Холст бывает уже самой подсказки — в узком окне с обеими панелями.
+	   Тогда она сжимается по холсту, а не наезжает на библиотеку слева. */
+	max-width: min(290px, calc(100vw - var(--lib) - var(--pane) - 24px));
 	padding: 10px 12px;
 	color: var(--soft);
 	font-size: 11px;
@@ -1749,16 +1755,23 @@ kbd {
 	.bar {
 		top: calc(8px + env(safe-area-inset-top, 0px));
 		left: calc(8px + env(safe-area-inset-left, 0px));
-		max-width: calc(100vw - 16px);
+		/* Отступы здесь 8, а не 12, поэтому ширину считают заново — но
+		   `--lib` и `--pane` в счёте такие же, как в основном правиле.
+		   Без них панель не знает, что холст сузился: её строка остаётся
+		   во всю ширину окна, прокручивать внутри нечего, а кнопки за
+		   кромкой холста уходят под редактор — не нажать и не достать. */
+		max-width: calc(100vw - var(--lib) - var(--pane) - 16px);
 	}
 
 	.bar .stat {
 		display: none;
 	}
 
+	/* Здесь подсказка растянута от края до края холста, поэтому ширину
+	   задают оба края, а не `max-width`; `--lib` и `--pane` нужны обоим. */
 	.hint {
-		left: calc(8px + env(safe-area-inset-left, 0px));
-		right: calc(8px + env(safe-area-inset-right, 0px));
+		left: calc(8px + var(--lib) + env(safe-area-inset-left, 0px));
+		right: calc(8px + var(--pane) + env(safe-area-inset-right, 0px));
 		bottom: calc(8px + env(safe-area-inset-bottom, 0px));
 		max-width: none;
 	}
