@@ -2020,3 +2020,38 @@ kbd {
 	color: var(--ink);
 	font: 400 11px/1.5 var(--font-mono);
 }
+
+/* ── показ ─────────────────────────────────────────────────────────────── */
+
+/* В показе на экране остаётся только документ: панели, рельс, подсказки,
+   миникарта и библиотека уходят целиком. Прятать, а не отодвигать, — потому
+   что слайд это весь экран. */
+#app.presenting .bar,
+#app.presenting .rail,
+#app.presenting .hint,
+#app.presenting .ctx,
+#app.presenting .find,
+#app.presenting .mm-mini,
+#app.presenting .mm-handles,
+#app.presenting .libpane,
+#app.presenting .mm-note {
+	display: none;
+}
+
+/* Номер слайда — единственное, что показ добавляет к экрану. */
+.slide-at {
+	position: absolute;
+	right: calc(16px + env(safe-area-inset-right, 0px));
+	bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+	z-index: 40;
+	display: none;
+	color: var(--soft);
+	font: 400 11px var(--font-mono);
+	letter-spacing: 0.1em;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+#app.presenting .slide-at {
+	display: block;
+}

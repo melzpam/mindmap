@@ -962,6 +962,16 @@ export class View {
 	}
 
 	/** Вписать содержимое — всё или один переданный прямоугольник. */
+	/**
+	 * Вернуть камеру на место. Нужно показу: он уводит камеру по блокам,
+	 * а выйдя из него, человек должен увидеть документ там же, где оставил.
+	 */
+	setCam(c: Camera) {
+		this.cam = { ...c }
+		this.camDirty = true
+		this.schedule()
+	}
+
 	zoomToFit(padding = 64, only?: Rect | null) {
 		const b = only ?? this.contentBounds()
 		if (!b || b.w <= 0 || b.h <= 0) return

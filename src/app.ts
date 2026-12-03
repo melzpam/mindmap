@@ -29,7 +29,7 @@ import {
 } from './md.ts'
 import { escapeHtml, renderInline, stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
-import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
+import type { Block, Camera, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
 import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
@@ -1193,6 +1193,15 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 
 canvas.addEventListener('pointerdown', (e) => {
+	// В показе холст не выделяет и не панорамирует, а листает: правая
+	// половина вперёд, левая назад. Иначе с телефона показ не пролистать —
+	// клавиш там нет.
+	if (slide !== null) {
+		e.preventDefault()
+		showSlide(slide + (e.clientX > window.innerWidth / 2 ? 1 : -1))
+		return
+	}
+
 	const t = e.target as HTMLElement
 	const nodeEl = t.closest('.mm-node') as HTMLElement | null
 
@@ -1825,6 +1834,63 @@ function stepTo(dir: Dir) {
 	}
 }
 
+// ───────────────────────────── презентация ──────────────────────────────────
+
+/*
+ * Слайды у нас уже есть: это блоки документа. Поэтому показ не рисует ничего
+ * нового — он прячет интерфейс, уводит камеру на границы блока и ходит по ним
+ * стрелками. К модели добавляется ровно одно число, номер текущего блока,
+ * и живёт оно только пока показывают: в файл показу писать нечего.
+ */
+
+/** Номер блока на экране; null — показа нет. */
+let slide: number | null = null
+/** Камера до показа: выйдя, человек должен увидеть документ там, где оставил. */
+let camBefore: Camera | null = null
+
+const slideAt = document.createElement('div')
+slideAt.className = 'slide-at'
+host.appendChild(slideAt)
+
+function showSlide(i: number) {
+	const n = doc.blocks.length
+	if (!n) return
+	slide = Math.max(0, Math.min(n - 1, i))
+	// Поля шире обычных: на слайде схема не должна упираться в края экрана.
+	view.zoomToFit(window.innerWidth <= 760 ? 24 : 96, doc.blocks[slide]!.bounds)
+	slideAt.textContent = `${slide + 1} / ${n}`
+}
+
+function startPresent() {
+	if (slide !== null || !doc.blocks.length) return
+	camBefore = { ...view.cam }
+	select(null)
+	setPane(false)
+	host.classList.add('presenting')
+	// Полный экран может не дать браузер — показ от этого не ломается,
+	// просто остаётся в окне.
+	void document.documentElement.requestFullscreen?.().catch(() => {})
+	showSlide(0)
+}
+
+function stopPresent() {
+	if (slide === null) return
+	slide = null
+	host.classList.remove('presenting')
+	if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+	if (camBefore) view.setCam(camBefore)
+	camBefore = null
+}
+
+/*
+ * Esc в полноэкранном режиме браузер забирает себе, поэтому выход ловится
+ * здесь, а не клавишей: иначе человек вышел бы из полного экрана и остался
+ * в показе без интерфейса.
+ */
+document.addEventListener('fullscreenchange', () => {
+	if (!document.fullscreenElement && slide !== null) stopPresent()
+})
+
 function fitSelection() {
 	const pad = window.innerWidth <= 760 ? 20 : 64
 	const b = union(selection.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
@@ -1866,6 +1932,19 @@ window.addEventListener('keydown', (e) => {
 			e.preventDefault()
 			endEdit(false)
 		}
+		return
+	}
+
+	// Пока показывают, клавиатура принадлежит показу целиком: стрелки водят
+	// по блокам, а не по дереву, и ничего другого в этом режиме не делают.
+	if (slide !== null) {
+		e.preventDefault()
+		const k = e.key
+		if (k === 'Escape') stopPresent()
+		else if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'PageDown') showSlide(slide + 1)
+		else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') showSlide(slide - 1)
+		else if (k === 'Home') showSlide(0)
+		else if (k === 'End') showSlide(doc.blocks.length - 1)
 		return
 	}
 
@@ -1941,6 +2020,11 @@ window.addEventListener('keydown', (e) => {
 	if (e.key === 'F2' && selected) {
 		e.preventDefault()
 		startEdit(selected, true)
+		return
+	}
+	if (e.key.toLowerCase() === 'p' && !mod && !e.altKey) {
+		e.preventDefault()
+		startPresent()
 		return
 	}
 	if (e.key.toLowerCase() === 'f' && !mod) {
@@ -3396,6 +3480,7 @@ function viewMenu() {
 			{ kind: 'rule' },
 			itemOf('fit'),
 			itemOf('fitsel'),
+			itemOf('present'),
 		],
 		onPick
 	)
@@ -3472,6 +3557,15 @@ cmds.add(
 		run: toggleGrid,
 	},
 	{ id: 'fit', title: 'Вписать всё', keys: 'F', run: () => view.zoomToFit() },
+	{
+		id: 'present',
+		title: 'Презентация',
+		keys: 'P',
+		hint: 'Блоки документа как слайды; стрелки листают, Esc выходит',
+		alt: 'слайды показ доклад',
+		when: () => doc.blocks.length > 0,
+		run: startPresent,
+	},
 	{
 		id: 'haptics',
 		title: 'Отклик при прилипании',
