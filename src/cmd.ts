@@ -12,11 +12,16 @@
  * именованной функцией. Реестр — это список ссылок, а не место для кода.
  */
 
+import { comboName, matchKeys, parseKeys, type KeyPress } from './keys.ts'
+
 export interface Cmd {
 	id: string
 	/** Как называется для человека: подпись кнопки, строка меню, строка ⌘K. */
 	title: string
-	/** Второй путь к тому же: шорткат или markdown-сокращение. Только для показа. */
+	/**
+	 * Шорткат — и подпись, и привязка разом: по этой строке команду находит
+	 * обработчик нажатий. Две клавиши пишутся через « / », как `Tab / Enter`.
+	 */
 	keys?: string
 	/** Подсказка под курсором — когда название не объясняет само. */
 	hint?: string
@@ -36,6 +41,8 @@ export interface Cmd {
 
 export class Cmds {
 	private reg = new Map<string, Cmd>()
+	/** Кто занял сочетание клавиш — в порядке регистрации. */
+	private combos = new Map<string, Cmd[]>()
 
 	/**
 	 * Повторный идентификатор — это ошибка, а не перезапись: иначе две
@@ -44,8 +51,37 @@ export class Cmds {
 	add(...list: Cmd[]) {
 		for (const c of list) {
 			if (this.reg.has(c.id)) throw new Error(`команда ${c.id} уже зарегистрирована`)
+			this.claim(c)
 			this.reg.set(c.id, c)
 		}
+	}
+
+	/**
+	 * Сочетание клавиш за командой.
+	 *
+	 * Делить клавишу законно: шесть разных «Tab» живут в шести разных видах
+	 * блоков, и `when` разводит их без спора. Незаконно — встать на клавишу
+	 * безусловно, а потом добавить на неё же вторую команду: до второй дело
+	 * никогда не дойдёт, зато в подсказке она будет обещать. Ошибка здесь
+	 * вылетает при сборке реестра, то есть при первом же запуске.
+	 */
+	private claim(c: Cmd) {
+		if (!c.keys) return
+		for (const combo of parseKeys(c.keys)) {
+			const name = comboName(combo)
+			const taken = this.combos.get(name) ?? []
+			const always = taken.find((t) => !t.when)
+			if (always) throw new Error(`клавиша ${name} уже за «${always.id}» без условий, ${c.id} её не получит`)
+			this.combos.set(name, [...taken, c])
+		}
+	}
+
+	/** Чья это клавиша: первая применимая команда с такой привязкой. */
+	byKey(e: KeyPress): Cmd | undefined {
+		for (const c of this.reg.values()) {
+			if (c.keys && matchKeys(c.keys, e) && this.usable(c)) return c
+		}
+		return undefined
 	}
 
 	get(id: string): Cmd | undefined {

@@ -473,7 +473,7 @@ function stickyResize(b: Block | null, d: number) {
 	}, 'sticky-w')
 }
 
-function setShape(_n: Node, shape: NodeShape) {
+function setShape(shape: NodeShape) {
 	forSelection((n) => {
 		n.shape = shape
 	})
@@ -2169,94 +2169,30 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
-	const mod = e.metaKey || e.ctrlKey
-	if (mod && e.key.toLowerCase() === 'z') {
+	/*
+	 * Клавиша спрашивается у реестра: строка `keys` у команды и есть привязка,
+	 * второго списка клавиш здесь нет. Берётся первая применимая — порядок
+	 * регистрации разводит шесть разных «Tab», а `when` у каждого говорит,
+	 * в каком блоке он свой.
+	 *
+	 * Неприменимую команду клавиша не будит и события не отнимает: ⌘D без
+	 * выделения должен достаться браузеру, а не пропасть молча.
+	 */
+	const cmd = cmds.byKey(e)
+	if (cmd) {
 		e.preventDefault()
-		if (e.shiftKey) redo()
-		else undo()
-		return
-	}
-	if (mod && e.key === '\\') {
-		e.preventDefault()
-		setPane(!paneOpen)
-		return
-	}
-	if (mod && e.key.toLowerCase() === 'b') {
-		e.preventDefault()
-		library.toggle()
-		return
-	}
-	if (mod && e.key.toLowerCase() === 'l' && selected) {
-		e.preventDefault()
-		copyBlockLink()
-		return
-	}
-	if (mod && e.key.toLowerCase() === 'k') {
-		e.preventDefault()
-		if (cmdkOpen) closeCmdk()
-		else openCmdk()
-		return
-	}
-	if (mod && e.key.toLowerCase() === 'f') {
-		e.preventDefault()
-		openFind(true)
-		return
-	}
-	if (mod && e.key.toLowerCase() === 'd' && selected) {
-		e.preventDefault()
-		duplicate(selected)
-		return
-	}
-	if (mod && (e.key === 'Backspace' || e.key === 'Delete') && selected) {
-		e.preventDefault()
-		deleteKeepingLinks(selected)
-		return
-	}
-	if (mod && e.key.toLowerCase() === 's') {
-		e.preventDefault()
-		void save()
-		return
-	}
-	if (mod && e.key.toLowerCase() === 'a') {
-		e.preventDefault()
-		const b = selected ? blockOf(selected) : doc.blocks[0]
-		if (b) selectMany(b.nodes.filter((n) => !n.dummy))
-		return
-	}
-	// F2 — правка текста. На мыши до неё иначе никак не догадаться: двойной
-	// клик работает, но о нём ниоткуда не узнать, а строку «правка» панель
-	// показывает только пальцу.
-	if (e.key === 'F2' && selected) {
-		e.preventDefault()
-		startEdit(selected, true)
-		return
-	}
-	if (e.key === '.' && !mod && !e.altKey && selected) {
-		e.preventDefault()
-		focusBranch()
-		return
-	}
-	if (e.key.toLowerCase() === 'p' && !mod && !e.altKey) {
-		e.preventDefault()
-		startPresent()
-		return
-	}
-	if (e.key.toLowerCase() === 'f' && !mod) {
-		if (e.shiftKey) fitSelection()
-		else view.zoomToFit()
+		cmd.run()
 		return
 	}
 
 	if (selectedEdge) {
+		// Удаление связи — общая команда «Удалить», она сработала выше.
 		if (e.key === 'Tab') {
 			e.preventDefault()
 			addMessageAfter(selectedEdge)
 		} else if (e.key === 'Enter') {
 			e.preventDefault()
 			startEdgeEdit(selectedEdge)
-		} else if (e.key === 'Delete' || e.key === 'Backspace') {
-			e.preventDefault()
-			deleteSelection()
 		}
 		return
 	}
@@ -2277,41 +2213,9 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
-	// Цифрами меняем форму — быстрее, чем целиться в панель.
-	if (isFlow && /^[1-7]$/.test(e.key)) {
-		e.preventDefault()
-		setShape(selected, SHAPES[Number(e.key) - 1]!.id)
-		return
-	}
-
+	// Дальше — только ходьба по схеме. Всё, что делает дело, зовётся
+	// командой по своей клавише и до этого места не доходит.
 	switch (e.key) {
-		case 'Tab':
-			e.preventDefault()
-			addElement(selected)
-			break
-		case 'Enter': {
-			e.preventDefault()
-			const role = addRole()
-			// ⌥Enter вставляет узел НАД текущим — как у Whimsical.
-			if (e.altKey) addParent(selected)
-			else if (role === 'step') addFlowNext(selected, 'parallel')
-			else if (role === 'child') addTreeNode(selected, selected.parent ? 'sibling' : 'child')
-			// На доске, в Ганте и в sequence «рядом» и «следующий» — одно и то же:
-			// второго направления там нет.
-			else addElement(selected)
-			break
-		}
-		case ' ':
-			if (isFlow) break
-			e.preventDefault()
-			if (e.shiftKey) foldSiblings()
-			else toggleCollapse(selected)
-			break
-		case 'Delete':
-		case 'Backspace':
-			e.preventDefault()
-			deleteSelection()
-			break
 		case 'ArrowLeft':
 			e.preventDefault()
 			if (isFlow) stepTo('l')
@@ -2656,7 +2560,7 @@ ctx.addEventListener('click', (e) => {
 		select(n)
 	} else if (color !== null && selected) setColor(color || null)
 	else if (mark && selected) toggleMark(mark)
-	else if (shape && selected) setShape(selected, shape as NodeShape)
+	else if (shape && selected) setShape(shape as NodeShape)
 	else if (dir && selected) {
 		const b = blockOf(selected)
 		if (b) setDirection(b, dir as FlowDirection)
@@ -2882,7 +2786,7 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 
 function onFoldPick(p: MenuPick, n: Node, b: Block) {
 	if (p.id.startsWith('mark:')) toggleMark(p.id.slice(5))
-	else if (p.id === 'shape') setShape(n, p.value as NodeShape)
+	else if (p.id === 'shape') setShape(p.value as NodeShape)
 	else if (p.id === 'color') setColor(p.value || null)
 	else if (p.id === 'sticky-color') mutate(() => (b.color = p.value))
 	else if (p.id === 'arrange') arrangeSelection(p.value as AlignEdge | 'dx' | 'dy')
@@ -3985,7 +3889,14 @@ cmds.add(
 	{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => redo() },
 	{ id: 'view', title: 'Вид', fold: true, run: viewMenu },
 	{ id: 'md', title: 'Код .md', keys: '⌘\\', alt: 'markdown исходник', run: () => setPane(!paneOpen) },
-	{ id: 'cmdk', title: 'Команды', keys: '⌘K', alt: 'поиск палитра', run: openCmdk },
+	{
+		id: 'cmdk',
+		title: 'Команды',
+		keys: '⌘K',
+		alt: 'поиск палитра',
+		run: () => (cmdkOpen ? closeCmdk() : openCmdk()),
+	},
+	{ id: 'find', title: 'Найти на схеме', keys: '⌘F', alt: 'поиск искать', run: () => openFind(true) },
 	{ id: 'skin:dark', title: 'Шкура: тёмная', run: () => setSkin('dark') },
 	{ id: 'skin:light', title: 'Шкура: светлая', run: () => setSkin('light') },
 	{ id: 'theme:card', title: 'Оформление: карточки', run: () => setTheme('card') },
@@ -4081,6 +3992,43 @@ cmds.add(
 		when: () => !!selected,
 		run: () => selected && startEdit(selected, true),
 	},
+	{
+		id: 'duplicate',
+		title: 'Дублировать',
+		keys: '⌘D',
+		alt: 'копия повторить',
+		when: () => !!selected,
+		run: () => selected && duplicate(selected),
+	},
+	// Удаляет и узлы, и связь: что выделено, то и уйдёт. Поэтому `when`
+	// спрашивает про оба выделения — у связи своей команды нет.
+	{
+		id: 'delete',
+		title: 'Удалить',
+		keys: '⌫',
+		alt: 'стереть убрать delete',
+		when: () => !!selected || !!selectedEdge,
+		run: deleteSelection,
+	},
+	{
+		id: 'delete-keep',
+		title: 'Удалить, не разрывая цепочку',
+		keys: '⌘⌫',
+		hint: 'Соседи выделенного соединятся между собой',
+		alt: 'вырезать склеить',
+		when: () => !!selected,
+		run: () => selected && deleteKeepingLinks(selected),
+	},
+	{
+		id: 'select-all',
+		title: 'Выделить всю схему',
+		keys: '⌘A',
+		alt: 'все узлы целиком',
+		run: () => {
+			const b = selected ? blockOf(selected) : doc.blocks[0]
+			if (b) selectMany(b.nodes.filter((n) => !n.dummy))
+		},
+	},
 	// Элементы рельса. Действие у первых пяти одно и то же — «следующий того же
 	// рода»; разные у них только имя и блок, в котором они есть. Имя тут и есть
 	// содержание: «добавить карточку» ищут в ⌘K именно так, а не «добавить узел».
@@ -4101,28 +4049,28 @@ cmds.add(
 	{
 		id: 'board-card',
 		title: 'Добавить карточку',
-		keys: 'Tab',
+		keys: 'Tab / Enter',
 		when: () => addRole() === 'card',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'gantt-task',
 		title: 'Добавить задачу',
-		keys: 'Tab',
+		keys: 'Tab / Enter',
 		when: () => addRole() === 'task',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'table-row',
 		title: 'Добавить строку',
-		keys: 'Tab',
+		keys: 'Tab / Enter',
 		when: () => addRole() === 'row',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'seq-actor',
 		title: 'Добавить участника',
-		keys: 'Tab',
+		keys: 'Tab / Enter',
 		when: () => addRole() === 'actor',
 		run: () => selected && addElement(selected),
 	},
@@ -4132,6 +4080,14 @@ cmds.add(
 		keys: 'Enter',
 		when: () => addRole() === 'child' && !!selected?.parent,
 		run: () => selected && addTreeNode(selected, 'sibling'),
+	},
+	{
+		id: 'root-child',
+		title: 'Добавить ветку от корня',
+		keys: 'Enter',
+		hint: 'У корня соседа быть не может, и Enter добавляет ему ребёнка',
+		when: () => addRole() === 'child' && !selected?.parent,
+		run: () => selected && addTreeNode(selected, 'child'),
 	},
 	{
 		id: 'flow-branch',
@@ -4158,6 +4114,15 @@ cmds.add(
 			if (at) openMenu(at, [itemOf('add-sibling'), itemOf('add-parent')], onPick)
 		},
 	},
+	// Форма узла цифрой: быстрее, чем целиться в сетку форм. Цифра та же, что
+	// по порядку в сетке, — иначе две записи об одном разошлись бы снова.
+	...SHAPES.map((sh, i) => ({
+		id: `shape:${sh.id}`,
+		title: `Форма: ${sh.title.toLocaleLowerCase('ru')}`,
+		keys: String(i + 1),
+		when: () => !!selected && blockOf(selected)?.kind === 'flow',
+		run: () => setShape(sh.id),
+	})),
 	{ id: 'fitsel', title: 'Вписать выделенное', keys: '⇧F', run: () => fitSelection() },
 	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
 )

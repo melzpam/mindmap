@@ -44,6 +44,69 @@ test('повторный идентификатор — ошибка, а не т
 	assert.throws(() => c.add({ id: 'a', title: 'Другая', run: () => {} }), /уже зарегистрирована/)
 })
 
+// ──────────────────────────── клавиша как данные ─────────────────────────────
+
+test('клавиша ведёт к команде: второго списка привязок нет', () => {
+	const c = new Cmds()
+	let called = ''
+	c.add(
+		{ id: 'undo', title: 'Отменить', keys: '⌘Z', run: () => void (called = 'undo') },
+		{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => void (called = 'redo') }
+	)
+	assert.equal(c.byKey({ key: 'z', metaKey: true })?.id, 'undo')
+	assert.equal(c.byKey({ key: 'z', metaKey: true, shiftKey: true })?.id, 'redo')
+	assert.equal(c.byKey({ key: 'z' }), undefined)
+	c.byKey({ key: 'z', metaKey: true })!.run()
+	assert.equal(called, 'undo')
+})
+
+test('одну клавишу делят по условию: берётся первая применимая', () => {
+	// Так шесть разных «Tab» живут в шести разных видах блоков.
+	const c = new Cmds()
+	let kind = 'board'
+	c.add(
+		{ id: 'card', title: 'Карточка', keys: 'Tab', when: () => kind === 'board', run: () => {} },
+		{ id: 'row', title: 'Строка', keys: 'Tab', when: () => kind === 'table', run: () => {} }
+	)
+	assert.equal(c.byKey({ key: 'Tab' })?.id, 'card')
+	kind = 'table'
+	assert.equal(c.byKey({ key: 'Tab' })?.id, 'row')
+	kind = 'flow'
+	assert.equal(c.byKey({ key: 'Tab' }), undefined)
+})
+
+test('неприменимая команда клавишу не отнимает', () => {
+	// Обработчик по этому и решает, съесть событие или отдать браузеру:
+	// ⌘D без выделения должен достаться браузеру.
+	const c = new Cmds()
+	c.add({ id: 'dup', title: 'Дублировать', keys: '⌘D', when: () => false, run: () => {} })
+	assert.equal(c.byKey({ key: 'd', metaKey: true }), undefined)
+})
+
+test('безусловная команда занимает клавишу насовсем', () => {
+	// Вторая на ту же клавишу никогда бы не сработала, зато обещала бы
+	// в подсказке. Ошибка вылетает при сборке реестра — при первом запуске.
+	const c = new Cmds()
+	c.add({ id: 'find', title: 'Найти', keys: '⌘F', run: () => {} })
+	assert.throws(
+		() => c.add({ id: 'filter', title: 'Отфильтровать', keys: '⌘F', run: () => {} }),
+		/уже за «find»/
+	)
+	// А запись о двух клавишах занимает обе.
+	c.add({ id: 'next', title: 'Следующий', keys: 'Tab / Enter', run: () => {} })
+	assert.throws(() => c.add({ id: 'other', title: 'Другое', keys: 'Enter', run: () => {} }), /уже за «next»/)
+})
+
+test('условные соседи по клавише законны в любом числе', () => {
+	const c = new Cmds()
+	assert.doesNotThrow(() =>
+		c.add(
+			{ id: 'a', title: 'Первая', keys: '⌫', when: () => true, run: () => {} },
+			{ id: 'b', title: 'Вторая', keys: '⌫', when: () => true, run: () => {} }
+		)
+	)
+})
+
 // ───────────────────────────── отбор для ⌘K ──────────────────────────────────
 
 const items = [
