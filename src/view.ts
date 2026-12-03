@@ -364,6 +364,10 @@ export class View {
 	 * переиспользуются по uid, узлы доезжают на новые места, а не моргают.
 	 */
 	setDoc(doc: Doc, animate = false) {
+		// Позиции и свёрнутость прежнего документа: сейчас `this.doc` станет
+		// новым, и спрашивать будет уже некого. Это единственное место, где
+		// память нужна, — поэтому и записывается она здесь, а не каждый кадр.
+		if (animate) this.remember()
 		this.doc = doc
 		this.handleOwner = null
 		this.selectedEdgeId = null
@@ -407,6 +411,10 @@ export class View {
 		}
 	}
 
+	/**
+	 * Запомнить, где стояли узлы и что было свёрнуто. Зовётся из `setDoc`
+	 * прямо перед подменой документа — там же, где `restore` это читает.
+	 */
 	private remember() {
 		for (const n of this.allNodes()) {
 			this.memory.set(n.uid, { ax: n.ax, ay: n.ay, aw: n.aw, ah: n.ah, alive: n.alive })
@@ -415,16 +423,35 @@ export class View {
 		}
 	}
 
+	/*
+	 * Видимые узлы и связи кадра.
+	 *
+	 * Оба списка спрашивают по нескольку раз за кадр: интерполяция, трансформы,
+	 * порты, геометрия связей. Собирать их заново каждый раз — обход дерева
+	 * и `Set` живых uid по каждому блоку на пустом месте, а состав меняется
+	 * редко и всегда в одном месте: `syncDom` ходит ровно по тем же видимым
+	 * узлам, он и сбрасывает кэш.
+	 *
+	 * Отсюда правило: свернули ветку, переразобрали файл, добавили узел —
+	 * дальше идёт `relayout`, а он начинается с `syncDom`. Другого способа
+	 * изменить состав видимого нет.
+	 */
+	private listNodes: Node[] | null = null
+	private listEdges: { block: Block; edge: Edge }[] | null = null
+
 	private allNodes(): Node[] {
+		if (this.listNodes) return this.listNodes
 		const out: Node[] = []
 		for (const b of this.doc?.blocks ?? []) {
 			if (b.kind === 'mindmap' && b.root) collectVisible(b.root, out)
 			else for (const n of b.nodes) if (!n.dummy) out.push(n)
 		}
+		this.listNodes = out
 		return out
 	}
 
 	private allEdges(): { block: Block; edge: Edge }[] {
+		if (this.listEdges) return this.listEdges
 		const out: { block: Block; edge: Edge }[] = []
 		for (const b of this.doc?.blocks ?? []) {
 			const live = new Set(
@@ -435,11 +462,14 @@ export class View {
 				out.push({ block: b, edge: e })
 			}
 		}
+		this.listEdges = out
 		return out
 	}
 
 	/** Приводит DOM в соответствие с моделью: создаёт новое, помечает ушедшее. */
 	private syncDom() {
+		this.listNodes = null
+		this.listEdges = null
 		const seen = new Set<string>()
 
 		for (const b of this.doc?.blocks ?? []) {
@@ -658,13 +688,14 @@ export class View {
 	}
 
 	private measure() {
-		for (const n of this.allNodes()) {
+		const nodes = this.allNodes()
+		for (const n of nodes) {
 			const el = this.els.get(n.uid)
 			if (!el) continue
 			el.style.width = ''
 			el.style.height = ''
 		}
-		for (const n of this.allNodes()) {
+		for (const n of nodes) {
 			const el = this.els.get(n.uid)
 			if (!el) continue
 			// offsetWidth целочисленный и усекает дробь: при 73.4px вернёт 73,
@@ -672,7 +703,7 @@ export class View {
 			n.w = el.offsetWidth + 1
 			n.h = el.offsetHeight
 		}
-		for (const n of this.allNodes()) {
+		for (const n of nodes) {
 			const el = this.els.get(n.uid)
 			if (!el) continue
 			el.style.width = `${n.w}px`
@@ -1249,7 +1280,6 @@ export class View {
 		}
 
 		this.positionHandles()
-		this.remember()
 
 		// Порты считаются разом по всем связям схем: смещение каждого конца
 		// зависит от того, сколько соседей упирается в ту же грань.
@@ -1337,7 +1367,12 @@ export class View {
 		}
 
 		this.drawXlinks()
-		this.drawBreaks(shapes)
+		// Пока схема едет, разрывы не считаются: проверка пересечений попарная,
+		// а на лету они всё равно неверны — штрих оказался бы не на той линии,
+		// по которой его считали. Поэтому в движении разрывов нет, а на
+		// последнем кадре они появляются разом.
+		if (this.animating) this.clearBreaks()
+		else this.drawBreaks(shapes)
 	}
 
 	/**
@@ -1377,6 +1412,9 @@ export class View {
 		}
 	}
 
+	/** Одно временное ребро на все дуги: заводится при первой же. */
+	private probe: Edge | null = null
+
 	/** Рисование дуг: та же геометрия, что у связей схемы, но пунктиром. */
 	private drawXlinks() {
 		for (const { from, to, key } of this.xlinks) {
@@ -1388,8 +1426,22 @@ export class View {
 				this.xpaths.set(key, el)
 			}
 			// Временное ребро: `flowGeom` считает по экранным рамкам узлов,
-			// а своего ребра у ссылки нет и заводить его нельзя.
-			const probe: Edge = { id: key, uid: key, from, to, label: '', style: 'dashed', arrow: true, bend: [] }
+			// а своего ребра у ссылки нет и заводить его нельзя. Объект один
+			// на все дуги и все кадры — читают у него только концы, а новый
+			// на каждую дугу был бы мусором в горячем цикле.
+			const probe = (this.probe ??= {
+				id: key,
+				uid: key,
+				from,
+				to,
+				label: '',
+				style: 'dashed',
+				arrow: true,
+				bend: [],
+			})
+			probe.id = probe.uid = key
+			probe.from = from
+			probe.to = to
 			el.setAttribute('d', flowGeom(probe).d)
 			const a = Math.min(from.alive, to.alive)
 			el.style.opacity = a < 1 ? a.toFixed(2) : ''
@@ -1401,6 +1453,12 @@ export class View {
 	 * лежит прямо перед ней: он закрашивает бумагой то, что нарисовано раньше,
 	 * а сама связь ложится поверх. Отсюда и читается, какая линия идёт верхом.
 	 */
+	private clearBreaks() {
+		if (!this.breaks.size) return
+		for (const br of this.breaks.values()) br.remove()
+		this.breaks.clear()
+	}
+
 	private drawBreaks(shapes: { uid: string; pts: Pt[] }[]) {
 		const hits = crossings(shapes)
 		for (const [uid, br] of this.breaks) {
