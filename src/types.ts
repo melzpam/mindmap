@@ -120,7 +120,7 @@ export interface Edge {
 	hand?: { x: number; y: number }[]
 }
 
-export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt' | 'board' | 'table'
+export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt' | 'board' | 'table' | 'code'
 
 /**
  * Украшения блока: то, что рисуется помимо узлов и связей, — линии жизни
@@ -158,6 +158,8 @@ export interface Block {
 	deco: Deco[]
 	/** gantt: подпись диаграммы. */
 	caption?: string
+	/** Блок кода: язык из открывающей строки ограды, как в файле. */
+	lang?: string
 	/**
 	 * Текст документа, который не стал ни узлом, ни схемой: абзацы, цитаты,
 	 * таблицы, блоки кода не из mermaid. Раньше он просто не доезжал до холста,

@@ -14,7 +14,7 @@
  */
 
 export interface Sel {
-	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table'
+	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code'
 	/** Разновидность доски: у journey вместо отметок оценки настроения. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
 	/** Сколько узлов той же схемы выделено. */
@@ -34,6 +34,10 @@ export interface Sel {
 export const LIMIT = 12
 
 export function panelSlots(s: Sel): string[] {
+	// У кода панели почти нет: начертание в нём ничего не значит, галочки
+	// и ссылки тем более. Остаётся правка и удаление.
+	if (s.kind === 'code') return ['edit', '|', 'del']
+
 	const flow = s.kind === 'flow'
 
 	// Пальцу кнопки крупнее, а экран меньше: начертание уезжает целиком

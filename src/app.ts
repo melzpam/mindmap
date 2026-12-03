@@ -339,6 +339,7 @@ function addElement(n: Node) {
 	const b = blockOf(n)
 	if (!b) return
 	const k = addKind({ kind: b.kind, board: b.board })
+	if (k === 'none') return
 	if (k === 'child') addTreeNode(n, 'child')
 	else if (k === 'step') addFlowNext(n, 'next')
 	else addNext(n)
@@ -2360,6 +2361,8 @@ const RAIL_ICON: Record<string, string> = {
 		'<rect x="2.6" y="2.4" width="5.6" height="3.2" rx="1"/><rect x="11.8" y="2.4" width="5.6" height="3.2" rx="1"/><path d="M5.4 5.6v11.8M14.6 5.6v11.8"/><path d="M5.4 10.6h9.2M12.6 8.8l1.8 1.8-1.8 1.8"/>',
 	'new:gantt':
 		'<rect x="2" y="3.8" width="8.6" height="3.4" rx="1.1"/><rect x="5.6" y="8.3" width="9" height="3.4" rx="1.1"/><rect x="9" y="12.8" width="8" height="3.4" rx="1.1"/>',
+	'new:code':
+		'<rect x="2" y="3.5" width="16" height="13" rx="1.4"/><path d="M7.6 8 5.4 10l2.2 2M12.4 8l2.2 2-2.2 2"/>',
 	'new:table':
 		'<rect x="2" y="3.5" width="16" height="13" rx="1.4"/><path d="M2 8h16M8 3.5v13M13 3.5v13"/>',
 	'new:journey':
@@ -2701,10 +2704,7 @@ function refreshCtx() {
 	const isFlow = b.kind === 'flow'
 	const group = selection.filter((m) => blockOf(m) === b && !m.dummy)
 	const sel: Sel = {
-		kind:
-			b.kind === 'board' || b.kind === 'gantt' || b.kind === 'sequence' || b.kind === 'flow' || b.kind === 'table'
-				? b.kind
-				: 'mindmap',
+		kind: b.kind === 'mindmap' ? 'mindmap' : b.kind,
 		board: b.board,
 		count: group.length,
 		manual: !!b.manual,
@@ -3437,6 +3437,11 @@ const TEMPLATES: [string, string, string][] = [
 		'gantt',
 		'План работ',
 		`## План работ\n\n\`\`\`mermaid\ngantt\n  title План\n  dateFormat YYYY-MM-DD\n  section Этап\n  Первая задача :a1, ${today}, 14d\n  Вторая задача :a2, after a1, 10d\n\`\`\`\n`,
+	],
+	[
+		'code',
+		'Блок кода',
+		'## Блок кода\n\n```sh\nnpm run check\n```\n',
 	],
 	[
 		'table',

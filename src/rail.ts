@@ -20,7 +20,7 @@
  */
 
 export interface RailSel {
-	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table'
+	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code'
 	/** Разновидность доски; у дорожек стоит и при kind: 'flow'. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
 	/** У выделенного узла есть родитель: значит, есть и сосед, и место над ним. */
@@ -28,10 +28,10 @@ export interface RailSel {
 }
 
 /** Типы блоков в порядке рельса; хвост идентификатора команды `new:*`. */
-export const BLOCKS = ['map', 'flow', 'lanes', 'kanban', 'sequence', 'gantt', 'journey', 'table'] as const
+export const BLOCKS = ['map', 'flow', 'lanes', 'kanban', 'sequence', 'gantt', 'journey', 'table', 'code'] as const
 
 /** Род элемента, который добавляется внутрь блока. */
-export type AddKind = 'child' | 'step' | 'card' | 'task' | 'actor' | 'row'
+export type AddKind = 'child' | 'step' | 'card' | 'task' | 'actor' | 'row' | 'none'
 
 /**
  * Что добавляется в этот блок: от этого зависит и кнопка рельса, и то,
@@ -40,6 +40,8 @@ export type AddKind = 'child' | 'step' | 'card' | 'task' | 'actor' | 'row'
 export function addKind(s: Pick<RailSel, 'kind' | 'board'>): AddKind {
 	// Дорожки — это flowchart с subgraph, но ведут себя как доска: следующий
 	// элемент там карточка в той же полосе, а не следующий шаг потока.
+	// В блоке кода добавлять нечего: он весь один узел.
+	if (s.kind === 'code') return 'none'
 	if (s.kind === 'table') return 'row'
 	if (s.board === 'swimlane' || s.kind === 'board') return 'card'
 	if (s.kind === 'gantt') return 'task'
@@ -59,8 +61,9 @@ export function railSlots(sel: RailSel | null): string[] {
 	const out: string[] = BLOCKS.map((b) => `new:${b}`)
 	if (!sel) return out
 
-	out.push('|')
 	const k = addKind(sel)
+	if (k === 'none') return out
+	out.push('|')
 	if (k === 'child') {
 		out.push('add-child')
 		// У корня соседа нет: он один на весь блок, и уровня над ним тоже нет.

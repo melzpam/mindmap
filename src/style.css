@@ -2081,3 +2081,21 @@ kbd {
 	background: var(--accent-tint);
 	border-color: var(--accent);
 }
+
+/* ── блок кода ─────────────────────────────────────────────────────────── */
+
+/* Рамку рисует раскладка, поэтому у самого узла её нет: вторая рамка вокруг
+   текста превратила бы блок в карточку с карточкой внутри. */
+.mm-node[data-kind="code"] {
+	border-color: transparent;
+	background: none;
+	text-align: left;
+}
+
+.mm-node[data-kind="code"] .mm-text {
+	color: var(--ink);
+	font: 400 12px/1.6 var(--font-mono);
+	/* Переносим длинные строки, а не растим блок вширь: схема рядом
+	   не должна уезжать за экран из-за одной длинной команды. */
+	white-space: pre-wrap;
+}

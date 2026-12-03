@@ -470,13 +470,14 @@ test('заметка не меняет текст документа', () => {
 	assert.deepEqual(b.map((x) => x.note), ['Абзац между.', 'И ещё абзац.'])
 })
 
-test('блок кода не из mermaid становится заметкой, а не схемой', () => {
-	const src = ['# t', '', '- Идея', '', '```sh', 'git tag v1.0.0', '```', ''].join('\n')
-	const d = parseDoc(src)
-	assert.equal(d.blocks.length, 1)
-	assert.equal(d.blocks[0]!.kind, 'mindmap')
-	assert.equal(d.blocks[0]!.note, '```sh\ngit tag v1.0.0\n```')
-	assert.equal(norm(roundTrip(src)), norm(src))
+test('заметка это то, чего холст ещё не рисует', () => {
+	// Граница подвижная и это нормально: заметка — запасной путь для всего,
+	// что не стало ни узлом, ни схемой. Таблицу и код холст рисовать научился,
+	// и они из заметок ушли; абзац остался.
+	const d = parseDoc(['# t', '', '- Идея', '', 'Просто абзац.', '', '```sh', 'git tag v1.0.0', '```', ''].join('\n'))
+	assert.deepEqual(d.blocks.map((b) => b.kind), ['mindmap', 'code'])
+	assert.equal(d.blocks[0]!.note, 'Просто абзац.')
+	assert.equal(d.blocks[1]!.note, undefined)
 })
 
 test('проза до и после одного блока собирается в одну заметку', () => {
@@ -613,4 +614,48 @@ test('таблица: пустые ячейки не теряются', () => {
 	assert.equal(b.nodes.length, 4)
 	assert.equal(b.nodes[3]!.text, '')
 	assert.equal(norm(roundTrip(src)), norm(roundTrip(roundTrip(src))))
+})
+
+// ───────────────────────────── блок кода ─────────────────────────────────────
+
+const fence = (...body: string[]) => `# t\n\n${body.join('\n')}\n`
+
+test('код: ограда не из mermaid становится блоком кода', () => {
+	const d = parseDoc(fence('```ts', 'const a = 1', '```'))
+	const b = d.blocks[0]!
+	assert.equal(b.kind, 'code')
+	assert.equal(b.lang, 'ts')
+	assert.equal(b.nodes.length, 1)
+	assert.equal(b.nodes[0]!.text, 'const a = 1')
+})
+
+test('код: пробелы и пустые строки сохраняются дословно', () => {
+	// В коде значим каждый пробел, поэтому обрезать и схлопывать нечего.
+	const src = fence('```py', 'def f():', '    return [', '', '        1,', '    ]', '```')
+	assert.equal(norm(roundTrip(src)), norm(src))
+	assert.equal(parseDoc(src).blocks[0]!.nodes[0]!.text, 'def f():\n    return [\n\n        1,\n    ]')
+})
+
+test('код: язык возвращается на место, и его отсутствие тоже', () => {
+	assert.match(roundTrip(fence('```rust', 'fn main() {}', '```')), /```rust/)
+	const bare = roundTrip(fence('```', 'просто текст', '```'))
+	assert.match(bare, /```\nпросто текст\n```/)
+})
+
+test('код: разметка внутри остаётся текстом', () => {
+	// `*звёздочка*` в коде — звёздочка, а не курсив; разбор её не трогает.
+	const src = fence('```js', "const s = '**жирный**'", '```')
+	assert.equal(parseDoc(src).blocks[0]!.nodes[0]!.text, "const s = '**жирный**'")
+	assert.equal(norm(roundTrip(src)), norm(src))
+})
+
+test('код: mermaid по-прежнему схема, а не код', () => {
+	const d = parseDoc(fence('```mermaid', 'flowchart TD', '  a --> b', '```'))
+	assert.equal(d.blocks[0]!.kind, 'flow')
+})
+
+test('код: пустая ограда не падает', () => {
+	const d = parseDoc(fence('```sh', '```'))
+	assert.equal(d.blocks[0]!.kind, 'code')
+	assert.equal(d.blocks[0]!.nodes[0]!.text, '')
 })

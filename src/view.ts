@@ -8,6 +8,7 @@ import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
+import { layoutCode } from './layout/code.ts'
 import { layoutTable } from './layout/table.ts'
 import type { Guide } from './layout/snap.ts'
 import { layoutTidy } from './layout/tidy.ts'
@@ -481,7 +482,9 @@ export class View {
 				const span = this.textOf(el)
 				if (span.dataset.src !== n.text) {
 					span.dataset.src = n.text
-					span.innerHTML = renderInline(n.text)
+					// В коде разметки нет: звёздочка там звёздочка, а не курсив.
+					if (b.kind === 'code') span.textContent = n.text
+					else span.innerHTML = renderInline(n.text)
 					// Размер узла считается замером, а картинка приходит позже
 					// сети: без повторной раскладки узел так и остался бы
 					// размером с пустое место под неё.
@@ -645,6 +648,7 @@ export class View {
 			else if (b.kind === 'gantt') r = layoutGantt(b)
 			else if (b.kind === 'board') r = layoutBoard(b)
 			else if (b.kind === 'table') r = layoutTable(b)
+			else if (b.kind === 'code') r = layoutCode(b)
 			else if (b.lanes?.length) {
 				// Схема с дорожками: колонки считаются как слои графа,
 				// а строки берутся из дорожек — это и есть swimlane.

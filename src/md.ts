@@ -398,6 +398,9 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 // ───────────────────────────── документ целиком ──────────────────────────────
 
 const FENCE = /^```\s*(mermaid|flow|flowchart|graph)\s*$/i
+
+/** Любая ограда кода. Что внутри — решает `FENCE`: mermaid или просто код. */
+const ANY_FENCE = /^```(.*)$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 
 export function parseDoc(md: string): Doc {
@@ -428,9 +431,13 @@ export function parseDoc(md: string): Doc {
 		const t = text.replace(/^\n+|\s+$/g, '')
 		if (t) b.note = b.note ? `${b.note}\n\n${t}` : t
 	}
-	/** Блок родился: забирает прозу, которая ждала его после заголовка. */
+	/**
+	 * Блок родился. Прозу, которая ждала, он забирает себе только если
+	 * ждала она после заголовка: без заголовка между нею и предыдущим блоком
+	 * это замечание к предыдущему, а не вступление к этому.
+	 */
 	const born = (b: Block) => {
-		if (pending.length) addNote(b, pending.join('\n'))
+		if (pending.length) addNote(cur ?? b, pending.join('\n'))
 		pending = []
 		cur = b
 	}
@@ -455,16 +462,20 @@ export function parseDoc(md: string): Doc {
 			continue
 		}
 
-		if (FENCE.test(line.trim())) {
+		const fence = ANY_FENCE.exec(line.trim())
+		if (fence) {
 			const start = i
+			const mermaid = FENCE.test(line.trim())
 			i++
 			const body: string[] = []
 			while (i < lines.length && !/^```/.test(lines[i]!.trim())) body.push(lines[i++]!)
 			if (i < lines.length) i++ // закрывающий ```
-			const mb = parseMermaidBlock(body, heading || 'Схема', start, i)
-			mb.srcTitle = heading ? headingAt : -1
-			blocks.push(mb)
-			born(mb)
+			const blk = mermaid
+				? parseMermaidBlock(body, heading || 'Схема', start, i)
+				: parseCode(body, fence[1] ?? '', heading || 'Код', start, i)
+			blk.srcTitle = heading ? headingAt : -1
+			blocks.push(blk)
+			born(blk)
 			heading = ''
 			headingAt = -1
 			continue
@@ -572,6 +583,8 @@ function fmtDate(t: number): string {
 
 export function serializeBlock(b: Block, indent = '  '): string[] {
 	if (b.kind === 'table') return serializeTable(b)
+	// Код возвращается дословно: в нём значим каждый пробел.
+	if (b.kind === 'code') return [`\`\`\`${b.lang ?? ''}`, ...(b.nodes[0]?.text ?? '').split('\n'), '```']
 	if (b.kind === 'sequence') {
 		const out = ['```mermaid', 'sequenceDiagram']
 		for (const n of b.nodes) {
@@ -1128,6 +1141,37 @@ export function parseMermaidBlock(
 	if (/^kanban\b/i.test(head)) return parseKanban(body, title, srcStart, srcEnd)
 	if (/^journey\b/i.test(head)) return parseJourney(body, title, srcStart, srcEnd)
 	return parseFlow(body, title, srcStart, srcEnd)
+}
+
+// ───────────────────────────── блок кода ────────────────────────────────────
+
+/**
+ * Блок кода — это весь кусок как есть, одним узлом.
+ *
+ * Разбирать его нечего и не надо: код тем и код, что значение имеет каждый
+ * пробел. Поэтому текст едет в узел дословно, а язык из открывающей строки
+ * запоминается отдельно, чтобы вернуть его на место при записи.
+ */
+function parseCode(body: string[], lang: string, title: string, srcStart: number, srcEnd: number): Block {
+	const n = makeNode(body.join('\n'), null, 'rect', 'code')
+	return {
+		kind: 'code',
+		title,
+		root: null,
+		nodes: [n],
+		edges: [],
+		dir: 'TD',
+		lang: lang.trim(),
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'list',
+		deco: [],
+		manual: false,
+		srcStart,
+		srcEnd,
+		srcTitle: -1,
+	}
 }
 
 // ───────────────────────────── таблица ──────────────────────────────────────
