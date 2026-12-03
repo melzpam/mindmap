@@ -639,6 +639,45 @@ function foldSiblings() {
 }
 
 /**
+ * Фокус на ветке: оставить на виду выделенный узел с поддеревом.
+ *
+ * Своего состояния у фокуса нет, и это не экономия — так честнее. «Фокус» —
+ * это ровно две вещи, которые у нас уже есть: свернуть всё постороннее
+ * по пути к корню и вписать оставшееся в экран. Заводить под их сочетание
+ * третий режим значило бы завести ещё одно состояние, из которого надо
+ * выходить, — а из этого выходить не надо: развернул ветку, и всё вернулось.
+ *
+ * Отличие от «свернуть сестёр»: там сворачивается один уровень, здесь —
+ * каждый по дороге к корню, поэтому на виду остаётся только своя ветка.
+ */
+function focusBranch() {
+	const b = selected ? blockOf(selected) : null
+	if (!selected || !b || b.kind !== 'mindmap') return
+	// Путь от узла к корню: всё, что не на нём и имеет детей, сворачивается.
+	const path = new Set<Node>()
+	for (let n: Node | null = selected; n; n = n.parent) path.add(n)
+	for (const n of b.nodes) {
+		if (!n.children.length || path.has(n)) continue
+		// Внутри самой ветки не трогаем: фокус показывает её целиком.
+		let inside = false
+		for (let a: Node | null = n; a; a = a.parent) if (a === selected) inside = true
+		if (!inside) n.collapsed = true
+	}
+	view.relayout(true)
+	refreshCtx()
+	// Вписываем ветку целиком, а не выделенный узел: «вписать выделенное»
+	// подвело бы камеру вплотную к одному слову.
+	const box: Rect[] = []
+	const walk = (n: Node) => {
+		box.push({ x: n.x, y: n.y, w: n.w, h: n.h })
+		if (!n.collapsed) for (const c of n.children) walk(c)
+	}
+	walk(selected)
+	const r = union(box)
+	if (r) view.zoomToFit(window.innerWidth <= 760 ? 20 : 64, r)
+}
+
+/**
  * Возврат к автоматической раскладке. Ручные маршруты связей уходят вместе
  * с ручными координатами узлов: они расставлены вокруг схемы, которой после
  * пересчёта не будет, и остались бы петлять в пустоте.
@@ -2034,6 +2073,11 @@ window.addEventListener('keydown', (e) => {
 	if (e.key === 'F2' && selected) {
 		e.preventDefault()
 		startEdit(selected, true)
+		return
+	}
+	if (e.key === '.' && !mod && !e.altKey && selected) {
+		e.preventDefault()
+		focusBranch()
 		return
 	}
 	if (e.key.toLowerCase() === 'p' && !mod && !e.altKey) {
@@ -3654,6 +3698,15 @@ cmds.add(
 		title: 'Свернуть глубже выделенного',
 		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
 		run: foldToLevel,
+	},
+	{
+		id: 'focus',
+		title: 'Фокус на ветке',
+		keys: '.',
+		hint: 'Свернуть всё постороннее по пути к корню и вписать ветку',
+		alt: 'сосредоточиться одна ветка',
+		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
+		run: focusBranch,
 	},
 	{
 		id: 'fold-siblings',
