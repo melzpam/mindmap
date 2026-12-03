@@ -470,6 +470,33 @@ function compactBlock(b: Block) {
  * подвозит камеру; ссылка с именем узла — только здесь, и в чужой читалке
  * она просто не найдёт якоря.
  */
+/**
+ * Открыть соседний документ по имени из ссылки.
+ *
+ * Ищем по заголовку, а не по идентификатору библиотеки: идентификатор живёт
+ * только в этом браузере и не переживает ни выгрузку файла, ни пересылку.
+ * Имя переживает — и в чужой читалке та же ссылка откроет соседний файл,
+ * то есть сделает ровно то же самое.
+ */
+function openDocNamed(name: string) {
+	const want = name.trim().replace(/\.md$/i, '')
+	if (!want) return
+	const same = (a: string, b: string) => a.toLocaleLowerCase('ru') === b.toLocaleLowerCase('ru')
+	// Сначала точное имя, потом через slug: ссылку пишут и `Разбор запроса`,
+	// и `разбор-запроса`, и оба раза имеют в виду один документ.
+	const hit =
+		store.lib.docs.find((d) => same(d.title, want)) ?? store.lib.docs.find((d) => same(slug(d.title), slug(want)))
+	if (!hit) {
+		flash(`Документа «${want}» нет в библиотеке`)
+		return
+	}
+	if (hit.id === store.lib.current) {
+		flash('Это и есть открытый документ')
+		return
+	}
+	library.openDoc(hit.id)
+}
+
 function jumpTo(href: string) {
 	const hit = findAnchor(doc, href)
 	if (!hit) {
@@ -609,6 +636,20 @@ function toAuto(b: Block) {
 		n.my = undefined
 	}
 	for (const e of b.edges) e.hand = undefined
+}
+
+/**
+ * Начертание линии, входящей в узел карты. Это свойство ВЕТКИ, а не узла:
+ * ребро к родителю у узла дерева ровно одно, поэтому отдельной поверхности
+ * для него не нужно — выбор стоит рядом с цветом ветки.
+ */
+function setBranchWire(b: Block, n: Node, style: EdgeStyle) {
+	const e = b.edges.find((x) => x.to === n)
+	if (!e || e.style === style) return
+	mutate(() => {
+		e.style = style
+	})
+	select(n)
 }
 
 function relayoutBlock(b: Block) {
@@ -1710,7 +1751,14 @@ canvas.addEventListener('pointercancel', endDrag)
 
 // Внутренние ссылки в тексте узла: по ним едем сами, а не отдаём браузеру.
 canvas.addEventListener('click', (e) => {
-	const a = (e.target as HTMLElement).closest('a.mm-jump') as HTMLAnchorElement | null
+	const t = e.target as HTMLElement
+	const doc_ = t.closest('a.mm-doc') as HTMLElement | null
+	if (doc_) {
+		e.preventDefault()
+		openDocNamed(doc_.dataset.doc ?? '')
+		return
+	}
+	const a = t.closest('a.mm-jump') as HTMLAnchorElement | null
 	if (!a) return
 	e.preventDefault()
 	jumpTo(a.getAttribute('href') ?? '')
@@ -2468,6 +2516,22 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 				})),
 			],
 		})
+		// В карте цвет — это цвет ВЕТКИ: он наследуется поддеревом, и рядом
+		// с ним место второму свойству ветки — начертанию линии к родителю.
+		// Схеме этого ряда не нужно: там стиль связи живёт в панели самой связи.
+		if (b.kind === 'mindmap' && n.parent) {
+			items.push({
+				kind: 'pick',
+				id: 'wire',
+				title: 'Линия',
+				value: b.edges.find((e) => e.to === n)?.style ?? 'solid',
+				options: [
+					{ value: 'solid', title: 'сплошная' },
+					{ value: 'dashed', title: 'пунктир' },
+					{ value: 'thick', title: 'толстая' },
+				],
+			})
+		}
 	} else if (kind === 'arrange') {
 		const group = selection.filter((m) => blockOf(m) === b && !m.dummy)
 		items.push({
@@ -2498,6 +2562,7 @@ function onFoldPick(p: MenuPick, n: Node, b: Block) {
 	else if (p.id === 'color') setColor(n, p.value || null)
 	else if (p.id === 'arrange') arrangeSelection(p.value as AlignEdge | 'dx' | 'dy')
 	else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
+	else if (p.id === 'wire') setBranchWire(b, n, p.value as EdgeStyle)
 	else if (p.id === 'edit') startEdit(n, true)
 	else if (p.id === 'dup') duplicate(n)
 	else if (p.id === 'copy') copySelection()
@@ -2579,8 +2644,11 @@ function askLink(n: Node) {
 		return
 	}
 	const p = view.nodeTopScreen(n)
+	// Поле текстовое, а не `url`: адресом тут бывает и соседний документ
+	// (`Разбор.md`), а он никакому url не соответствует.
 	ctx.innerHTML =
-		'<input class="ctx-input" type="url" placeholder="https://…" spellcheck="false">' +
+		'<input class="ctx-input" type="text" placeholder="https://… или Документ.md" spellcheck="false">' +
+		'<button data-act="link-doc" class="wide">Документ ▾</button>' +
 		'<button data-act="link-ok" class="wide">ОК</button>'
 	if (p) place(p.x, p.y)
 	const input = ctx.querySelector('input')!
@@ -2600,6 +2668,27 @@ function askLink(n: Node) {
 		else if (e.key === 'Escape') select(n)
 	})
 	ctx.querySelector('[data-act="link-ok"]')!.addEventListener('click', commit)
+	// Имя соседнего документа набирать руками незачем: библиотека знает их все.
+	const pickDoc = ctx.querySelector('[data-act="link-doc"]') as HTMLElement
+	pickDoc.addEventListener('click', () => {
+		const others = store.lib.docs.filter((d) => d.id !== store.lib.current)
+		if (!others.length) {
+			flash('Других документов в библиотеке нет')
+			return
+		}
+		openMenu(
+			pickDoc,
+			others.map((d) => ({ kind: 'cmd' as const, id: d.id, title: d.title })),
+			(hit) => {
+				const d = store.lib.docs.find((x) => x.id === hit.id)
+				if (!d) return
+				// В файл идёт имя, а не идентификатор: по имени ссылку откроет
+				// и чужая читалка, у которой нашей библиотеки нет.
+				input.value = `${d.title}.md`
+				commit()
+			}
+		)
+	})
 }
 
 // ───────────────────────────── меню схемы ────────────────────────────────────

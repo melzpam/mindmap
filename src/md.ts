@@ -74,6 +74,19 @@ const BULLET = /^(\s*)[-*+]\s+(.*)$/
 /** `- [ ] текст` и `- [x] текст` — штатный синтаксис списка задач. */
 const TASK = /^\[([ xX])\]\s+(.*)$/
 
+/**
+ * `- Разработка <!--c:sage-->` — цвет ветки, заданный руками.
+ *
+ * У пункта списка нет ни атрибутов, ни директив, поэтому носителем служит
+ * комментарий HTML: в markdown он законен, в GitHub и Obsidian невидим,
+ * а для нас это данные. Та же граница, что у `%% pos` внутри mermaid.
+ */
+const MARK = /\s*<!--\s*([ce]):([\w#-]+)\s*-->\s*$/
+
+/** `e:` — начертание линии к родителю. Сплошная метки не пишет: она по умолчанию. */
+const WIRE: Record<string, EdgeStyle> = { dash: 'dashed', thick: 'thick' }
+const WIRE_MARK: Partial<Record<EdgeStyle, string>> = { dashed: ' <!--e:dash-->', thick: ' <!--e:thick-->' }
+
 function indentWidth(s: string): number {
 	let n = 0
 	for (const ch of s) n += ch === '\t' ? 4 : 1
@@ -105,13 +118,26 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		const parent = stack[stack.length - 1]!.node
 
 		let text = m[2]!.trim()
+		// Метки снимаются до разбора галочки: они стоят в конце строки
+		// и иначе уехали бы в текст пункта. Их бывает несколько, поэтому
+		// снимаем справа налево, пока снимается.
+		let tint = ''
+		let wire: EdgeStyle = 'solid'
+		for (;;) {
+			const mk = MARK.exec(text)
+			if (!mk) break
+			if (mk[1] === 'c') tint ||= mk[2]!
+			else wire = WIRE[mk[2]!] ?? wire
+			text = text.slice(0, mk.index).trimEnd()
+		}
 		const task = TASK.exec(text)
 		const node = makeNode(task ? task[2]!.trim() : text, parent)
 		if (task) node.checked = task[1]!.toLowerCase() === 'x'
+		if (tint) node.color = tint
 
 		parent.children.push(node)
 		nodes.push(node)
-		edges.push(makeEdge(parent, node, '', 'solid', false))
+		edges.push(makeEdge(parent, node, '', wire, false))
 		stack.push({ indent, node })
 		last = node
 		// Колонка, с которой начинается текст пункта: продолжение должно
@@ -597,12 +623,19 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 
 	if (b.kind === 'mindmap' && b.root) {
 		const out: string[] = []
+		// Начертание линии — свойство ребра, а пишем мы узлы: собираем
+		// соответствие один раз, чтобы не искать ребро на каждый пункт.
+		const wireTo = new Map(b.edges.map((e) => [e.to, e.style]))
 		const walkTree = (n: Node, level: number) => {
 			for (const c of n.children) {
 				const pad = indent.repeat(level)
 				const box = c.checked === undefined ? '' : c.checked ? '[x] ' : '[ ] '
+				// Метки уезжают в конец первой строки: продолжение пункта —
+				// это его текст, и служебному там не место.
+				const tint = c.color ? ` <!--c:${c.color}-->` : ''
+				const wire = WIRE_MARK[wireTo.get(c) ?? 'solid'] ?? ''
 				const [head, ...rest] = c.text.split('\n')
-				out.push(`${pad}- ${box}${head}`)
+				out.push(`${pad}- ${box}${head}${tint}${wire}`)
 				// Продолжение вдвигается до колонки текста, иначе при чтении
 				// оно станет отдельным пунктом.
 				for (const line of rest) out.push(`${pad}  ${box ? '    ' : ''}${line}`)

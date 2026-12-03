@@ -40,7 +40,7 @@ export function panelSlots(s: Sel): string[] {
 	// в свёртку, а освободившееся место занимает правка текста — двойной тап
 	// работает, но его на панели не видно, и узнать о нём неоткуда.
 	const out = s.coarse ? ['edit', 'fold:text'] : ['bold', 'italic', 'fold:text']
-	if (s.kind === 'mindmap') out.push('check')
+	if (s.kind === 'mindmap') out.push('check', 'fold:color')
 	out.push('link')
 
 	if (flow) {

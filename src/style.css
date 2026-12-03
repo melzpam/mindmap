@@ -200,6 +200,20 @@ body {
 	stroke-linecap: round;
 }
 
+/* Дуга по внутренней ссылке. Нарочно не похожа на связь: связь — это
+   структура, а дуга лишь показывает, куда ведёт ссылка в тексте. Поэтому
+   точками, тоньше и бледнее. Нажатия не ловит: по ссылке щёлкают в самом
+   тексте узла, и перехватывать клик линией значило бы отнимать его у холста. */
+.mm-xlink {
+	fill: none;
+	stroke: var(--soft);
+	stroke-width: var(--stroke-thin);
+	stroke-dasharray: 1 4;
+	stroke-linecap: round;
+	opacity: 0.8;
+	pointer-events: none;
+}
+
 .mm-edge[data-style="dashed"] {
 	stroke-dasharray: 4 3;
 }

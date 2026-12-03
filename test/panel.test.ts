@@ -13,10 +13,13 @@ const sel = (p: Partial<Sel> = {}): Sel => ({
 
 const buttons = (s: Sel) => panelSlots(s).filter((x) => x !== '|')
 
-test('у карты нет форм и цвета, зато есть галочка', () => {
+test('у карты нет форм, зато есть галочка и цвет', () => {
+	// Форма узла карты задана деревом, а цвет — это цвет ветки: он уходит
+	// в файл меткой у пункта списка и наследуется поддеревом.
 	const s = panelSlots(sel())
 	assert.ok(s.includes('check'))
-	assert.ok(!s.some((x) => x === 'fold:shape' || x === 'fold:color'))
+	assert.ok(s.includes('fold:color'))
+	assert.ok(!s.includes('fold:shape'))
 })
 
 test('у схемы есть форма и цвет, но нет галочки', () => {

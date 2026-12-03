@@ -1,9 +1,41 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { escapeHtml, renderInline, safeHref, stripLink, toggleWrap } from '../src/inline.ts'
+import { docName, escapeHtml, renderInline, safeHref, stripLink, toggleWrap } from '../src/inline.ts'
 import { History } from '../src/history.ts'
 import { parseDoc, serializeDoc } from '../src/md.ts'
 import { PALETTE, colorFromFill, swatchOf } from '../src/palette.ts'
+
+// ───────────────────────── ссылка на соседний документ ──────────────────────
+
+test('ссылка на документ: голое имя .md — свой, всё остальное чужое', () => {
+	assert.equal(docName('Разбор.md'), 'Разбор')
+	assert.equal(docName('./Разбор.md'), 'Разбор')
+	// Чужое: схема, путь, якорь, запрос — всё это ведёт не в библиотеку.
+	assert.equal(docName('https://example.com/a.md'), '')
+	assert.equal(docName('/docs/a.md'), '')
+	assert.equal(docName('a.md#глава'), '')
+	assert.equal(docName('a.html'), '')
+	assert.equal(docName('#якорь'), '')
+})
+
+test('ссылка на документ рисуется без адреса', () => {
+	// Промах обработчика с адресом увёл бы браузер со страницы вместе
+	// с несохранённой правкой; без адреса уходить некуда.
+	const out = renderInline('[к разбору](Разбор.md)')
+	assert.equal(out, '<a class="mm-doc" data-doc="Разбор">к разбору</a>')
+	assert.doesNotMatch(out, /href/)
+})
+
+test('вики-ссылка Obsidian ведёт туда же', () => {
+	assert.equal(renderInline('[[Разбор]]'), '<a class="mm-doc" data-doc="Разбор">Разбор</a>')
+	assert.equal(renderInline('[[Разбор|сюда]]'), '<a class="mm-doc" data-doc="Разбор">сюда</a>')
+})
+
+test('обычная ссылка осталась обычной', () => {
+	const out = renderInline('[наружу](https://example.com)')
+	assert.match(out, /target="_blank"/)
+	assert.doesNotMatch(out, /mm-doc/)
+})
 
 // ───────────────────────────── разметка в подписи ────────────────────────────
 

@@ -1,4 +1,5 @@
 import { renderInline } from './inline.ts'
+import { findAnchor } from './md.ts'
 import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
 import { branchColor, branchWidth, swatchOf, type Skin } from './palette.ts'
@@ -74,6 +75,21 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t
  * Всё поддерево, а не только прямые дети: свёрнутая ветка прячет их всех,
  * и «3» при пятнадцати скрытых узлах обещало бы не то, что развернётся.
  */
+/**
+ * Цвет ветки, заданный руками, — ближайший вверх по дереву, считая и сам узел.
+ *
+ * Вверх, а не только на корне ветки: тогда «цвет ветки» работает на любой
+ * глубине. Покрасили подветку — её дети следуют за ней, а остальная ветка
+ * остаётся прежней.
+ */
+function handTone(n: Node): string | null {
+	for (let p: Node | null = n; p; p = p.parent) {
+		const sw = swatchOf(p.color)
+		if (sw) return sw.stroke
+	}
+	return null
+}
+
 function hiddenCount(n: Node): number {
 	let k = n.children.length
 	for (const c of n.children) k += hiddenCount(c)
@@ -95,6 +111,9 @@ export class View {
 	/** Невидимая широкая копия ребра: по ней браузер сам ловит попадание курсора. */
 	private hits = new Map<string, SVGPathElement>()
 	private heads = new Map<string, SVGPathElement>()
+	/** Дуги по внутренним ссылкам: пара узлов и линия между ними. */
+	private xlinks: { from: Node; to: Node; key: string }[] = []
+	private xpaths = new Map<string, SVGPathElement>()
 	private labels = new Map<string, HTMLElement>()
 	private handleLayer: HTMLElement
 	/** Кружки сворачивания по uid узла: сторону им ставит кадр, а не `syncDom`. */
@@ -424,7 +443,8 @@ export class View {
 				el.dataset.shape = n.shape
 				el.dataset.kind = b.kind
 				if (n.ganttTags?.includes('milestone')) el.dataset.shape = 'diamond'
-				if (b.kind === 'mindmap') el.style.setProperty('--branch', branchColor(n.branch, this.skin))
+				if (b.kind === 'mindmap')
+					el.style.setProperty('--branch', handTone(n) ?? branchColor(n.branch, this.skin))
 				const sw = swatchOf(n.color)
 				if (sw) {
 					el.dataset.color = '1'
@@ -500,6 +520,8 @@ export class View {
 			this.els.delete(id)
 			this.folds.delete(id)
 		}
+
+		this.collectXlinks()
 
 		const edges = this.allEdges()
 		const seenE = new Set<string>()
@@ -1177,9 +1199,16 @@ export class View {
 				}
 			} else if (block.kind === 'mindmap') {
 				p.setAttribute('d', treePath(edge.from, edge.to, this.opts.vertical, this.opts.lines === 'angular'))
+				// Цвет, выбранный руками, виден в обеих темах: в «карточках»
+				// линии иначе серые все до одной, и красить ветку было бы
+				// некуда. Толщина по глубине остаётся приметой «веток».
+				const hand = handTone(edge.to)
 				if (this.theme === 'branch') {
-					p.style.stroke = branchColor(edge.to.branch, this.skin)
+					p.style.stroke = hand ?? branchColor(edge.to.branch, this.skin)
 					p.style.strokeWidth = String(branchWidth(edge.to.depth))
+				} else if (hand) {
+					p.style.stroke = hand
+					p.style.strokeWidth = ''
 				} else if (p.style.stroke) {
 					p.style.stroke = ''
 					p.style.strokeWidth = ''
@@ -1210,7 +1239,64 @@ export class View {
 			if (h) h.style.opacity = a < 1 ? a.toFixed(2) : ''
 		}
 
+		this.drawXlinks()
 		this.drawBreaks(shapes)
+	}
+
+	/**
+	 * Дуги по внутренним ссылкам: `[текст](#якорь)` в подписи узла — это
+	 * связь между ветками, просто записанная тем, что markdown уже умеет.
+	 *
+	 * Своего ребра у неё нет и быть не может: рёбра карты задаёт вложенность
+	 * списка, и лишнее сломало бы и дерево, и запись в файл. Поэтому дуга
+	 * живёт только на экране и считается заново при каждой пересборке.
+	 */
+	private collectXlinks() {
+		this.xlinks = []
+		const doc = this.doc
+		if (!doc) return
+		const seen = new Set<string>()
+		for (const b of doc.blocks) {
+			for (const n of b.nodes) {
+				if (n.dummy || !n.text.includes('](#')) continue
+				for (const m of n.text.matchAll(/\[[^\]]+\]\((#[^)\s]+)\)/g)) {
+					const hit = findAnchor(doc, m[1]!)
+					const to = hit?.node ?? hit?.block.nodes.find((x) => !x.dummy)
+					if (!to || to === n) continue
+					// Связь, которая уже нарисована деревом, второй линией
+					// не рисуется: это была бы вторая линия о том же самом.
+					if (b.edges.some((e) => (e.from === n && e.to === to) || (e.from === to && e.to === n))) continue
+					const key = `${n.uid}~${to.uid}`
+					if (seen.has(key)) continue
+					seen.add(key)
+					this.xlinks.push({ from: n, to, key })
+				}
+			}
+		}
+		for (const [key, el] of this.xpaths) {
+			if (seen.has(key)) continue
+			el.remove()
+			this.xpaths.delete(key)
+		}
+	}
+
+	/** Рисование дуг: та же геометрия, что у связей схемы, но пунктиром. */
+	private drawXlinks() {
+		for (const { from, to, key } of this.xlinks) {
+			let el = this.xpaths.get(key)
+			if (!el) {
+				el = document.createElementNS(SVG_NS, 'path')
+				el.setAttribute('class', 'mm-xlink')
+				this.edgeLayer.appendChild(el)
+				this.xpaths.set(key, el)
+			}
+			// Временное ребро: `flowGeom` считает по экранным рамкам узлов,
+			// а своего ребра у ссылки нет и заводить его нельзя.
+			const probe: Edge = { id: key, uid: key, from, to, label: '', style: 'dashed', arrow: true, bend: [] }
+			el.setAttribute('d', flowGeom(probe).d)
+			const a = Math.min(from.alive, to.alive)
+			el.style.opacity = a < 1 ? a.toFixed(2) : ''
+		}
 	}
 
 	/**

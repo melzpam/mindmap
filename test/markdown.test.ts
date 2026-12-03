@@ -496,3 +496,63 @@ test('проза без единого блока никуда не девает
 	assert.equal(d.blocks.length, 0)
 	assert.equal(norm(serializeDoc(d)), norm(src))
 })
+
+// ───────────────────────── цвет ветки карты ──────────────────────────────────
+
+test('карта: цвет ветки ездит комментарием и наследуется поддеревом', () => {
+	// У пункта списка нет атрибутов, поэтому носитель — комментарий HTML:
+	// в GitHub и Obsidian он невидим, для нас это данные.
+	const src = ['# t', '', '- Идея <!--c:sage-->', '  - Ветка', '- Другая'].join('\n')
+	const k = kidsOf(parseDoc(src).blocks[0]!)
+	assert.equal(k[0]!.text, 'Идея')
+	assert.equal(k[0]!.color, 'sage')
+	// Цвет стоит на одном узле: наследование считает вид, а не файл —
+	// иначе метка дублировалась бы на каждой строке поддерева.
+	assert.equal(k[0]!.children[0]!.color, undefined)
+	assert.equal(k[1]!.color, undefined)
+	assert.match(roundTrip(src), /- Идея <!--c:sage-->/)
+})
+
+test('карта: цвет уживается с галочкой и с продолжением пункта', () => {
+	const src = ['# t', '', '- [x] Сделать <!--c:clay-->', '  вторая строка'].join('\n')
+	const n = kidsOf(parseDoc(src).blocks[0]!)[0]!
+	assert.equal(n.text, 'Сделать\nвторая строка')
+	assert.equal(n.checked, true)
+	assert.equal(n.color, 'clay')
+	// Метка остаётся на первой строке: продолжение — это текст пункта.
+	assert.match(roundTrip(src), /- \[x\] Сделать <!--c:clay-->\n {6}вторая строка/)
+})
+
+test('карта: узел без цвета метки не пишет', () => {
+	assert.ok(!/<!--c:/.test(roundTrip(['# t', '', '- Идея', '  - Ветка'].join('\n'))))
+})
+
+test('карта: произвольный цвет тоже переживает круг', () => {
+	const src = ['# t', '', '- Идея <!--c:#a84f32-->'].join('\n')
+	assert.equal(kidsOf(parseDoc(src).blocks[0]!)[0]!.color, '#a84f32')
+	assert.match(roundTrip(src), /<!--c:#a84f32-->/)
+})
+
+test('карта: пунктирная линия ветки ездит той же меткой', () => {
+	const src = ['# t', '', '- Идея', '  - Догадка <!--e:dash-->', '  - Факт'].join('\n')
+	const b = parseDoc(src).blocks[0]!
+	const kid = kidsOf(b)[0]!
+	const wire = (name: string) => b.edges.find((e) => e.to.text === name)!.style
+	assert.equal(kid.children[0]!.text, 'Догадка')
+	assert.equal(wire('Догадка'), 'dashed')
+	// Сплошная — по умолчанию, и метки у неё нет.
+	assert.equal(wire('Факт'), 'solid')
+	const out = roundTrip(src)
+	assert.match(out, /- Догадка <!--e:dash-->/)
+	assert.match(out, /- Факт$/m)
+})
+
+test('карта: цвет и линия уживаются на одной строке', () => {
+	const src = ['# t', '', '- Риски <!--c:clay--> <!--e:thick-->'].join('\n')
+	const b = parseDoc(src).blocks[0]!
+	const n = kidsOf(b)[0]!
+	assert.equal(n.text, 'Риски')
+	assert.equal(n.color, 'clay')
+	assert.equal(b.edges.find((e) => e.to === n)!.style, 'thick')
+	assert.match(roundTrip(src), /- Риски <!--c:clay--> <!--e:thick-->/)
+})
