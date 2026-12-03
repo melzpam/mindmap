@@ -3,12 +3,22 @@ import { findAnchor, STICKY_W } from './md.ts'
 import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
 import { branchColor, branchWidth, classicWidth, stickySwatch, swatchOf, type Skin } from './palette.ts'
-import { arrowHead, crossings, edgePorts, flowGeom, previewPath, treePath, type Pt } from './layout/edges.ts'
+import {
+	arrowHead,
+	crossings,
+	edgePorts,
+	flowGeom,
+	previewPath,
+	smoothPath,
+	treePath,
+	type Pt,
+} from './layout/edges.ts'
 import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
 import { layoutCode } from './layout/code.ts'
+import { shiftDeco } from './layout/deco.ts'
 import { layoutSticky } from './layout/sticky.ts'
 import { layoutTable } from './layout/table.ts'
 import type { Guide } from './layout/snap.ts'
@@ -756,22 +766,7 @@ export class View {
 				c.y += b.oy
 			}
 			if (b.timeStart !== undefined) b.ganttX0 = b.ox
-			for (const d of b.deco) {
-				if (d.kind === 'vline') {
-					d.x += b.ox
-					d.y1 += b.oy
-					d.y2 += b.oy
-				} else if (d.kind === 'hline') {
-					d.y += b.oy
-					d.x1 += b.ox
-					d.x2 += b.ox
-				} else if (d.kind === 'path') {
-					// Ломаная уже собрана в строку, поэтому сдвигается группой.
-				} else {
-					d.x += b.ox
-					d.y += b.oy
-				}
-			}
+			shiftDeco(b.deco, b.ox, b.oy)
 			b.bounds = { x: free ? free.x : 0, y: free ? free.y : cursorY, w: r.w, h: r.h }
 			if (!free) cursorY += r.h + BLOCK_GAP
 		}
@@ -886,8 +881,7 @@ export class View {
 					el.setAttribute('class', d.kind === 'frame' ? 'mm-d-frame' : `mm-d-band ${d.tone ?? 'even'}`)
 				} else if (d.kind === 'path') {
 					el = document.createElementNS(SVG_NS, 'path')
-					el.setAttribute('d', d.d)
-					el.setAttribute('transform', `translate(${b.ox},${b.oy})`)
+					el.setAttribute('d', smoothPath(d.pts))
 					el.setAttribute('class', d.accent ? 'mm-d-path accent' : 'mm-d-path')
 				} else if (d.kind === 'dot') {
 					el = document.createElementNS(SVG_NS, 'circle')

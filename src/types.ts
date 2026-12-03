@@ -134,7 +134,10 @@ export type Deco =
 	| { kind: 'band'; x: number; y: number; w: number; h: number; tone?: 'odd' | 'even' }
 	| { kind: 'frame'; x: number; y: number; w: number; h: number; label: string }
 	| { kind: 'text'; x: number; y: number; text: string; anchor?: 'start' | 'middle' | 'end'; dim?: boolean }
-	| { kind: 'path'; d: string; accent?: boolean }
+	/* Точки, а не готовая строка `d`: иначе украшение нельзя было бы сдвинуть
+	   вместе с блоком, как сдвигают все остальные, — и оно ехало бы отдельным
+	   механизмом. Во что их превратить, решает вид. */
+	| { kind: 'path'; pts: { x: number; y: number }[]; accent?: boolean }
 	| { kind: 'dot'; x: number; y: number; r: number }
 export type FlowDirection = 'TD' | 'LR' | 'BT' | 'RL'
 

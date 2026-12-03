@@ -152,20 +152,11 @@ export function layoutBoard(block: Block): Rect {
 				x: n.x + n.w / 2,
 				y: top + band - ((n.score! - 1) / 4) * band,
 			})
-			// Плавная ломаная через точки: настроение — это тренд, а не ступеньки.
-			const p0 = at(pts[0]!)
-			let d = `M${p0.x.toFixed(1)},${p0.y.toFixed(1)}`
-			for (let i = 0; i < pts.length - 1; i++) {
-				const a = at(pts[i]!)
-				const b = at(pts[i + 1]!)
-				const mx = (a.x + b.x) / 2
-				d += `C${mx.toFixed(1)},${a.y.toFixed(1)} ${mx.toFixed(1)},${b.y.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`
-			}
-			deco.push({ kind: 'path', d, accent: true })
-			for (const p of pts) {
-				const q = at(p)
-				deco.push({ kind: 'dot', x: q.x, y: q.y, r: 4 })
-			}
+			// Раскладка говорит, через какие точки идёт кривая; как её провести
+			// в SVG, знает вид. Точками она ещё и сдвигается вместе с блоком.
+			const curve = pts.map(at)
+			deco.push({ kind: 'path', pts: curve, accent: true })
+			for (const q of curve) deco.push({ kind: 'dot', x: q.x, y: q.y, r: 4 })
 			block.deco = deco
 			return { x: 0, y: 0, w: totalW, h: top + band + 16 }
 		}

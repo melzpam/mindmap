@@ -513,6 +513,28 @@ export function previewPath(from: Node, to: Pt): string {
 	return `M${f(a.x)},${f(a.y)}C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(to.x)},${f(to.y)}`
 }
 
+/**
+ * Плавная кривая через точки: кривая настроения у journey это тренд,
+ * а не ступеньки.
+ *
+ * Управляющие точки обеих половин сегмента стоят на одной вертикали —
+ * на середине между соседями, — поэтому в каждой точке кривая горизонтальна
+ * и нигде не выходит за полосу между соседними значениями. Без этого «3, 5, 3»
+ * выгибалось бы выше пятёрки.
+ */
+export function smoothPath(pts: Pt[]): string {
+	const first = pts[0]
+	if (!first) return ''
+	let d = `M${f(first.x)},${f(first.y)}`
+	for (let i = 0; i < pts.length - 1; i++) {
+		const a = pts[i]!
+		const b = pts[i + 1]!
+		const mx = (a.x + b.x) / 2
+		d += `C${f(mx)},${f(a.y)} ${f(mx)},${f(b.y)} ${f(b.x)},${f(b.y)}`
+	}
+	return d
+}
+
 /** Треугольный наконечник как отдельный path — так он красится вместе с ребром. */
 export function arrowHead(tip: Pt, angle: number, size = 11): string {
 	const a = (angle * Math.PI) / 180

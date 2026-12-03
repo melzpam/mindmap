@@ -4306,13 +4306,27 @@ touchHint.addEventListener('click', () => {
 let flashTimer = 0
 
 function flash(text: string) {
-	const stat = document.getElementById('stat')!
+	const stat = document.getElementById('stat')
+	// Сводка появляется вместе с верхней панелью, а сообщить что-то могут
+	// и раньше: библиотека пишет пример в хранилище до того, как есть куда
+	// это показать. Тогда сообщение теряется — но не роняет запуск.
+	if (!stat) return
 	stat.textContent = text
 	// Прежний таймер снимается: иначе второе сообщение подряд гасло бы
 	// по остатку от первого, то есть мелькнуло бы и пропало.
 	clearTimeout(flashTimer)
 	flashTimer = window.setTimeout(updateStats, 1600)
 }
+
+/*
+ * Переполненную квоту хранилище переживает молча — но человеку сказать надо:
+ * иначе он правит документ, который уже не сохраняется. Сначала спрашиваем,
+ * как прошёл запуск (на первом запуске в хранилище пишется пример, и сводки
+ * тогда ещё нет), потом подписываемся на дальнейшие срывы.
+ */
+const NO_ROOM = 'Не сохраняется: в браузере нет места'
+if (!store.live) flash(NO_ROOM)
+store.onStuck = () => flash(NO_ROOM)
 
 function updateStats() {
 	const nodes = doc.blocks.reduce((a, b) => a + b.nodes.filter((n) => !n.dummy).length, 0)

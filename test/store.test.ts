@@ -149,3 +149,69 @@ test('дубликат ложится в тот же проект и не дел
 	assert.equal(s.lib.docs.find((d) => d.id === b)!.project, p)
 	assert.equal(s.text(a), '# Карта\n')
 })
+
+/** Хранилище, которому можно в любой момент запретить запись. */
+function brittle(): StorageLike & { full: boolean } {
+	const map = new Map<string, string>()
+	const io = {
+		full: false,
+		getItem: (k: string) => map.get(k) ?? null,
+		setItem: (k: string, v: string) => {
+			if (io.full) throw new Error('QuotaExceededError')
+			map.set(k, v)
+		},
+		removeItem: (k: string) => void map.delete(k),
+	}
+	return io
+}
+
+test('о сорвавшейся записи говорят один раз, а не на каждую правку', () => {
+	// Молчать нельзя: человек правит документ, который уже не сохраняется.
+	// Но и говорить на каждую букву нельзя — сообщение сыпалось бы потоком.
+	const io = brittle()
+	const s = new Store(io)
+	const id = s.create('# Карта\n')
+	let said = 0
+	s.onStuck = () => void said++
+
+	assert.equal(s.live, true)
+	io.full = true
+	s.write(id, '# Карта и узел\n')
+	assert.equal(said, 1)
+	assert.equal(s.live, false)
+
+	s.write(id, '# Карта и два узла\n')
+	s.write(id, '# И три\n')
+	assert.equal(said, 1, 'повторные срывы молчат — состояние не менялось')
+})
+
+test('наладившаяся запись возвращает хранилище в строй, и следующий срыв объявят заново', () => {
+	const io = brittle()
+	const s = new Store(io)
+	const id = s.create('# Карта\n')
+	let said = 0
+	s.onStuck = () => void said++
+
+	io.full = true
+	s.write(id, '# Раз\n')
+	assert.equal(said, 1)
+
+	io.full = false
+	s.write(id, '# Два\n')
+	assert.equal(s.live, true)
+	assert.equal(s.text(id), '# Два\n', 'запись снова доходит до хранилища')
+
+	io.full = true
+	s.write(id, '# Три\n')
+	assert.equal(said, 2)
+})
+
+test('срыв на запуске виден по `live`, когда сообщить ещё некуда', () => {
+	// Первый запуск пишет в хранилище пример — до того, как есть сводка,
+	// в которой показывают сообщения. Поэтому приложение сначала спрашивает.
+	const io = brittle()
+	io.full = true
+	const s = new Store(io)
+	s.create('# Пример\n')
+	assert.equal(s.live, false)
+})
