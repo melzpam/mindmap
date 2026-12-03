@@ -30,7 +30,7 @@ import {
 	clampW,
 	STICKY_W,
 } from './md.ts'
-import { escapeHtml, renderInline, stripLink, toggleWrap } from './inline.ts'
+import { escapeHtml, renderBlocks, renderInline, stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES, STICKY_DEFAULT, stickySwatch } from './palette.ts'
 import type { Block, Camera, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
 import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
@@ -1869,6 +1869,20 @@ canvas.addEventListener('pointercancel', endDrag)
 // Внутренние ссылки в тексте узла: по ним едем сами, а не отдаём браузеру.
 canvas.addEventListener('click', (e) => {
 	const t = e.target as HTMLElement
+	// «Показать целиком» у обрезанного стикера: тело уходит в то же окно,
+	// что и заметка блока. Прокрутки внутри листа нет и не будет — холст
+	// сам прокручивается колесом, и вложенная прокрутка на нём ловушка.
+	const more = t.closest('.mm-more') as HTMLElement | null
+	if (more) {
+		e.preventDefault()
+		const host_ = more.closest('.mm-node') as HTMLElement | null
+		const n = host_?.dataset.id ? nodeById(host_.dataset.id) : null
+		if (n) {
+			hideNote()
+			showPopover(renderBlocks(n.text), more)
+		}
+		return
+	}
 	const doc_ = t.closest('a.mm-doc') as HTMLElement | null
 	if (doc_) {
 		e.preventDefault()
@@ -3048,7 +3062,15 @@ function showNote(i: number, anchor: HTMLElement) {
 	const note = doc.blocks[i]?.note
 	if (!note) return
 	noteAt = i
-	noteBox.innerHTML = noteHtml(note)
+	showPopover(noteHtml(note), anchor)
+}
+
+/**
+ * Окно у кнопки. Заметка блока и обрезанное тело стикера показываются одним
+ * и тем же окном: вопрос у человека один — «покажи, что не влезло».
+ */
+function showPopover(html: string, anchor: HTMLElement) {
+	noteBox.innerHTML = html
 	noteBox.classList.add('on')
 	// Место считает тот же `place`, что и у меню: окно у нижней кнопки
 	// не должно уезжать за экран, и решать это дважды незачем.

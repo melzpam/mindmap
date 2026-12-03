@@ -126,3 +126,98 @@ export function toggleWrap(text: string, mark: string): string {
 	}
 	return `${mark}${t}${mark}`
 }
+
+/*
+ * Блочная разметка — только для тела стикера.
+ *
+ * Узел схемы или карты это подпись: в нём есть строчная разметка и нет
+ * абзацев. Стикер устроен иначе — это кусок документа, и на присланном
+ * образце внутри него заголовок, нумерованный список и вложенный список
+ * второго уровня. Значит, нужен блочный разбор, и ровно настолько
+ * блочный, насколько внутри листка бумаги вообще бывает текста:
+ * заголовки, списки с вложенностью, абзацы. Таблиц и схем здесь нет —
+ * схема внутри стикера это блок внутри блока, то есть другая возможность
+ * с другой ценой.
+ *
+ * Нумерация вложенного уровня — средствами списка, а не руками: `<ol>`
+ * внутри `<li>`. Иначе её пришлось бы считать самим, а браузер это умеет.
+ */
+
+const HEAD = /^(#{1,6})\s+(.*)$/
+const ITEM = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/
+
+/** Ширина отступа: таб считается четырьмя, как и в разборе карты. */
+const indentOf = (s: string) => [...s].reduce((a, c) => a + (c === '\t' ? 4 : 1), 0)
+
+export function renderBlocks(src: string): string {
+	const out: string[] = []
+	/**
+	 * Открытые списки: отступ и тип. У каждого последний `<li>` остаётся
+	 * открытым — вложенный список обязан лежать ВНУТРИ пункта, а не рядом
+	 * с ним, иначе второй уровень оказывается соседом первого.
+	 */
+	const open: { indent: number; ord: boolean }[] = []
+	let para: string[] = []
+
+	const tag = (ord: boolean, num?: string) => (ord ? `<ol start="${num ?? 1}">` : '<ul>')
+	const closeLists = (to: number) => {
+		while (open.length && open[open.length - 1]!.indent >= to) {
+			out.push('</li>', open.pop()!.ord ? '</ol>' : '</ul>')
+		}
+	}
+	const flushPara = () => {
+		if (!para.length) return
+		out.push(`<div class="mm-p">${para.map(renderInline).join('<br>')}</div>`)
+		para = []
+	}
+
+	for (const line of src.split('\n')) {
+		const item = ITEM.exec(line)
+		if (item) {
+			flushPara()
+			const indent = indentOf(item[1]!)
+			const ord = item[2] !== undefined
+			closeLists(indent + 1)
+			const top = open[open.length - 1]
+			if (!top || top.indent < indent) {
+				// Новый уровень: открывается внутри незакрытого пункта выше.
+				open.push({ indent, ord })
+				out.push(tag(ord, item[2]))
+			} else if (top.ord !== ord) {
+				// Тот же отступ, но другой маркер — это другой список:
+				// продолжать нумерацию чужого было бы враньём.
+				out.push('</li>', top.ord ? '</ol>' : '</ul>')
+				open[open.length - 1] = { indent, ord }
+				out.push(tag(ord, item[2]))
+			} else out.push('</li>')
+			out.push(`<li>${renderInline(item[3]!)}`)
+			continue
+		}
+
+		const head = HEAD.exec(line)
+		if (head) {
+			flushPara()
+			closeLists(0)
+			out.push(`<div class="mm-h" data-l="${head[1]!.length}">${renderInline(head[2]!)}</div>`)
+			continue
+		}
+
+		if (!line.trim()) {
+			flushPara()
+			closeLists(0)
+			continue
+		}
+		// Вдвинутая строка после пункта — его продолжение, а не новый абзац:
+		// то же правило, что и в разборе карты.
+		if (open.length && /^\s/.test(line)) {
+			out.push(`<div class="mm-cont">${renderInline(line.trim())}</div>`)
+			continue
+		}
+		flushPara()
+		closeLists(0)
+		para.push(line)
+	}
+	flushPara()
+	closeLists(0)
+	return out.join('')
+}

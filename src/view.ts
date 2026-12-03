@@ -1,4 +1,4 @@
-import { renderInline } from './inline.ts'
+import { renderBlocks, renderInline } from './inline.ts'
 import { findAnchor, STICKY_W } from './md.ts'
 import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
@@ -503,6 +503,9 @@ export class View {
 					span.dataset.src = n.text
 					// В коде разметки нет: звёздочка там звёздочка, а не курсив.
 					if (b.kind === 'code') span.textContent = n.text
+					// Тело стикера — кусок документа, а не подпись: в нём
+					// значат и заголовок, и вложенный список.
+					else if (b.kind === 'sticky') span.innerHTML = renderBlocks(n.text)
 					else span.innerHTML = renderInline(n.text)
 					// Размер узла считается замером, а картинка приходит позже
 					// сети: без повторной раскладки узел так и остался бы
@@ -511,6 +514,18 @@ export class View {
 						img.addEventListener('load', () => this.relayout(true), { once: true })
 					}
 				}
+				// «Показать целиком» — настоящая кнопка внутри листа: по ней
+				// нажимают, и отличить нажатие по псевдоэлементу от нажатия
+				// по самому стикеру было бы нечем. Видна она только когда
+				// текст обрезан, и решает это стиль, а не эта ветка.
+				if (b.kind === 'sticky' && !el.querySelector('.mm-more')) {
+					const more = document.createElement('span')
+					more.className = 'mm-more'
+					more.contentEditable = 'false'
+					more.textContent = 'показать целиком'
+					el.appendChild(more)
+				}
+
 				// Кружок сворачивания — тоже настоящий элемент, и по той же
 				// причине, что галочка: нажатие по псевдоэлементу приходит
 				// на сам узел, и отличить его от нажатия по узлу нечем.
@@ -726,6 +741,19 @@ export class View {
 				el.style.width = `${n.w}px`
 				el.style.height = `${n.h}px`
 			}
+		}
+
+		// Стикер выше предела обрезается, и об этом надо сказать: без метки
+		// обрез выглядел бы как потерянный текст. Спрашиваем сам браузер —
+		// после записи высоты `scrollHeight` и есть полная высота текста.
+		for (const b of this.doc.blocks) {
+			if (b.kind !== 'sticky') continue
+			const n = b.nodes[0]
+			const el = n && this.els.get(n.uid)
+			if (!el) continue
+			el.style.height = `${n.h}px`
+			if (el.scrollHeight > el.clientHeight + 1) el.dataset.clip = '1'
+			else delete el.dataset.clip
 		}
 
 		this.paintDeco()

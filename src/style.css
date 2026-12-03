@@ -2004,6 +2004,35 @@ kbd {
 	display: block;
 }
 
+/* Тело обрезанного стикера показывается этим же окном, поэтому и блочная
+   разметка здесь должна выглядеть разметкой, а не браузерным умолчанием. */
+.mm-note .mm-h {
+	margin: 0 0 4px;
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.mm-note .mm-p,
+.mm-note .mm-cont,
+.mm-note ul,
+.mm-note ol {
+	margin: 0 0 6px;
+}
+
+.mm-note ul,
+.mm-note ol {
+	padding-left: 20px;
+}
+
+.mm-note li > ul,
+.mm-note li > ol {
+	margin-bottom: 0;
+}
+
+.mm-note > :last-child {
+	margin-bottom: 0;
+}
+
 .mm-note p {
 	margin: 0 0 8px;
 }
@@ -2134,6 +2163,84 @@ kbd {
 
 .mm-node[data-kind="sticky"] .mm-text {
 	color: var(--sticky-ink);
+	display: block;
+	width: 100%;
+	/* Переносы внутри тела расставляет блочная разметка, а не пробелы
+	   в исходнике: с `pre-wrap` каждый разрыв строки шёл бы дважды. */
+	white-space: normal;
+}
+
+/* Заголовок внутри листа отличается от текста весом, а не кеглем: шесть
+   размеров на листке в двести шестьдесят пикселей различить нельзя,
+   а первый уровень от третьего — нужно. */
+.mm-node[data-kind="sticky"] .mm-h {
+	font-weight: 600;
+	margin: 0 0 4px;
+}
+
+.mm-node[data-kind="sticky"] .mm-h[data-l="1"],
+.mm-node[data-kind="sticky"] .mm-h[data-l="2"] {
+	font-size: 15px;
+}
+
+.mm-node[data-kind="sticky"] .mm-p + .mm-h,
+.mm-node[data-kind="sticky"] ul + .mm-h,
+.mm-node[data-kind="sticky"] ol + .mm-h {
+	margin-top: 8px;
+}
+
+.mm-node[data-kind="sticky"] .mm-p {
+	margin: 0 0 4px;
+}
+
+.mm-node[data-kind="sticky"] .mm-cont {
+	margin: 0 0 4px;
+	opacity: 0.85;
+}
+
+.mm-node[data-kind="sticky"] ul,
+.mm-node[data-kind="sticky"] ol {
+	margin: 0 0 4px;
+	padding-left: 20px;
+}
+
+.mm-node[data-kind="sticky"] li {
+	margin: 1px 0;
+}
+
+/* Вложенный список не отбивается сверху: он продолжение своего пункта. */
+.mm-node[data-kind="sticky"] li > ul,
+.mm-node[data-kind="sticky"] li > ol {
+	margin-bottom: 0;
+}
+
+.mm-node[data-kind="sticky"] .mm-text > :last-child {
+	margin-bottom: 0;
+}
+
+/* Обрез. Текст уходит под размывку цвета самой бумаги — так видно, что он
+   не кончился, а спрятан, и не нужна ни рамка, ни многоточие. */
+.mm-node[data-kind="sticky"] {
+	overflow: hidden;
+}
+
+.mm-node[data-kind="sticky"] .mm-more {
+	display: none;
+}
+
+.mm-node[data-kind="sticky"][data-clip="1"] .mm-more {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	display: block;
+	padding: 18px 14px 8px;
+	background: linear-gradient(to bottom, transparent, var(--sfill) 55%);
+	color: var(--sticky-ink);
+	font-size: 11px;
+	text-align: right;
+	text-decoration: underline;
+	cursor: pointer;
 }
 
 /* Выделение не перекрашивает бумагу: цвет стикера — его содержание,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { docName, escapeHtml, renderInline, safeHref, stripLink, toggleWrap } from '../src/inline.ts'
+import { docName, escapeHtml, renderBlocks, renderInline, safeHref, stripLink, toggleWrap } from '../src/inline.ts'
 import { History } from '../src/history.ts'
 import { parseDoc, serializeDoc } from '../src/md.ts'
 import { PALETTE, colorFromFill, swatchOf } from '../src/palette.ts'
@@ -219,4 +219,63 @@ test('у картинки тегом размер только числом', ()
 test('картинка тегом с чужой схемой остаётся текстом', () => {
 	const out = renderInline('<img src="javascript:alert(1)">')
 	assert.ok(!out.includes('<img'), out)
+})
+
+// ───────────────────────────── блочная разметка ──────────────────────────────
+
+test('блоки: заголовок, список, абзац', () => {
+	const h = renderBlocks('### Маркетинг\n- раз\n- два\n\nабзац')
+	assert.match(h, /<div class="mm-h" data-l="3">Маркетинг<\/div>/)
+	assert.match(h, /<ul><li>раз<\/li><li>два<\/li><\/ul>/)
+	assert.match(h, /<div class="mm-p">абзац<\/div>/)
+})
+
+test('вложенный список лежит ВНУТРИ своего пункта', () => {
+	// Главное свойство: второй уровень — ребёнок пункта, а не его сосед.
+	// Сосед выглядел бы так же, пока у списка нет нумерации, и разошёлся бы
+	// на первом же `<ol>`.
+	const h = renderBlocks('1. раз\n2. два\n   1. вложенный\n3. три')
+	assert.match(h, /<li>два<ol start="1"><li>вложенный<\/li><\/ol><\/li>/)
+	// Вложенный закрылся вместе со своим пунктом, и только потом пошёл «три».
+	assert.match(h, /<\/ol><\/li><li>три<\/li><\/ol>$/)
+})
+
+test('нумерация начинается с написанного числа', () => {
+	assert.match(renderBlocks('5. пятый'), /<ol start="5">/)
+})
+
+test('тот же отступ с другим маркером — другой список', () => {
+	const h = renderBlocks('- маркер\n1. номер')
+	assert.match(h, /<\/ul><ol start="1">/)
+})
+
+test('разметка внутри пункта остаётся строчной', () => {
+	assert.match(renderBlocks('- **жирно** и `код`'), /<li><b>жирно<\/b> и <code>код<\/code><\/li>/)
+})
+
+test('вдвинутая строка продолжает пункт, а не начинает абзац', () => {
+	const h = renderBlocks('- пункт\n  продолжение')
+	assert.match(h, /<div class="mm-cont">продолжение<\/div>/)
+	assert.ok(!h.includes('mm-p'), h)
+})
+
+test('теги в тексте стикера не доезжают до страницы', () => {
+	// Тело стикера попадает в разметку страницы, и путь сюда такой же,
+	// как у подписи узла: сначала экранирование, потом свои теги.
+	const h = renderBlocks('- <img src=x onerror=alert(1)>')
+	assert.ok(!h.includes('<img'), h)
+	assert.match(h, /&lt;img/)
+})
+
+test('пустой текст даёт пустую разметку', () => {
+	assert.equal(renderBlocks(''), '')
+	assert.equal(renderBlocks('\n\n'), '')
+})
+
+test('все теги списков закрываются', () => {
+	const h = renderBlocks('- a\n  - b\n    - c\n- d')
+	const open = (h.match(/<ul>/g) ?? []).length
+	const close = (h.match(/<\/ul>/g) ?? []).length
+	assert.equal(open, close)
+	assert.equal((h.match(/<li>/g) ?? []).length, (h.match(/<\/li>/g) ?? []).length)
 })
