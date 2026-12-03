@@ -499,10 +499,11 @@ test('проза без единого блока никуда не девает
 
 // ───────────────────────── цвет ветки карты ──────────────────────────────────
 
-test('карта: цвет ветки ездит комментарием и наследуется поддеревом', () => {
-	// У пункта списка нет атрибутов, поэтому носитель — комментарий HTML:
+test('карта: цвет ветки ездит магическим комментарием и наследуется поддеревом', () => {
+	// У пункта списка нет атрибутов, поэтому носитель — комментарий HTML
+	// с пространством имён, как «магические комментарии» markmap:
 	// в GitHub и Obsidian он невидим, для нас это данные.
-	const src = ['# t', '', '- Идея <!--c:sage-->', '  - Ветка', '- Другая'].join('\n')
+	const src = ['# t', '', '- Идея <!-- mm: color=sage -->', '  - Ветка', '- Другая'].join('\n')
 	const k = kidsOf(parseDoc(src).blocks[0]!)
 	assert.equal(k[0]!.text, 'Идея')
 	assert.equal(k[0]!.color, 'sage')
@@ -510,31 +511,31 @@ test('карта: цвет ветки ездит комментарием и н�
 	// иначе метка дублировалась бы на каждой строке поддерева.
 	assert.equal(k[0]!.children[0]!.color, undefined)
 	assert.equal(k[1]!.color, undefined)
-	assert.match(roundTrip(src), /- Идея <!--c:sage-->/)
+	assert.match(roundTrip(src), /- Идея <!-- mm: color=sage -->/)
 })
 
 test('карта: цвет уживается с галочкой и с продолжением пункта', () => {
-	const src = ['# t', '', '- [x] Сделать <!--c:clay-->', '  вторая строка'].join('\n')
+	const src = ['# t', '', '- [x] Сделать <!-- mm: color=clay -->', '  вторая строка'].join('\n')
 	const n = kidsOf(parseDoc(src).blocks[0]!)[0]!
 	assert.equal(n.text, 'Сделать\nвторая строка')
 	assert.equal(n.checked, true)
 	assert.equal(n.color, 'clay')
 	// Метка остаётся на первой строке: продолжение — это текст пункта.
-	assert.match(roundTrip(src), /- \[x\] Сделать <!--c:clay-->\n {6}вторая строка/)
+	assert.match(roundTrip(src), /- \[x\] Сделать <!-- mm: color=clay -->\n {6}вторая строка/)
 })
 
 test('карта: узел без цвета метки не пишет', () => {
-	assert.ok(!/<!--c:/.test(roundTrip(['# t', '', '- Идея', '  - Ветка'].join('\n'))))
+	assert.ok(!/<!-- mm:/.test(roundTrip(['# t', '', '- Идея', '  - Ветка'].join('\n'))))
 })
 
 test('карта: произвольный цвет тоже переживает круг', () => {
-	const src = ['# t', '', '- Идея <!--c:#a84f32-->'].join('\n')
+	const src = ['# t', '', '- Идея <!-- mm: color=#a84f32 -->'].join('\n')
 	assert.equal(kidsOf(parseDoc(src).blocks[0]!)[0]!.color, '#a84f32')
-	assert.match(roundTrip(src), /<!--c:#a84f32-->/)
+	assert.match(roundTrip(src), /<!-- mm: color=#a84f32 -->/)
 })
 
 test('карта: пунктирная линия ветки ездит той же меткой', () => {
-	const src = ['# t', '', '- Идея', '  - Догадка <!--e:dash-->', '  - Факт'].join('\n')
+	const src = ['# t', '', '- Идея', '  - Догадка <!-- mm: line=dash -->', '  - Факт'].join('\n')
 	const b = parseDoc(src).blocks[0]!
 	const kid = kidsOf(b)[0]!
 	const wire = (name: string) => b.edges.find((e) => e.to.text === name)!.style
@@ -543,16 +544,16 @@ test('карта: пунктирная линия ветки ездит той �
 	// Сплошная — по умолчанию, и метки у неё нет.
 	assert.equal(wire('Факт'), 'solid')
 	const out = roundTrip(src)
-	assert.match(out, /- Догадка <!--e:dash-->/)
+	assert.match(out, /- Догадка <!-- mm: line=dash -->/)
 	assert.match(out, /- Факт$/m)
 })
 
-test('карта: цвет и линия уживаются на одной строке', () => {
-	const src = ['# t', '', '- Риски <!--c:clay--> <!--e:thick-->'].join('\n')
+test('карта: цвет и линия едут одной меткой, а не двумя', () => {
+	const src = ['# t', '', '- Риски <!-- mm: color=clay line=thick -->'].join('\n')
 	const b = parseDoc(src).blocks[0]!
 	const n = kidsOf(b)[0]!
 	assert.equal(n.text, 'Риски')
 	assert.equal(n.color, 'clay')
 	assert.equal(b.edges.find((e) => e.to === n)!.style, 'thick')
-	assert.match(roundTrip(src), /- Риски <!--c:clay--> <!--e:thick-->/)
+	assert.match(roundTrip(src), /- Риски <!-- mm: color=clay line=thick -->/)
 })

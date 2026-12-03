@@ -75,17 +75,24 @@ const BULLET = /^(\s*)[-*+]\s+(.*)$/
 const TASK = /^\[([ xX])\]\s+(.*)$/
 
 /**
- * `- Разработка <!--c:sage-->` — цвет ветки, заданный руками.
+ * `- Риски <!-- mm: color=clay line=thick -->` — свойства ветки, которым
+ * в списке негде лежать: у пункта нет ни атрибутов, ни директив.
  *
- * У пункта списка нет ни атрибутов, ни директив, поэтому носителем служит
- * комментарий HTML: в markdown он законен, в GitHub и Obsidian невидим,
- * а для нас это данные. Та же граница, что у `%% pos` внутри mermaid.
+ * Носитель — комментарий HTML: в markdown он законен, в GitHub и Obsidian
+ * невидим, а для нас это данные. Та же граница, что у `%% pos` внутри
+ * mermaid.
+ *
+ * Форма взята у markmap, где тот же приём называется «магическим
+ * комментарием» (`<!-- markmap: fold -->` на пункте списка). Пространство
+ * имён и `ключ=значение` вместо короткого `<!--c:clay-->` стоят нескольких
+ * лишних знаков, но читаются без документации, не сталкиваются с чужим
+ * комментарием в чужом документе и оставляют место следующим ключам.
  */
-const MARK = /\s*<!--\s*([ce]):([\w#-]+)\s*-->\s*$/
+const MARK = /\s*<!--\s*mm:\s*([^>]*?)\s*-->\s*$/
 
-/** `e:` — начертание линии к родителю. Сплошная метки не пишет: она по умолчанию. */
+/** `line=` — начертание линии к родителю. Сплошная метки не пишет: она по умолчанию. */
 const WIRE: Record<string, EdgeStyle> = { dash: 'dashed', thick: 'thick' }
-const WIRE_MARK: Partial<Record<EdgeStyle, string>> = { dashed: ' <!--e:dash-->', thick: ' <!--e:thick-->' }
+const WIRE_MARK: Partial<Record<EdgeStyle, string>> = { dashed: 'line=dash', thick: 'line=thick' }
 
 function indentWidth(s: string): number {
 	let n = 0
@@ -118,16 +125,22 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		const parent = stack[stack.length - 1]!.node
 
 		let text = m[2]!.trim()
-		// Метки снимаются до разбора галочки: они стоят в конце строки
-		// и иначе уехали бы в текст пункта. Их бывает несколько, поэтому
-		// снимаем справа налево, пока снимается.
+		// Метка снимается до разбора галочки: она стоит в конце строки
+		// и иначе уехала бы в текст пункта. Руками могли написать и две
+		// подряд, поэтому снимаем справа налево, пока снимается.
 		let tint = ''
 		let wire: EdgeStyle = 'solid'
 		for (;;) {
 			const mk = MARK.exec(text)
 			if (!mk) break
-			if (mk[1] === 'c') tint ||= mk[2]!
-			else wire = WIRE[mk[2]!] ?? wire
+			for (const pair of mk[1]!.split(/\s+/)) {
+				const eq = pair.indexOf('=')
+				if (eq < 0) continue
+				const key = pair.slice(0, eq)
+				const val = pair.slice(eq + 1)
+				if (key === 'color') tint ||= val
+				else if (key === 'line') wire = WIRE[val] ?? wire
+			}
 			text = text.slice(0, mk.index).trimEnd()
 		}
 		const task = TASK.exec(text)
@@ -632,10 +645,12 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 				const box = c.checked === undefined ? '' : c.checked ? '[x] ' : '[ ] '
 				// Метки уезжают в конец первой строки: продолжение пункта —
 				// это его текст, и служебному там не место.
-				const tint = c.color ? ` <!--c:${c.color}-->` : ''
-				const wire = WIRE_MARK[wireTo.get(c) ?? 'solid'] ?? ''
+				const props = [c.color ? `color=${c.color}` : '', WIRE_MARK[wireTo.get(c) ?? 'solid'] ?? '']
+					.filter(Boolean)
+					.join(' ')
+				const mark = props ? ` <!-- mm: ${props} -->` : ''
 				const [head, ...rest] = c.text.split('\n')
-				out.push(`${pad}- ${box}${head}${tint}${wire}`)
+				out.push(`${pad}- ${box}${head}${mark}`)
 				// Продолжение вдвигается до колонки текста, иначе при чтении
 				// оно станет отдельным пунктом.
 				for (const line of rest) out.push(`${pad}  ${box ? '    ' : ''}${line}`)
