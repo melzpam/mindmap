@@ -2676,8 +2676,6 @@ const ICON = {
 	del: '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>',
 	check: '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 10l2.5 2.5 5-5"/></svg>',
 	link: '<svg viewBox="0 0 20 20"><path d="M8 12a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4l-1 1M12 8a3 3 0 0 0-4 0l-3 3a3 3 0 0 0 4 4l1-1"/></svg>',
-	collapse: '<svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg>',
-	expand: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
 	align: '<svg viewBox="0 0 20 20"><path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/></svg>',
 }
 
@@ -2755,12 +2753,6 @@ function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
 			return btn('data-act="edit"', 'Править текст', ICON.edit)
 		case 'add':
 			return btn('data-act="add"', isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)', ICON.add)
-		case 'collapse':
-			return btn(
-				'data-act="fold"',
-				'Свернуть / развернуть (Space)',
-				n.collapsed ? ICON.expand : ICON.collapse
-			)
 		case 'narrower':
 			return btn('data-act="narrower"', 'Уже', '◂▸', false, 'wide')
 		case 'wider':
@@ -2861,7 +2853,7 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 			})
 		}
 	} else {
-		items.push(...nodeMenu(false))
+		items.push(...nodeMenu(false, n, b))
 	}
 	openMenu(anchor, items, (p) => onFoldPick(p, n, b))
 }
@@ -2875,6 +2867,7 @@ function onFoldPick(p: MenuPick, n: Node, b: Block) {
 	else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
 	else if (p.id === 'wire') setBranchWire(b, n, p.value as EdgeStyle)
 	else if (p.id === 'edit') startEdit(n, true)
+	else if (p.id === 'fold') toggleCollapse(n)
 	else if (p.id === 'dup') duplicate(n)
 	else if (p.id === 'copy') copySelection()
 	else if (p.id === 'del') deleteSelection()
@@ -2917,7 +2910,6 @@ function refreshCtx() {
 		board: b.board,
 		count: group.length,
 		manual: !!b.manual,
-		children: n.children.length > 0,
 		coarse: coarse(),
 	}
 
@@ -2955,17 +2947,32 @@ function askLink(n: Node) {
 		return
 	}
 	const p = view.nodeTopScreen(n)
+	// Список соседних документов нужен до разметки: кнопка, которая умеет
+	// только ответить «выбирать нечего», — это та же серая кнопка, которой нет
+	// в рельсе. Нечего выбирать — нет и кнопки, остаётся поле.
+	const others = store.lib.docs.filter((d) => d.id !== store.lib.current)
 	// Поле текстовое, а не `url`: адресом тут бывает и соседний документ
 	// (`Разбор.md`), а он никакому url не соответствует.
+	//
+	// Кнопка названа местом, откуда берёт: «Документ ▾» рядом с полем читался
+	// переключателем рода ссылки — будто выбираешь между адресом и документом,
+	// а набранное в поле пропадёт. «Из библиотеки» обещает ровно то, что делает:
+	// показывает список и вставляет оттуда имя.
 	ctx.innerHTML =
 		'<input class="ctx-input" type="text" placeholder="https://… или Документ.md" spellcheck="false">' +
-		'<button data-act="link-doc" class="wide">Документ ▾</button>' +
+		(others.length
+			? '<button data-act="link-doc" class="wide" title="Имя соседнего документа — из списка">Из библиотеки ▾</button>'
+			: '') +
 		'<button data-act="link-ok" class="wide">ОК</button>'
 	if (p) place(p.x, p.y)
 	const input = ctx.querySelector('input')!
 	input.focus()
 	const commit = () => {
-		const href = input.value.trim()
+		// Пробелы — в `%20`: с ними внутри круглых скобок ссылка перестаёт быть
+		// ссылкой и у нас, и в любой читалке, а имена документов с пробелом —
+		// обычное дело. Поле при этом показывает имя как есть, человеку
+		// читать `%20` незачем.
+		const href = input.value.trim().replace(/ /g, '%20')
 		if (href) {
 			mutate(() => {
 				n.text = `[${n.text}](${href})`
@@ -2980,16 +2987,13 @@ function askLink(n: Node) {
 	})
 	ctx.querySelector('[data-act="link-ok"]')!.addEventListener('click', commit)
 	// Имя соседнего документа набирать руками незачем: библиотека знает их все.
-	const pickDoc = ctx.querySelector('[data-act="link-doc"]') as HTMLElement
-	pickDoc.addEventListener('click', () => {
-		const others = store.lib.docs.filter((d) => d.id !== store.lib.current)
-		if (!others.length) {
-			flash('Других документов в библиотеке нет')
-			return
-		}
+	// В подсказке строки — то, что уйдёт в файл: по ней сразу видно, что выбор
+	// даёт имя файла, а не какой-то внутренний «документ».
+	const pickDoc = ctx.querySelector('[data-act="link-doc"]') as HTMLElement | null
+	pickDoc?.addEventListener('click', () => {
 		openMenu(
 			pickDoc,
-			others.map((d) => ({ kind: 'cmd' as const, id: d.id, title: d.title })),
+			others.map((d) => ({ kind: 'cmd' as const, id: d.id, title: d.title, hint: `${d.title}.md` })),
 			(hit) => {
 				const d = store.lib.docs.find((x) => x.id === hit.id)
 				if (!d) return
@@ -3198,12 +3202,25 @@ function renameBlockAt(el: HTMLElement, b: Block) {
  * «…» в панели и правый клик — это один и тот же вопрос, заданный двумя
  * способами. Свойства схемы целиком сюда не входят: они у её заголовка.
  */
-function nodeMenu(withDelete: boolean): MenuItem[] {
-	const items: MenuItem[] = [
+function nodeMenu(withDelete: boolean, n: Node, b: Block): MenuItem[] {
+	const items: MenuItem[] = []
+	// Свёртка ветки живёт здесь, а не кнопкой на панели: почему — в `panel.ts`.
+	// Словом она и называет себя сама, а кнопка называлась значком, который
+	// в свёрнутом виде был тем же плюсом, что и «добавить».
+	if (b.kind === 'mindmap' && n.children.length) {
+		items.push({
+			kind: 'cmd',
+			id: 'fold',
+			title: n.collapsed ? 'Развернуть ветку' : 'Свернуть ветку',
+			hint: 'Space',
+		})
+		items.push({ kind: 'rule' })
+	}
+	items.push(
 		{ kind: 'cmd', id: 'edit', title: 'Править', hint: 'F2' },
 		{ kind: 'cmd', id: 'copy', title: 'Копировать', hint: '⌘C' },
-		{ kind: 'cmd', id: 'dup', title: 'Дублировать', hint: '⌘D' },
-	]
+		{ kind: 'cmd', id: 'dup', title: 'Дублировать', hint: '⌘D' }
+	)
 	if (withDelete) {
 		items.push({ kind: 'rule' })
 		items.push({ kind: 'cmd', id: 'del', title: 'Удалить', hint: '⌫', danger: true })
@@ -3231,7 +3248,7 @@ canvas.addEventListener('contextmenu', (e) => {
 	// относится меню.
 	if (!selection.includes(n)) select(n)
 	const b = blockOf(n)
-	if (b) openMenu(at, nodeMenu(true), (p) => onFoldPick(p, n, b))
+	if (b) openMenu(at, nodeMenu(true, n, b), (p) => onFoldPick(p, n, b))
 })
 
 function place(cxPx: number, cyPx: number) {
@@ -3991,6 +4008,15 @@ cmds.add(
 		run: copyBlockLink,
 	},
 	// Первые настоящие `when`: в схеме сворачивать нечего, дерева там нет.
+	{
+		id: 'fold',
+		title: 'Свернуть ветку',
+		keys: 'Space',
+		alt: 'развернуть раскрыть спрятать детей',
+		on: () => !!selected?.collapsed,
+		when: () => !!selected?.children.length && blockOf(selected)?.kind === 'mindmap',
+		run: () => selected && toggleCollapse(selected),
+	},
 	{
 		id: 'fold-all',
 		title: 'Свернуть все ветки',

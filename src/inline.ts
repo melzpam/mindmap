@@ -90,8 +90,28 @@ export function renderInline(src: string): string {
  * значило бы угадывать за человека.
  */
 export function docName(href: string): string {
-	const h = href.trim().replace(/^\.\//, '')
+	const h = unescapeHref(href.trim()).replace(/^\.\//, '')
 	return /^[^/\\#?:]+\.md$/i.test(h) ? h.slice(0, -3) : ''
+}
+
+/**
+ * Процентные последовательности обратно в буквы.
+ *
+ * Пробел внутри круглых скобок разрывает ссылку — `[Ветка](Запуск проекта.md)`
+ * не считает ссылкой ни наша разметка, ни GitHub, ни Obsidian, — поэтому
+ * в файл пробел уходит как `%20`. Имя документа — то, что получается обратно:
+ * иначе в библиотеке искали бы «Запуск%20проекта».
+ *
+ * Битую последовательность возвращаем как есть: `decodeURIComponent` на ней
+ * бросает, а ссылка с одиноким процентом — всё ещё ссылка.
+ */
+function unescapeHref(h: string): string {
+	if (!h.includes('%')) return h
+	try {
+		return decodeURIComponent(h)
+	} catch {
+		return h
+	}
 }
 
 /**

@@ -6,7 +6,6 @@ const sel = (p: Partial<Sel> = {}): Sel => ({
 	kind: 'mindmap',
 	count: 1,
 	manual: false,
-	children: false,
 	coarse: false,
 	...p,
 })
@@ -34,11 +33,14 @@ test('выравнивание появляется от двух выделен
 	assert.ok(panelSlots(sel({ kind: 'flow', count: 2 })).includes('fold:arrange'))
 })
 
-test('свернуть предлагают только там, где есть что сворачивать', () => {
-	assert.ok(!panelSlots(sel({ children: false })).includes('collapse'))
-	assert.ok(panelSlots(sel({ children: true })).includes('collapse'))
-	// В схеме дерева нет, и сворачивать нечего даже при связях.
-	assert.ok(!panelSlots(sel({ kind: 'flow', children: true })).includes('collapse'))
+test('свёртки ветки на панели нет ни у одного блока', () => {
+	// Минус рядом с плюсом читался парой к нему — «добавить и убрать», — а
+	// у свёрнутого узла значок становился вторым таким же плюсом. Сворачивает
+	// кружок на самом узле: он показывает ещё и сколько узлов спрятано.
+	const kinds: Sel['kind'][] = ['mindmap', 'flow', 'board', 'gantt', 'sequence', 'table']
+	for (const kind of kinds) assert.ok(!panelSlots(sel({ kind })).includes('collapse'))
+	// Словом свёртка осталась названа — в «…».
+	assert.ok(panelSlots(sel()).includes('fold:extra'))
 })
 
 test('у Ганта отметки, у journey оценки, и одно другому не мешает', () => {
@@ -66,11 +68,9 @@ test('ни одна раскладка не длиннее предела', () =
 		for (const board of boards) {
 			for (const count of [1, 2, 5]) {
 				for (const manual of [false, true]) {
-					for (const children of [false, true]) {
-						for (const coarse of [false, true]) {
-							const n = buttons({ kind, board, count, manual, children, coarse }).length
-							worst = Math.max(worst, n)
-						}
+					for (const coarse of [false, true]) {
+						const n = buttons({ kind, board, count, manual, coarse }).length
+						worst = Math.max(worst, n)
 					}
 				}
 			}
