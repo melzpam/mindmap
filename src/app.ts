@@ -2,7 +2,7 @@ import './style.css'
 import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { cmds, rank, type Rankable } from './cmd.ts'
-import { openMenu, type MenuItem, type MenuPick } from './menu.ts'
+import { openMenu, place as placeBox, type MenuItem, type MenuPick } from './menu.ts'
 import { panelSlots, type Sel } from './panel.ts'
 import { addKind, railSlots, type RailSel } from './rail.ts'
 import { buildSvg, toPng } from './export.ts'
@@ -27,7 +27,7 @@ import {
 	findAnchor,
 	subtreeUids,
 } from './md.ts'
-import { escapeHtml, stripLink, toggleWrap } from './inline.ts'
+import { escapeHtml, renderInline, stripLink, toggleWrap } from './inline.ts'
 import { PALETTE, PALETTE_NAMES } from './palette.ts'
 import type { Block, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
 import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
@@ -141,6 +141,8 @@ function mutate(fn: () => void, mergeKey?: string) {
 }
 
 function applyDoc(next: Doc, fit = false) {
+	// Окно заметки держит номер блока, а в новом документе он уже про другое.
+	hideNote()
 	doc = next
 	selection = []
 	selected = null
@@ -1819,6 +1821,12 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
+	if (e.key === 'Escape' && noteAt !== null) {
+		e.preventDefault()
+		hideNote()
+		return
+	}
+
 	// Жест бросается первым делом: пока он идёт, остальные клавиши не к месту.
 	if (e.key === 'Escape' && cancelDrag()) {
 		e.preventDefault()
@@ -2657,6 +2665,96 @@ view.onBlockMenu = (i, el) => {
 		}
 	})
 }
+
+// ───────────────────────────── заметка блока ─────────────────────────────────
+
+/*
+ * Текст документа, не ставший ни схемой, ни узлом, раньше не доезжал до холста
+ * вовсе: в файле он сохранялся, а увидеть его оттуда было нельзя. Теперь он
+ * висит точкой у заголовка блока, рядом с которым написан, и открывается
+ * щелчком. Формат при этом не тронут ни на символ — строки лежат там же,
+ * где лежали, разбор только запомнил, чьи они.
+ *
+ * Идея из markmap, но привязка другая: у него карта одна и заметка садится
+ * на ближайший узел, а у нас документ это блоки, и «абзац после списка»
+ * относится к схеме целиком, а не к последнему её пункту.
+ */
+
+const noteBox = document.createElement('div')
+noteBox.className = 'mm-note'
+host.appendChild(noteBox)
+
+/** Какой блок сейчас раскрыт; нужно, чтобы повторный щелчок гасил окно. */
+let noteAt: number | null = null
+
+/**
+ * Заметка — кусок markdown, а не строка. Полного разбора здесь нет и не надо:
+ * абзацы и блоки кода покрывают почти всё, что в заметках оказывается,
+ * а таблица или цитата остаются строками со встроенной разметкой — читаемо.
+ */
+function noteHtml(src: string): string {
+	const lines = src.split('\n')
+	const out: string[] = []
+	let i = 0
+	while (i < lines.length) {
+		if (/^```/.test(lines[i]!.trim())) {
+			i++
+			const body: string[] = []
+			while (i < lines.length && !/^```/.test(lines[i]!.trim())) body.push(lines[i++]!)
+			if (i < lines.length) i++
+			out.push(`<pre>${escapeHtml(body.join('\n'))}</pre>`)
+			continue
+		}
+		const para: string[] = []
+		while (i < lines.length && lines[i]!.trim() && !/^```/.test(lines[i]!.trim())) para.push(lines[i++]!)
+		while (i < lines.length && !lines[i]!.trim()) i++
+		if (para.length) out.push(`<p>${para.map((l) => renderInline(l)).join('<br>')}</p>`)
+	}
+	return out.join('')
+}
+
+function hideNote() {
+	noteAt = null
+	noteBox.classList.remove('on')
+	noteBox.textContent = ''
+}
+
+function showNote(i: number, anchor: HTMLElement) {
+	if (noteAt === i) {
+		hideNote()
+		return
+	}
+	const note = doc.blocks[i]?.note
+	if (!note) return
+	noteAt = i
+	noteBox.innerHTML = noteHtml(note)
+	noteBox.classList.add('on')
+	// Место считает тот же `place`, что и у меню: окно у нижней кнопки
+	// не должно уезжать за экран, и решать это дважды незачем.
+	const r = anchor.getBoundingClientRect()
+	const m = noteBox.getBoundingClientRect()
+	const p = placeBox(
+		{ x: r.x, y: r.y, w: r.width, h: r.height },
+		{ w: m.width, h: m.height },
+		{ w: window.innerWidth, h: window.innerHeight }
+	)
+	noteBox.style.left = `${p.x}px`
+	noteBox.style.top = `${p.y}px`
+}
+
+view.onBlockNote = (i, el) => showNote(i, el)
+
+// Нажатие мимо закрывает окно. Слушаем на перехвате: слой заголовков гасит
+// всплытие, иначе щелчок по соседнему заголовку окна бы не закрыл.
+document.addEventListener(
+	'pointerdown',
+	(e) => {
+		const t = e.target as HTMLElement
+		if (noteAt === null || noteBox.contains(t) || t.classList.contains('mm-note-dot')) return
+		hideNote()
+	},
+	true
+)
 
 /**
  * Имя схемы правится на месте, как имя документа в библиотеке: окно браузера
