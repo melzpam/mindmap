@@ -3353,7 +3353,7 @@ function setSkin(v: 'dark' | 'light') {
 	localStorage.setItem('mm-skin', v)
 }
 
-function setTheme(v: 'card' | 'branch') {
+function setTheme(v: 'card' | 'branch' | 'classic') {
 	view.setTheme(v)
 	localStorage.setItem('mm-theme', v)
 }
@@ -3489,6 +3489,7 @@ function viewMenu() {
 			pickOf('theme', 'Оформление', view.theme, [
 				['card', 'карточки'],
 				['branch', 'ветки'],
+				['classic', 'классика'],
 			]),
 			pickOf('grow', 'Дерево', view.opts.vertical ? 'v' : 'h', [
 				['h', 'вбок'],
@@ -3570,6 +3571,7 @@ cmds.add(
 	{ id: 'skin:light', title: 'Шкура: светлая', run: () => setSkin('light') },
 	{ id: 'theme:card', title: 'Оформление: карточки', run: () => setTheme('card') },
 	{ id: 'theme:branch', title: 'Оформление: ветки', run: () => setTheme('branch') },
+	{ id: 'theme:classic', title: 'Оформление: классическое', run: () => setTheme('classic') },
 	{ id: 'grow:h', title: 'Дерево вбок', run: () => setGrow('h') },
 	{ id: 'grow:v', title: 'Дерево вниз', run: () => setGrow('v') },
 	{ id: 'lines:curvy', title: 'Связи кривыми', run: () => setLines('curvy') },
@@ -3933,7 +3935,7 @@ grip.addEventListener('pointerdown', (e) => {
 view.opts.vertical = localStorage.getItem('mm-grow') === 'v'
 view.opts.lines = (localStorage.getItem('mm-lines') as 'curvy' | 'angular') ?? 'curvy'
 view.setSkin((localStorage.getItem('mm-skin') as 'dark' | 'light') ?? 'dark')
-view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch') ?? 'card')
+view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch' | 'classic') ?? 'card')
 view.setMinimap((localStorage.getItem('mm-minimap') as 'auto' | 'on' | 'off') ?? 'auto')
 view.setDoc(doc)
 // На телефоне «вписать всё» ужимает девять схем до нечитаемого размера.

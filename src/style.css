@@ -2099,3 +2099,38 @@ kbd {
 	   не должна уезжать за экран из-за одной длинной команды. */
 	white-space: pre-wrap;
 }
+
+/* ── оформление «классическое» ─────────────────────────────────────────── */
+
+/* Главное в нём не подчёркивание, а то, что это одна линия: ветка приходит
+   в узел и продолжается под его подписью тем же цветом и той же толщиной,
+   а дальше из конца подчёркивания выходят ветки к детям. Поэтому карта
+   читается как ветка, вдоль которой написаны слова, а не как подписи,
+   соединённые линиями. Толщину и цвет кладёт `view` переменными. */
+.mm-host.theme-classic .mm-node[data-kind="mindmap"] {
+	min-height: 0;
+	padding: 1px 8px 2px;
+	border: none;
+	border-bottom: var(--bw, 2px) solid var(--branch);
+	border-radius: 0;
+	background: none;
+	color: var(--ink);
+	font: 500 15px/1.35 var(--font-sans);
+}
+
+/* Корень крупнее, но тоже на линии: отдельной карточкой он разорвал бы
+   ветку в самом начале. */
+.mm-host.theme-classic .mm-node[data-kind="mindmap"][data-depth="0"] {
+	font: 400 20px/1.25 var(--font-title);
+}
+
+@media (hover: hover) {
+	.mm-host.theme-classic .mm-node[data-kind="mindmap"]:hover {
+		background: var(--fill-hover);
+	}
+}
+
+.mm-host.theme-classic .mm-node[data-kind="mindmap"].selected {
+	background: var(--accent-tint);
+	outline: none;
+}

@@ -2,7 +2,7 @@ import { renderInline } from './inline.ts'
 import { findAnchor } from './md.ts'
 import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
-import { branchColor, branchWidth, swatchOf, type Skin } from './palette.ts'
+import { branchColor, branchWidth, classicWidth, swatchOf, type Skin } from './palette.ts'
 import { arrowHead, crossings, edgePorts, flowGeom, previewPath, treePath, type Pt } from './layout/edges.ts'
 import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
@@ -141,7 +141,7 @@ export class View {
 	cam: Camera = { x: 0, y: 0, z: 1 }
 	opts: LayoutOptions = { ...DEFAULTS }
 	/** Оформление карты: карточки или ветки без рамок. */
-	theme: 'card' | 'branch' = 'card'
+	theme: 'card' | 'branch' | 'classic' = 'card'
 	/** Шкура: светлая или тёмная бумага. Меняет только токены, не модель. */
 	skin: Skin = 'dark'
 
@@ -160,12 +160,16 @@ export class View {
 		this.relayout(true)
 	}
 
-	setTheme(t: 'card' | 'branch') {
+	setTheme(t: 'card' | 'branch' | 'classic') {
 		this.theme = t
 		this.host.classList.toggle('theme-branch', t === 'branch')
+		this.host.classList.toggle('theme-classic', t === 'classic')
 		// Текст без рамки занимает меньше места, поэтому и зазоры другие.
-		this.opts.gapX = t === 'branch' ? 72 : 56
-		this.opts.gapY = t === 'branch' ? 12 : 20
+		// У classic зазор по вертикали ещё меньше: подпись сидит на ветке,
+		// и лишний воздух разрывает её на отдельные строки.
+		const bare = t !== 'card'
+		this.opts.gapX = bare ? 72 : 56
+		this.opts.gapY = t === 'classic' ? 8 : bare ? 12 : 20
 		this.relayout(true)
 	}
 
@@ -445,8 +449,12 @@ export class View {
 				el.dataset.shape = n.shape
 				el.dataset.kind = b.kind
 				if (n.ganttTags?.includes('milestone')) el.dataset.shape = 'diamond'
-				if (b.kind === 'mindmap')
+				if (b.kind === 'mindmap') {
 					el.style.setProperty('--branch', handTone(n) ?? branchColor(n.branch, this.skin))
+					// Толщина подчёркивания в `classic` должна совпадать с толщиной
+					// входящей ветки: это одна линия, и разнобой видно сразу.
+					el.style.setProperty('--bw', `${classicWidth(n.depth)}px`)
+				}
 				const sw = swatchOf(n.color)
 				if (sw) {
 					el.dataset.color = '1'
@@ -1218,14 +1226,25 @@ export class View {
 					l.style.transform = `translate3d(${((g.x1 + g.x2) / 2).toFixed(1)}px, ${(g.y - 12).toFixed(1)}px, 0) translate(-50%, -50%)`
 				}
 			} else if (block.kind === 'mindmap') {
-				p.setAttribute('d', treePath(edge.from, edge.to, this.opts.vertical, this.opts.lines === 'angular'))
+				p.setAttribute(
+					'd',
+					treePath(
+						edge.from,
+						edge.to,
+						this.opts.vertical,
+						this.opts.lines === 'angular',
+						this.theme === 'classic'
+					)
+				)
 				// Цвет, выбранный руками, виден в обеих темах: в «карточках»
 				// линии иначе серые все до одной, и красить ветку было бы
 				// некуда. Толщина по глубине остаётся приметой «веток».
 				const hand = handTone(edge.to)
-				if (this.theme === 'branch') {
+				if (this.theme === 'branch' || this.theme === 'classic') {
 					p.style.stroke = hand ?? branchColor(edge.to.branch, this.skin)
-					p.style.strokeWidth = String(branchWidth(edge.to.depth))
+					p.style.strokeWidth = String(
+						this.theme === 'classic' ? classicWidth(edge.to.depth) : branchWidth(edge.to.depth)
+					)
 				} else if (hand) {
 					p.style.stroke = hand
 					p.style.strokeWidth = ''

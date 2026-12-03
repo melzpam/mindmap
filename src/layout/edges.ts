@@ -188,7 +188,15 @@ export function treePath(
 	parent: Node,
 	child: Node,
 	vertical = false,
-	angular = false
+	angular = false,
+	/**
+	 * `classic`: ветка входит не в середину грани, а в конец подчёркивания —
+	 * то есть в низ подписи. Тогда линия и подчёркивание читаются как одна
+	 * ветка, вдоль которой написаны слова, а не как подпись рядом с линией.
+	 * У вертикального дерева низ и есть направление роста, поэтому там
+	 * ничего не меняется.
+	 */
+	classic = false
 ): string {
 	const dir = child.side
 	// Горизонтальное и вертикальное дерево — одна и та же задача в повёрнутых
@@ -201,9 +209,9 @@ export function treePath(
 		: dir === 1
 			? parent.ax + parent.aw
 			: parent.ax
-	const across1 = vertical ? cx(parent) : cy(parent)
+	const across1 = vertical ? cx(parent) : classic ? parent.ay + parent.ah : cy(parent)
 	const along2 = vertical ? (dir === 1 ? child.ay : child.ay + child.ah) : dir === 1 ? child.ax : child.ax + child.aw
-	const across2 = vertical ? cx(child) : cy(child)
+	const across2 = vertical ? cx(child) : classic ? child.ay + child.ah : cy(child)
 
 	const pt = (a: number, b: number) => (vertical ? `${f(b)},${f(a)}` : `${f(a)},${f(b)}`)
 
