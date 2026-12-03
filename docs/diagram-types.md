@@ -1,4 +1,18 @@
-# Типы диаграмм и оформление: что брать из diagram-design
+# Типы диаграмм и оформление: что брать из diagram-design — ЧАСТИЧНО
+
+> **Сверено с кодом 2026-12-03.** Пункт 1 сделан: цвета названы по роли,
+> в `style.css` живут `--paper`, `--paper-2`, `--ink`, `--muted`, `--soft`,
+> `--rule`, `--rule-solid`, `--accent`, `--accent-tint`, `--link` — вся
+> таблица ниже, кроме `ink-strong`, который у нас зовётся `--sticky-ink`
+> по месту, где понадобился; контрастный контракт проверяется
+> `scripts/check-contrast.mjs` внутри `npm run check`. Пункт 2 сделан:
+> сетка строк и столбцов — [board.ts](../src/layout/board.ts), на ней стоят
+> `board`, `kanban`, `swimlane` и `table`.
+>
+> **Открыт пункт 3** — единственное незакрытое место во всех планах проекта:
+> разбор mermaid знает `sequenceDiagram` и flowchart (`LR`/`TB`/`TD`),
+> а `stateDiagram-v2`, `erDiagram` и `classDiagram` — нет. Пункт 4 (графики
+> и изометрия) так и остаётся «по запросу».
 
 Извлечено из [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design)
 (77k звёзд, 50 типов, «self-contained HTML + SVG, no shadows, no Mermaid slop»).
