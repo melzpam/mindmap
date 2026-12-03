@@ -14,7 +14,7 @@
  */
 
 export interface Sel {
-	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code'
+	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code' | 'sticky'
 	/** Разновидность доски: у journey вместо отметок оценки настроения. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
 	/** Сколько узлов той же схемы выделено. */

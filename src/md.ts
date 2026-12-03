@@ -90,6 +90,24 @@ const TASK = /^\[([ xX])\]\s+(.*)$/
  */
 const MARK = /\s*<!--\s*mm:\s*([^>]*?)\s*-->\s*$/
 
+/**
+ * Содержимое метки — в пары. Ключи здесь не толкуются: у пункта списка свой
+ * набор, у стикера свой, а правило записи и жалоба на его нарушение общие,
+ * иначе два места начнут расходиться в мелочах.
+ */
+function markPairs(body: string): { key: string; val: string }[] {
+	const out: { key: string; val: string }[] = []
+	for (const pair of body.split(/\s+/)) {
+		const eq = pair.indexOf('=')
+		if (eq < 0) {
+			if (pair) warn(`<!-- mm: ${pair} --> — свойство пишется как ключ=значение`)
+			continue
+		}
+		out.push({ key: pair.slice(0, eq), val: pair.slice(eq + 1) })
+	}
+	return out
+}
+
 /*
  * Замечания разбора. Собираются в один список на документ, потому что
  * вопрос у человека один: «что из написанного мной не приняли». Молчать
@@ -145,14 +163,7 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		for (;;) {
 			const mk = MARK.exec(text)
 			if (!mk) break
-			for (const pair of mk[1]!.split(/\s+/)) {
-				const eq = pair.indexOf('=')
-				if (eq < 0) {
-					if (pair) warn(`<!-- mm: ${pair} --> — свойство пишется как ключ=значение`)
-					continue
-				}
-				const key = pair.slice(0, eq)
-				const val = pair.slice(eq + 1)
+			for (const { key, val } of markPairs(mk[1]!)) {
 				if (key === 'color') tint ||= val
 				else if (key === 'line') {
 					if (WIRE[val]) wire = WIRE[val]!
@@ -591,6 +602,24 @@ export function parseDoc(md: string): Doc {
 			continue
 		}
 
+		if (QUOTE.test(line)) {
+			const start = i
+			const raw: string[] = []
+			while (i < lines.length && QUOTE.test(lines[i]!)) raw.push(QUOTE.exec(lines[i++]!)![1]!)
+			const st = parseSticky(raw, heading, start, i)
+			if (st) {
+				st.srcTitle = heading ? headingAt : -1
+				blocks.push(st)
+				born(st)
+				heading = ''
+				headingAt = -1
+				continue
+			}
+			// Цитата без метки — проза, какой и была: уйдёт в заметку блока.
+			for (let k = start; k < i; k++) pending.push(lines[k]!)
+			continue
+		}
+
 		// Всё остальное — проза. Пустые строки держим только между строками
 		// текста: ведущие и хвостовые всё равно срежет `addNote`.
 		if (line.trim() || pending.length) pending.push(line)
@@ -661,6 +690,17 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 	if (b.kind === 'table') return serializeTable(b)
 	// Код возвращается дословно: в нём значим каждый пробел.
 	if (b.kind === 'code') return [`\`\`\`${b.lang ?? ''}`, ...(b.nodes[0]?.text ?? '').split('\n'), '```']
+	if (b.kind === 'sticky') {
+		const mark = ['kind=sticky']
+		if (b.color) mark.push(`color=${b.color}`)
+		if (b.at) mark.push(`at=${Math.round(b.at.x)},${Math.round(b.at.y)}`)
+		if (b.width) mark.push(`w=${b.width}`)
+		if (b.embed) mark.push('embed=yes')
+		// Тело возвращается дословно, как у кода: что человек написал внутри,
+		// то и остаётся, вместе с пустыми строками и своими отступами.
+		const body = (b.nodes[0]?.text ?? '').split('\n')
+		return [`> <!-- mm: ${mark.join(' ')} -->`, ...body.map((l) => (l ? `> ${l}` : '>'))]
+	}
 	if (b.kind === 'sequence') {
 		const out = ['```mermaid', 'sequenceDiagram']
 		for (const n of b.nodes) {
@@ -1249,6 +1289,104 @@ function parseCode(body: string[], lang: string, title: string, srcStart: number
 		srcTitle: -1,
 	}
 }
+
+// ───────────────────────────── стикер ───────────────────────────────────────
+
+/*
+ * Стикер — цитата с меткой:
+ *
+ *     > <!-- mm: kind=sticky color=plum at=1240,-320 -->
+ *     > ### Маркетинг
+ *     > 1. ASO, SEO
+ *
+ * Почему цитата, а не своя ограда и не свой заголовок — разбор целиком
+ * в docs/plan-sticky.md. Коротко: цитата рендерится везде и показывает там
+ * ровно то, чем является, комментарий в рендере невидим, а списки внутри
+ * остаются обычным markdown.
+ *
+ * Условие, без которого формат трогать нельзя: цитата БЕЗ метки остаётся
+ * прозой и уходит в заметку блока, как было. Ни один уже написанный документ
+ * от появления стикеров не меняет смысла.
+ */
+
+const QUOTE = /^ {0,3}>\s?(.*)$/
+/** Место: два числа через запятую без пробела — метка делится по пробелам. */
+const AT = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/
+
+export const STICKY_W = { min: 120, def: 260, max: 720 }
+
+/**
+ * Имя стикеру даёт первая строка тела: заголовок — его текстом, обычная
+ * строка — началом. Имя нужно не для вида: по нему блок ищут в ⌘K, его же
+ * показывают в режиме показа и по нему блок переименовывают.
+ */
+function stickyTitle(body: string[]): string {
+	const first = body.find((l) => l.trim()) ?? ''
+	const h = HEADING.exec(first.trim())
+	const t = (h ? h[2]! : first).trim().replace(/\s+/g, ' ')
+	if (!t) return 'Стикер'
+	return t.length > 40 ? `${t.slice(0, 40)}…` : t
+}
+
+/**
+ * Цитата → стикер, либо null, если это обычная цитата. `raw` — строки уже
+ * без `>`; метка обязана стоять первой строкой, иначе её пришлось бы искать
+ * по всему телу и находить в тексте, который метку просто цитирует.
+ */
+function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: number): Block | null {
+	const mk = MARK.exec(raw[0] ?? '')
+	if (!mk) return null
+	const pairs = markPairs(mk[1]!)
+	if (!pairs.some((p) => p.key === 'kind' && p.val === 'sticky')) {
+		warn('<!-- mm: … --> в цитате без kind=sticky — цитата осталась заметкой')
+		return null
+	}
+	let color = ''
+	let width: number | undefined
+	let at: { x: number; y: number } | undefined
+	let embed = false
+	for (const { key, val } of pairs) {
+		if (key === 'kind') continue
+		else if (key === 'color') {
+			if (swatchOf(val)) color = val
+			else warn(`<!-- mm: color=${val} --> — не знаю такого цвета`)
+		} else if (key === 'at') {
+			const m = AT.exec(val)
+			if (m) at = { x: +m[1]!, y: +m[2]! }
+			else warn(`<!-- mm: at=${val} --> — место пишется как at=x,y, без пробела`)
+		} else if (key === 'w') {
+			const n = Number(val)
+			if (Number.isFinite(n) && n > 0) width = clampW(n)
+			else warn(`<!-- mm: w=${val} --> — ширина пишется числом пикселей`)
+		} else if (key === 'embed') embed = val !== 'no'
+		else warn(`<!-- mm: ${key}=… --> — не знаю такого свойства`)
+	}
+	const body = raw.slice(1)
+	const n = makeNode(body.join('\n').replace(/^\n+|\s+$/g, ''), null, 'rect', 'sticky')
+	return {
+		kind: 'sticky',
+		title: heading || stickyTitle(body),
+		root: null,
+		nodes: [n],
+		edges: [],
+		dir: 'TD',
+		color,
+		width,
+		at,
+		embed,
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'list',
+		deco: [],
+		manual: false,
+		srcStart,
+		srcEnd,
+		srcTitle: -1,
+	}
+}
+
+export const clampW = (n: number) => Math.min(STICKY_W.max, Math.max(STICKY_W.min, Math.round(n)))
 
 // ───────────────────────────── таблица ──────────────────────────────────────
 

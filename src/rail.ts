@@ -20,7 +20,7 @@
  */
 
 export interface RailSel {
-	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code'
+	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code' | 'sticky'
 	/** Разновидность доски; у дорожек стоит и при kind: 'flow'. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
 	/** У выделенного узла есть родитель: значит, есть и сосед, и место над ним. */

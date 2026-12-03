@@ -66,5 +66,26 @@ for (const skin of ['dark', 'light']) {
 	}
 }
 
+/*
+ * Стикеры. Их цвета живут не в style.css, а в палитре: бумага стикера —
+ * тон, разбавленный белым, и один и тот же в обеих шкурах. Проверка поэтому
+ * читает palette.ts — иначе десять пар «бумага — чернила» остались бы
+ * единственным местом продукта, где контраст никто не меряет.
+ */
+const pal = readFileSync(new URL('../src/palette.ts', import.meta.url), 'utf8')
+const mix = Number(/STICKY_MIX = ([\d.]+)/.exec(pal)?.[1])
+const tones = [...pal.matchAll(/^\t(\w+): tint\('(#[0-9a-f]{6})'\)/gim)]
+const ink = parse(/--sticky-ink:\s*([^;]+);/.exec(css)[1].trim())
+if (!Number.isFinite(mix) || tones.length === 0) throw new Error('не прочитана палитра стикеров')
+
+console.log(`\nстикеры (чернила ${/--sticky-ink:\s*([^;]+);/.exec(css)[1].trim()}, доля тона ${mix})`)
+for (const [, name, hex] of tones) {
+	const paper = parse(hex).slice(0, 3).map((v) => v * mix + 255 * (1 - mix))
+	const r = ratio(paper, ink)
+	const ok = r >= 4.5
+	if (!ok) bad++
+	console.log(`  ${ok ? '✓' : '✗'} ${name.padEnd(12)} ${r.toFixed(2)}:1  (нужно 4.5 как текст)`)
+}
+
 console.log(bad === 0 ? '\nконтракт выполняется' : `\nнарушений: ${bad}`)
 process.exit(bad === 0 ? 0 : 1)

@@ -1,14 +1,15 @@
 import { renderInline } from './inline.ts'
-import { findAnchor } from './md.ts'
+import { findAnchor, STICKY_W } from './md.ts'
 import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
-import { branchColor, branchWidth, classicWidth, swatchOf, type Skin } from './palette.ts'
+import { branchColor, branchWidth, classicWidth, stickySwatch, swatchOf, type Skin } from './palette.ts'
 import { arrowHead, crossings, edgePorts, flowGeom, previewPath, treePath, type Pt } from './layout/edges.ts'
 import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
 import { layoutCode } from './layout/code.ts'
+import { layoutSticky } from './layout/sticky.ts'
 import { layoutTable } from './layout/table.ts'
 import type { Guide } from './layout/snap.ts'
 import { layoutTidy } from './layout/tidy.ts'
@@ -455,6 +456,16 @@ export class View {
 					// входящей ветки: это одна линия, и разнобой видно сразу.
 					el.style.setProperty('--bw', `${classicWidth(n.depth)}px`)
 				}
+				// Стикер: бумага, кромка и ширина. Ширина идёт переменной,
+				// а не инлайновым `width`, потому что замер его стирает —
+				// и стирать должен, иначе высота считалась бы по прошлой
+				// ширине; переменную из стилей он не трогает.
+				if (b.kind === 'sticky') {
+					const st = stickySwatch(b.color)
+					el.style.setProperty('--sfill', st.fill)
+					el.style.setProperty('--sstroke', st.stroke)
+					el.style.setProperty('--sw', `${b.width ?? STICKY_W.def}px`)
+				}
 				const sw = swatchOf(n.color)
 				if (sw) {
 					el.dataset.color = '1'
@@ -657,14 +668,19 @@ export class View {
 			else if (b.kind === 'board') r = layoutBoard(b)
 			else if (b.kind === 'table') r = layoutTable(b)
 			else if (b.kind === 'code') r = layoutCode(b)
+			else if (b.kind === 'sticky') r = layoutSticky(b)
 			else if (b.lanes?.length) {
 				// Схема с дорожками: колонки считаются как слои графа,
 				// а строки берутся из дорожек — это и есть swimlane.
 				assignFlowColumns(b)
 				r = layoutBoard(b)
 			} else r = layoutLayered(b, this.opts)
-			b.ox = -r.x
-			b.oy = cursorY - r.y
+			// Блок со своим местом выпадает из столбца: он стоит там, где его
+			// поставили, и следующий блок не должен его обходить — иначе
+			// отодвинутый вбок стикер оставлял бы в столбце дыру своей высоты.
+			const free = b.at
+			b.ox = -r.x + (free ? free.x : 0)
+			b.oy = (free ? free.y : cursorY) - r.y
 			for (const n of b.nodes) {
 				n.x += b.ox
 				n.y += b.oy
@@ -696,8 +712,8 @@ export class View {
 					d.y += b.oy
 				}
 			}
-			b.bounds = { x: 0, y: cursorY, w: r.w, h: r.h }
-			cursorY += r.h + BLOCK_GAP
+			b.bounds = { x: free ? free.x : 0, y: free ? free.y : cursorY, w: r.w, h: r.h }
+			if (!free) cursorY += r.h + BLOCK_GAP
 		}
 
 		// Гант сам назначает размеры: ширина полосы это длительность, а не текст.
@@ -831,6 +847,10 @@ export class View {
 		this.titleLayer.textContent = ''
 		this.doc?.blocks.forEach((b, i) => {
 			if (!b.title) return
+			// Имя стикера без своего `##` взято из первой строки тела — и над
+			// телом оно было бы эхом той же строки. Подпись получает только
+			// стикер, которому заголовок написали отдельно.
+			if (b.kind === 'sticky' && b.srcTitle < 0) return
 			const el = document.createElement('div')
 			el.className = 'mm-title'
 			el.dataset.block = String(i)
