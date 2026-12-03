@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from '../src/gesture.ts'
+import {
+	DOUBLE_TAP_MS,
+	LONG_PRESS_MS,
+	near,
+	pinchStep,
+	TOUCH_SLOP,
+	wheelStep,
+	type Pt,
+	type WheelLike,
+} from '../src/gesture.ts'
 
 /**
  * Щипок — единственное место, где из событий считается арифметика, а не
@@ -74,4 +83,80 @@ test('пороги: палец неточнее мыши, а долгое наж
 	// двойного тапа, второй тап будет не успевать и всё станет долгим.
 	assert.ok(TOUCH_SLOP > 5)
 	assert.ok(LONG_PRESS_MS > DOUBLE_TAP_MS)
+})
+
+/**
+ * Колесо. Четыре правила, и каждое — ответ на поломку, которую видно только
+ * на чужом железе: мышь вместо тачпада, Firefox вместо Chrome, Windows
+ * вместо macOS. Проверять их можно единственным способом — числами.
+ */
+
+const wheel = (p: Partial<WheelLike>): WheelLike => ({
+	deltaX: 0,
+	deltaY: 0,
+	deltaMode: 0,
+	ctrlKey: false,
+	altKey: false,
+	metaKey: false,
+	shiftKey: false,
+	...p,
+})
+
+test('колесо: обычная прокрутка — панорама в обратную сторону', () => {
+	const s = wheelStep(wheel({ deltaX: 30, deltaY: 50 }))
+	assert.deepEqual(s, { dx: -30, dy: -50, zoom: 0 })
+})
+
+test('колесо: Ctrl, Alt и Cmd — это масштаб, и панорамы при нём нет', () => {
+	for (const mod of ['ctrlKey', 'altKey', 'metaKey'] as const) {
+		const s = wheelStep(wheel({ deltaY: 5, deltaX: 7, [mod]: true }))
+		assert.equal(s.zoom, -0.05, mod)
+		assert.equal(s.dx, 0, mod)
+		assert.equal(s.dy, 0, mod)
+	}
+})
+
+test('колесо: шаг масштаба ограничен — щелчок мыши не отдаляет в разы', () => {
+	// Тачпад шлёт единицы и проходит как есть, мышь шлёт сотню за щелчок.
+	assert.equal(wheelStep(wheel({ deltaY: 4, ctrlKey: true })).zoom, -0.04)
+	const мышь = wheelStep(wheel({ deltaY: 100, ctrlKey: true }))
+	assert.equal(мышь.zoom, -0.1)
+	// Без предела множитель был бы 0.37 — холст прыгал бы в 2,7 раза.
+	assert.ok(Math.exp(мышь.zoom) > 0.9)
+	assert.equal(wheelStep(wheel({ deltaY: -100, ctrlKey: true })).zoom, 0.1)
+})
+
+test('колесо: строки и страницы приводятся к пикселям', () => {
+	// Firefox для мыши шлёт строки: три строки за щелчок, а не сотню пикселей.
+	const строки = wheelStep(wheel({ deltaY: 3, deltaMode: 1 }))
+	assert.equal(строки.dy, -120)
+	const страницы = wheelStep(wheel({ deltaY: 1, deltaMode: 2 }))
+	assert.equal(страницы.dy, -800)
+})
+
+test('колесо: нечисло в дельте не доходит до камеры', () => {
+	// Браузерное событие такого не принесёт — его `deltaY` объявлен `double`,
+	// и NaN отвергает сам конструктор. Это договор функции с нашим же кодом:
+	// зажим масштаба от NaN не спасает, `min` и `max` пропускают его насквозь.
+	for (const плохое of [NaN, Infinity, -Infinity]) {
+		const пан = wheelStep(wheel({ deltaX: плохое, deltaY: плохое }))
+		assert.ok(Number.isFinite(пан.dx) && Number.isFinite(пан.dy))
+		const зум = wheelStep(wheel({ deltaY: плохое, ctrlKey: true }))
+		assert.ok(Number.isFinite(зум.zoom))
+		assert.ok(Number.isFinite(Math.exp(зум.zoom)))
+	}
+})
+
+test('колесо: Shift переводит прокрутку вбок, но только если её нет', () => {
+	// Windows и Linux шлют вертикаль — переводим мы.
+	assert.deepEqual(wheelStep(wheel({ deltaY: 60, shiftKey: true })), { dx: -60, dy: 0, zoom: 0 })
+	// macOS перевела сама, и пришла горизонталь — второй раз не трогаем.
+	const мак = wheelStep(wheel({ deltaX: 60, deltaY: 0, shiftKey: true }))
+	assert.deepEqual(мак, { dx: -60, dy: 0, zoom: 0 })
+})
+
+test('колесо: Ctrl сильнее Shift — это всё ещё масштаб', () => {
+	const s = wheelStep(wheel({ deltaY: 5, shiftKey: true, ctrlKey: true }))
+	assert.equal(s.zoom, -0.05)
+	assert.equal(s.dx, 0)
 })

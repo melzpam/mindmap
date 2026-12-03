@@ -7,7 +7,15 @@ import { panelSlots, type Sel } from './panel.ts'
 import { addKind, railSlots, type RailSel } from './rail.ts'
 import { buildSvg, inlineImages, toPng } from './export.ts'
 import { outlineToMarkdown, parseOutline, toOpml, type Outline } from './outline.ts'
-import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
+import {
+	DOUBLE_TAP_MS,
+	LONG_PRESS_MS,
+	near,
+	pinchStep,
+	TOUCH_SLOP,
+	wheelStep,
+	type Pt,
+} from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
 import {
@@ -2053,9 +2061,11 @@ canvas.addEventListener(
 	'wheel',
 	(e) => {
 		e.preventDefault()
-		// Тачпад шлёт щипок как wheel с ctrlKey; обычная прокрутка — панорама.
-		if (e.ctrlKey || e.metaKey) view.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.01))
-		else view.panBy(-e.deltaX, -e.deltaY)
+		// Какое из двух движений это было, решает `wheelStep` — там же единицы,
+		// предел шага и защита от нечисла.
+		const step = wheelStep(e)
+		if (step.zoom !== 0) view.zoomAt(e.clientX, e.clientY, Math.exp(step.zoom))
+		else view.panBy(step.dx, step.dy)
 	},
 	{ passive: false }
 )
