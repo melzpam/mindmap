@@ -8,6 +8,7 @@ import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
+import { layoutTable } from './layout/table.ts'
 import type { Guide } from './layout/snap.ts'
 import { layoutTidy } from './layout/tidy.ts'
 import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect, Size } from './types.ts'
@@ -459,6 +460,10 @@ export class View {
 				// и красить по нему значило бы придумывать смысл, которого нет.
 				if (b.kind === 'mindmap') el.dataset.depth = String(Math.min(n.depth, 6))
 				else delete el.dataset.depth
+				// Шапку таблицы отличает только номер строки: стилям больше
+				// неоткуда узнать, что эта клетка в нулевой.
+				if (b.kind === 'table') el.dataset.row = String(n.lane ?? 0)
+				else delete el.dataset.row
 				// Галочка — отдельный элемент перед текстом: по ней кликают,
 				// а текст остаётся непрозрачным для мыши.
 				const wantBox = n.checked !== undefined
@@ -639,6 +644,7 @@ export class View {
 			else if (b.kind === 'sequence') r = layoutSequence(b)
 			else if (b.kind === 'gantt') r = layoutGantt(b)
 			else if (b.kind === 'board') r = layoutBoard(b)
+			else if (b.kind === 'table') r = layoutTable(b)
 			else if (b.lanes?.length) {
 				// Схема с дорожками: колонки считаются как слои графа,
 				// а строки берутся из дорожек — это и есть swimlane.

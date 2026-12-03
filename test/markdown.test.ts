@@ -557,3 +557,60 @@ test('карта: цвет и линия едут одной меткой, а н
 	assert.equal(b.edges.find((e) => e.to === n)!.style, 'thick')
 	assert.match(roundTrip(src), /- Риски <!-- mm: color=clay line=thick -->/)
 })
+
+// ───────────────────────────── таблица ───────────────────────────────────────
+
+const table = (...rows: string[]) => `# t\n\n${rows.join('\n')}\n`
+
+test('таблица: строки и колонки становятся ячейками', () => {
+	const d = parseDoc(table('| Что | Почему |', '|---|---|', '| раз | два |'))
+	const b = d.blocks[0]!
+	assert.equal(b.kind, 'table')
+	assert.equal(b.nodes.length, 4)
+	assert.deepEqual(
+		b.nodes.map((n) => [n.lane, n.col, n.text]),
+		[
+			[0, 0, 'Что'],
+			[0, 1, 'Почему'],
+			[1, 0, 'раз'],
+			[1, 1, 'два'],
+		]
+	)
+})
+
+test('таблица: разделитель сохраняется как был', () => {
+	// В нём записано выравнивание колонок, и переписывать его своими
+	// дефисами значило бы терять `:---:`.
+	const src = table('| а | б | в |', '|:---|:---:|---:|', '| 1 | 2 | 3 |')
+	assert.deepEqual(parseDoc(src).blocks[0]!.columns, [':---', ':---:', '---:'])
+	assert.match(roundTrip(src), /\| :--- \| :---: \| ---: \|/)
+})
+
+test('таблица: круг не меняет содержимого', () => {
+	const src = table('| Что | Почему |', '| --- | --- |', '| раз | два |', '| три | четыре |')
+	const out = roundTrip(src)
+	for (const word of ['Что', 'Почему', 'раз', 'два', 'три', 'четыре']) {
+		assert.match(out, new RegExp(word))
+	}
+	assert.equal(parseDoc(out).blocks[0]!.nodes.length, 6)
+})
+
+test('таблица: труба внутри ячейки не делит её', () => {
+	const d = parseDoc(table('| выражение |', '|---|', '| a \\| b |'))
+	assert.equal(d.blocks[0]!.nodes[1]!.text, 'a | b')
+	assert.match(roundTrip(table('| выражение |', '|---|', '| a \\| b |')), /a \\\| b/)
+})
+
+test('таблица: без разделителя это не таблица, а проза', () => {
+	// Иначе любая строка с трубой превращалась бы в блок.
+	const d = parseDoc(table('| просто текст |', 'и ещё строка'))
+	assert.equal(d.blocks.length, 0)
+})
+
+test('таблица: пустые ячейки не теряются', () => {
+	const src = table('| а | б |', '|---|---|', '| 1 |  |')
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(b.nodes.length, 4)
+	assert.equal(b.nodes[3]!.text, '')
+	assert.equal(norm(roundTrip(src)), norm(roundTrip(roundTrip(src))))
+})

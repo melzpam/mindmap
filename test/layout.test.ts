@@ -5,6 +5,7 @@ import { layoutBoard } from '../src/layout/board.ts'
 import { layoutGantt, parseDuration } from '../src/layout/gantt.ts'
 import { assignFlowColumns, layoutLayered } from '../src/layout/layered.ts'
 import { layoutSequence } from '../src/layout/sequence.ts'
+import { layoutTable } from '../src/layout/table.ts'
 import { layoutTidy } from '../src/layout/tidy.ts'
 import { parseDoc } from '../src/md.ts'
 import type { Block, LayoutOptions, Node } from '../src/types.ts'
@@ -344,4 +345,51 @@ test('sequence: сообщение самому себе помечается п
 	const b = flowBlock(['sequenceDiagram', '  A ->> A: сам себе'].join('\n'))
 	layoutSequence(b)
 	assert.equal(b.edges[0]!.selfLoop, true)
+})
+
+// ───────────────────────────── таблица ───────────────────────────────────────
+
+const tableBlock = (md: string): Block => sized(parseDoc(md).blocks[0]!, 80, 20)
+
+const TBL = ['# t', '', '| а | бб |', '|---|---|', '| 1 | 2 |', '| 3 | 4 |'].join('\n')
+
+test('таблица: клетки стоят встык, по сетке', () => {
+	const b = tableBlock(TBL)
+	const r = layoutTable(b)
+	const at = (lane: number, col: number) => b.nodes.find((n) => n.lane === lane && n.col === col)!
+	// Колонки одной ширины: все клетки одинаковы по замеру.
+	assert.equal(at(0, 1).x - at(0, 0).x, at(1, 1).x - at(1, 0).x)
+	// Строки идут подряд, без зазора между ними.
+	const h = at(1, 0).y - at(0, 0).y
+	assert.equal(at(2, 0).y - at(1, 0).y, h)
+	assert.equal(r.h, h * 3)
+})
+
+test('таблица: широкая клетка раздвигает свою колонку, а не все', () => {
+	const b = tableBlock(TBL)
+	const wide = b.nodes.find((n) => n.lane === 1 && n.col === 0)!
+	wide.w = 300
+	layoutTable(b)
+	const left = b.nodes.filter((n) => n.col === 0)
+	const right = b.nodes.filter((n) => n.col === 1)
+	// Все клетки первой колонки на одной вертикали, второй — тоже.
+	assert.equal(new Set(left.map((n) => n.x)).size, 1)
+	assert.equal(new Set(right.map((n) => n.x)).size, 1)
+	assert.ok(right[0]!.x > 300, `вторая колонка не отодвинулась: ${right[0]!.x}`)
+})
+
+test('таблица: шапка получает полосу, а границы — рамку', () => {
+	const b = tableBlock(TBL)
+	layoutTable(b)
+	assert.equal(b.deco.filter((d) => d.kind === 'band').length, 1)
+	assert.equal(b.deco.filter((d) => d.kind === 'frame').length, 1)
+	// Линий на одну меньше, чем строк и колонок: по краям рамка.
+	assert.equal(b.deco.filter((d) => d.kind === 'hline').length, 2)
+	assert.equal(b.deco.filter((d) => d.kind === 'vline').length, 1)
+})
+
+test('таблица: пустая ничего не рисует', () => {
+	const b = tableBlock(TBL)
+	b.nodes = []
+	assert.deepEqual(layoutTable(b), { x: 0, y: 0, w: 0, h: 0 })
 })

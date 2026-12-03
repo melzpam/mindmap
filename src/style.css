@@ -2055,3 +2055,29 @@ kbd {
 #app.presenting .slide-at {
 	display: block;
 }
+
+/* ── таблица ───────────────────────────────────────────────────────────── */
+
+/* Клетка — это подпись, а не карточка: ни рамки, ни заливки. Сетку рисует
+   раскладка линиями, и вторая рамка вокруг каждой клетки её бы забила. */
+.mm-node[data-kind="table"] {
+	border-color: transparent;
+	background: none;
+	border-radius: 0;
+}
+
+.mm-node[data-kind="table"][data-row="0"] {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+@media (hover: hover) {
+	.mm-node[data-kind="table"]:hover {
+		background: var(--fill-hover);
+	}
+}
+
+.mm-node[data-kind="table"].selected {
+	background: var(--accent-tint);
+	border-color: var(--accent);
+}

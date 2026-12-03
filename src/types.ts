@@ -120,7 +120,7 @@ export interface Edge {
 	hand?: { x: number; y: number }[]
 }
 
-export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt' | 'board'
+export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt' | 'board' | 'table'
 
 /**
  * Украшения блока: то, что рисуется помимо узлов и связей, — линии жизни

@@ -470,6 +470,19 @@ export function parseDoc(md: string): Doc {
 			continue
 		}
 
+		if (isTableStart(line, lines[i + 1])) {
+			const start = i
+			const body: string[] = []
+			while (i < lines.length && TABLE_ROW.test(lines[i]!)) body.push(lines[i++]!)
+			const tb = parseTable(body, heading || 'Таблица', start, i)
+			tb.srcTitle = heading ? headingAt : -1
+			blocks.push(tb)
+			born(tb)
+			heading = ''
+			headingAt = -1
+			continue
+		}
+
 		if (BULLET.test(line)) {
 			const start = i
 			const body: string[] = []
@@ -558,6 +571,7 @@ function fmtDate(t: number): string {
 }
 
 export function serializeBlock(b: Block, indent = '  '): string[] {
+	if (b.kind === 'table') return serializeTable(b)
 	if (b.kind === 'sequence') {
 		const out = ['```mermaid', 'sequenceDiagram']
 		for (const n of b.nodes) {
@@ -1114,6 +1128,101 @@ export function parseMermaidBlock(
 	if (/^kanban\b/i.test(head)) return parseKanban(body, title, srcStart, srcEnd)
 	if (/^journey\b/i.test(head)) return parseJourney(body, title, srcStart, srcEnd)
 	return parseFlow(body, title, srcStart, srcEnd)
+}
+
+// ───────────────────────────── таблица ──────────────────────────────────────
+
+/**
+ * Таблица markdown — это уже сетка со строками и колонками, и своего
+ * синтаксиса ей не нужно: заголовок, разделитель, строки. Поэтому она едет
+ * в файл как была и обратима без единой служебной записи.
+ *
+ * Узел здесь — ячейка: `lane` это строка (нулевая — шапка), `col` — колонка.
+ * Тот же приём, что у доски, поэтому и правка ячейки работает сама собой.
+ */
+const TABLE_ROW = /^\s*\|(.*)\|\s*$/
+const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/
+
+/** Разбить строку таблицы на ячейки. Экранированная `\|` ячейку не делит. */
+function tableCells(line: string): string[] {
+	const m = TABLE_ROW.exec(line)
+	const body = m ? m[1]! : line
+	const out: string[] = []
+	let cur = ''
+	for (let i = 0; i < body.length; i++) {
+		const ch = body[i]!
+		if (ch === '\\' && body[i + 1] === '|') {
+			cur += '|'
+			i++
+		} else if (ch === '|') {
+			out.push(cur.trim())
+			cur = ''
+		} else cur += ch
+	}
+	out.push(cur.trim())
+	return out
+}
+
+/** Таблица начинается здесь: строка с трубами, а под ней разделитель. */
+export function isTableStart(line: string, next: string | undefined): boolean {
+	return TABLE_ROW.test(line) && next !== undefined && TABLE_RULE.test(next) && next.includes('-')
+}
+
+function parseTable(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
+	const nodes: Node[] = []
+	// Разделитель сохраняем как есть: в нём записано выравнивание колонок,
+	// и переписывать его своими дефисами значило бы терять `:---:`.
+	const columns = tableCells(lines[1] ?? '')
+	const rows = [lines[0]!, ...lines.slice(2)]
+	rows.forEach((raw, r) => {
+		tableCells(raw).forEach((text, c) => {
+			const n = makeNode(text, null, 'rect', `r${r}c${c}`)
+			n.lane = r
+			n.col = c
+			nodes.push(n)
+		})
+	})
+	return {
+		kind: 'table',
+		title,
+		root: null,
+		nodes,
+		edges: [],
+		dir: 'TD',
+		columns,
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'list',
+		deco: [],
+		manual: false,
+		srcStart,
+		srcEnd,
+		srcTitle: -1,
+	}
+}
+
+/** Обратно в markdown: та же таблица, с тем же разделителем. */
+function serializeTable(b: Block): string[] {
+	const rows = new Map<number, string[]>()
+	let cols = b.columns?.length ?? 0
+	for (const n of b.nodes) {
+		const r = n.lane ?? 0
+		const list = rows.get(r) ?? []
+		list[n.col ?? 0] = n.text.replace(/\|/g, '\\|')
+		rows.set(r, list)
+		cols = Math.max(cols, (n.col ?? 0) + 1)
+	}
+	const line = (cells: string[]) =>
+		`| ${Array.from({ length: cols }, (_, c) => cells[c] ?? '').join(' | ')} |`
+	const out: string[] = []
+	const order = [...rows.keys()].sort((a, c) => a - c)
+	order.forEach((r, i) => {
+		out.push(line(rows.get(r)!))
+		// Разделитель идёт сразу за шапкой и только там.
+		if (i === 0) out.push(line(Array.from({ length: cols }, (_, c) => b.columns?.[c] || '---')))
+	})
+	return out
 }
 
 // ───────────────────────────── kanban ────────────────────────────────────────

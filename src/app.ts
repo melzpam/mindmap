@@ -306,6 +306,19 @@ function addNext(n: Node) {
 			const copy = makeNode('Участник', null, 'rect', freshKey(b))
 			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
 			made = copy
+		} else if (b.kind === 'table') {
+			// Строка таблицы — это все её ячейки разом: таблица с дырой
+			// в строке не записывается обратно без выдумывания пустых.
+			const at = (n.lane ?? 0) + 1
+			for (const m of b.nodes) if ((m.lane ?? 0) >= at) m.lane = (m.lane ?? 0) + 1
+			const cols = Math.max(1, (b.columns?.length ?? 0))
+			for (let c = 0; c < cols; c++) {
+				const cell = makeNode('', null, 'rect', freshKey(b))
+				cell.lane = at
+				cell.col = c
+				b.nodes.push(cell)
+				if (c === 0) made = cell
+			}
 		}
 	})
 
@@ -2347,6 +2360,8 @@ const RAIL_ICON: Record<string, string> = {
 		'<rect x="2.6" y="2.4" width="5.6" height="3.2" rx="1"/><rect x="11.8" y="2.4" width="5.6" height="3.2" rx="1"/><path d="M5.4 5.6v11.8M14.6 5.6v11.8"/><path d="M5.4 10.6h9.2M12.6 8.8l1.8 1.8-1.8 1.8"/>',
 	'new:gantt':
 		'<rect x="2" y="3.8" width="8.6" height="3.4" rx="1.1"/><rect x="5.6" y="8.3" width="9" height="3.4" rx="1.1"/><rect x="9" y="12.8" width="8" height="3.4" rx="1.1"/>',
+	'new:table':
+		'<rect x="2" y="3.5" width="16" height="13" rx="1.4"/><path d="M2 8h16M8 3.5v13M13 3.5v13"/>',
 	'new:journey':
 		'<path d="M2.6 13.6 7 8.2l4.4 4L17.4 5.2"/><circle cx="2.6" cy="13.6" r="1.4"/><circle cx="7" cy="8.2" r="1.4"/><circle cx="11.4" cy="12.2" r="1.4"/><circle cx="17.4" cy="5.2" r="1.4"/>',
 	// Элементы: где стоит плюс относительно узла, туда элемент и встанет.
@@ -2686,7 +2701,10 @@ function refreshCtx() {
 	const isFlow = b.kind === 'flow'
 	const group = selection.filter((m) => blockOf(m) === b && !m.dummy)
 	const sel: Sel = {
-		kind: b.kind === 'board' || b.kind === 'gantt' || b.kind === 'sequence' || b.kind === 'flow' ? b.kind : 'mindmap',
+		kind:
+			b.kind === 'board' || b.kind === 'gantt' || b.kind === 'sequence' || b.kind === 'flow' || b.kind === 'table'
+				? b.kind
+				: 'mindmap',
 		board: b.board,
 		count: group.length,
 		manual: !!b.manual,
@@ -3421,6 +3439,11 @@ const TEMPLATES: [string, string, string][] = [
 		`## План работ\n\n\`\`\`mermaid\ngantt\n  title План\n  dateFormat YYYY-MM-DD\n  section Этап\n  Первая задача :a1, ${today}, 14d\n  Вторая задача :a2, after a1, 10d\n\`\`\`\n`,
 	],
 	[
+		'table',
+		'Таблица',
+		'## Таблица\n\n| Что | Почему |\n| --- | --- |\n| раз | два |\n| три | четыре |\n',
+	],
+	[
 		'journey',
 		'Путь пользователя',
 		'## Путь пользователя\n\n```mermaid\njourney\n  title Путь\n  section Знакомство\n    Пришёл: 3: Гость\n    Разобрался: 5: Гость\n```\n',
@@ -3643,6 +3666,13 @@ cmds.add(
 		title: 'Добавить задачу',
 		keys: 'Tab',
 		when: () => addRole() === 'task',
+		run: () => selected && addElement(selected),
+	},
+	{
+		id: 'table-row',
+		title: 'Добавить строку',
+		keys: 'Tab',
+		when: () => addRole() === 'row',
 		run: () => selected && addElement(selected),
 	},
 	{
