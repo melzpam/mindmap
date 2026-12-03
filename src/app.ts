@@ -6,6 +6,7 @@ import { openMenu, place as placeBox, type MenuItem, type MenuPick } from './men
 import { panelSlots, type Sel } from './panel.ts'
 import { addKind, railSlots, type RailSel } from './rail.ts'
 import { buildSvg, inlineImages, toPng } from './export.ts'
+import { outlineToMarkdown, parseOutline, toOpml, type Outline } from './outline.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
@@ -3109,18 +3110,44 @@ function applyDocView(d: Doc) {
 	}
 }
 
+/**
+ * Открытый файл — в markdown. Чужой план (OPML, FreeMind) превращается
+ * в список, и дальше с ним работает обычный разбор: это и есть импорт,
+ * отдельного пути для него не нужно.
+ *
+ * Связь с файлом при этом рвётся: перечитывать и сохранять обратно в чужой
+ * формат мы не умеем и обещать не станем. Документ становится нашим.
+ */
+function textToMarkdown(name: string, text: string): { md: string; own: boolean } {
+	if (!/\.(opml|mm)$/i.test(name)) return { md: text, own: true }
+	const roots = parseOutline(text)
+	if (!roots.length) return { md: text, own: true }
+	// Корень у плана обычно один и служит заголовком — тогда берём его имя
+	// документу, а детей списком: иначе вся карта оказалась бы одной веткой.
+	const single = roots.length === 1 && roots[0]!.kids.length > 0
+	const title = single ? roots[0]!.text : name.replace(/\.[^.]+$/, '')
+	return { md: outlineToMarkdown(single ? roots[0]!.kids : roots, title), own: false }
+}
+
 async function open() {
 	const picker = (window as unknown as { showOpenFilePicker?: Function }).showOpenFilePicker
 	if (picker) {
 		try {
 			const [handle] = await picker({
-				types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md', '.markdown'] } }],
+				types: [
+					{
+						description: 'Карта или план',
+						accept: { 'text/markdown': ['.md', '.markdown'], 'text/xml': ['.opml', '.mm'] },
+					},
+				],
 			})
-			fileHandle = handle
-			fileName = handle.name
 			const f = await handle.getFile()
+			const { md, own } = textToMarkdown(handle.name, await f.text())
+			fileHandle = own ? handle : null
+			fileName = own ? handle.name : `${handle.name.replace(/\.[^.]+$/, '')}.md`
 			fileSeen = f.lastModified
-			load(await f.text())
+			load(md)
+			if (!own) flash('План прочитан; сохранится как .md')
 		} catch {
 			/* диалог закрыт */
 		}
@@ -3128,12 +3155,14 @@ async function open() {
 	}
 	const input = document.createElement('input')
 	input.type = 'file'
-	input.accept = '.md,.markdown,text/markdown'
+	input.accept = '.md,.markdown,.opml,.mm,text/markdown'
 	input.onchange = async () => {
 		const f = input.files?.[0]
 		if (!f) return
-		fileName = f.name
-		load(await f.text())
+		const { md, own } = textToMarkdown(f.name, await f.text())
+		fileName = own ? f.name : `${f.name.replace(/\.[^.]+$/, '')}.md`
+		load(md)
+		if (!own) flash('План прочитан; сохранится как .md')
 	}
 	input.click()
 }
@@ -3595,6 +3624,31 @@ const onPick = (p: MenuPick) => {
 	syncBar()
 }
 
+/**
+ * Карты документа — в OPML, формат, который понимают XMind, FreeMind,
+ * MindManager и Workflowy. Схемы, доски и Гант туда не идут: плана из них
+ * не выходит, а выдумывать для них вложенность значило бы врать.
+ */
+function exportOpml() {
+	const toOutline = (n: Node): Outline => ({ text: n.text, kids: n.children.map(toOutline) })
+	const roots: Outline[] = []
+	for (const b of doc.blocks) {
+		if (b.kind !== 'mindmap' || !b.root) continue
+		// Заголовок блока — корень его ветви: в плане с несколькими картами
+		// иначе не понять, где кончается одна и начинается другая.
+		roots.push({ text: b.title, kids: b.root.children.map(toOutline) })
+	}
+	if (!roots.length) {
+		flash('В документе нет карт — OPML собирать не из чего')
+		return
+	}
+	download(
+		new Blob([toOpml(doc.title, roots)], { type: 'text/xml;charset=utf-8' }),
+		`${docName()}.opml`
+	)
+	flash('OPML выгружен')
+}
+
 function setExportSkin(v: string) {
 	localStorage.setItem('mm-export-skin', v)
 }
@@ -3609,6 +3663,7 @@ function fileMenu() {
 			itemOf('png'),
 			itemOf('svg'),
 			itemOf('copy-png'),
+			itemOf('opml'),
 			pickOf('skin-export', 'Шкура', exportSkin(), [
 				['as-is', 'как есть'],
 				['light', 'светлая'],
@@ -3699,11 +3754,12 @@ cmds.add(
 	},
 	{ id: 'new-doc', title: 'Новый документ', alt: 'создать файл', run: () => library.newDoc() },
 	{ id: 'file', title: 'Файл', fold: true, run: fileMenu },
-	{ id: 'open', title: 'Открыть .md', run: () => void open() },
+	{ id: 'open', title: 'Открыть файл', alt: 'md opml freemind план импорт', run: () => void open() },
 	{ id: 'save', title: 'Сохранить', keys: '⌘S', run: () => void save() },
 	{ id: 'png', title: 'Выгрузить PNG', run: () => void exportImage('png') },
 	{ id: 'svg', title: 'Выгрузить SVG', run: () => void exportImage('svg') },
 	{ id: 'copy-png', title: 'Скопировать PNG', alt: 'буфер картинка', run: () => void copyImage() },
+	{ id: 'opml', title: 'Выгрузить OPML', alt: 'xmind freemind план', run: exportOpml },
 	{ id: 'skin-export:as-is', title: 'Выгружать как на экране', run: () => setExportSkin('as-is') },
 	{ id: 'skin-export:light', title: 'Выгружать в светлой шкуре', run: () => setExportSkin('light') },
 	{ id: 'skin-export:dark', title: 'Выгружать в тёмной шкуре', run: () => setExportSkin('dark') },
