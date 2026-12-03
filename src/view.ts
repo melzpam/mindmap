@@ -1343,7 +1343,13 @@ export class View {
 						edge.to,
 						this.opts.vertical,
 						this.opts.lines === 'angular',
+						// В «classic» подчёркивание под подписью — часть ветки,
+						// и рисует его та же линия. Толщины нужны обе: ветка
+						// целится в середину подчёркивания, а у родителя
+						// с ребёнком оно разной толщины.
 						this.theme === 'classic'
+							? { from: classicWidth(edge.from.depth), to: classicWidth(edge.to.depth) }
+							: null
 					)
 				)
 				// Цвет, выбранный руками, виден в обеих темах: в «карточках»

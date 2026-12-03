@@ -185,30 +185,57 @@ export function treePath(
 	vertical = false,
 	angular = false,
 	/**
-	 * `classic`: ветка входит не в середину грани, а в конец подчёркивания —
-	 * то есть в низ подписи. Тогда линия и подчёркивание читаются как одна
+	 * Толщина подчёркивания у родителя и у ребёнка — она же толщина ветки
+	 * в оформлении `classic`. Задана — значит ветка входит не в середину
+	 * грани, а в само подчёркивание, и тем же штрихом идёт под подписью
+	 * до её дальнего края. Тогда линия и подчёркивание читаются как одна
 	 * ветка, вдоль которой написаны слова, а не как подпись рядом с линией.
-	 * У вертикального дерева низ и есть направление роста, поэтому там
-	 * ничего не меняется.
+	 *
+	 * Целится она в середину подчёркивания по толщине, а не в низ узла:
+	 * штрих ложится на путь серединой, и пока путь шёл по низу, ветка
+	 * свешивалась на половину своей толщины ниже линии под подписью —
+	 * на стыке была ступенька, тем заметнее, чем толще ветка и крупнее зум.
+	 *
+	 * У вертикального дерева низ — направление роста, поэтому ветка входит
+	 * туда же, куда и раньше, а подчёркивание дорисовывается отдельно.
 	 */
-	classic = false
+	rule: { from: number; to: number } | null = null
 ): string {
 	const dir = child.side
+	// Полтолщины вверх от низа узла — там середина подчёркивания.
+	const lift1 = rule ? rule.from / 2 : 0
+	const lift2 = rule ? rule.to / 2 : 0
 	// Горизонтальное и вертикальное дерево — одна и та же задача в повёрнутых
 	// осях, поэтому считаем в осях «вдоль ветки / поперёк», а в конце
 	// раскладываем обратно.
 	const along1 = vertical
 		? dir === 1
-			? parent.ay + parent.ah
+			? parent.ay + parent.ah - lift1
 			: parent.ay
 		: dir === 1
 			? parent.ax + parent.aw
 			: parent.ax
-	const across1 = vertical ? cx(parent) : classic ? parent.ay + parent.ah : cy(parent)
-	const along2 = vertical ? (dir === 1 ? child.ay : child.ay + child.ah) : dir === 1 ? child.ax : child.ax + child.aw
-	const across2 = vertical ? cx(child) : classic ? child.ay + child.ah : cy(child)
+	const across1 = vertical ? cx(parent) : rule ? parent.ay + parent.ah - lift1 : cy(parent)
+	const along2 = vertical
+		? dir === 1
+			? child.ay
+			: child.ay + child.ah - lift2
+		: dir === 1
+			? child.ax
+			: child.ax + child.aw
+	const across2 = vertical ? cx(child) : rule ? child.ay + child.ah - lift2 : cy(child)
 
 	const pt = (a: number, b: number) => (vertical ? `${f(b)},${f(a)}` : `${f(a)},${f(b)}`)
+
+	/**
+	 * Подчёркивание под подписью ребёнка — тем же штрихом, что и ветка.
+	 *
+	 * Отдельным подпутём, а не продолжением кривой: в вертикальном дереве
+	 * ветка входит сверху, и дорисовать линию одним росчерком оттуда нечем.
+	 * В горизонтальном подпуть начинается ровно там, где кончилась кривая,
+	 * — концы той же толщины на той же линии, стыка не видно.
+	 */
+	const under = rule ? `M${f(child.ax)},${f(child.ay + child.ah - lift2)}H${f(child.ax + child.aw)}` : ''
 
 	if (angular) {
 		// Ломаная со скруглёнными углами: выходим вдоль ветки, сворачиваем
@@ -220,14 +247,15 @@ export function treePath(
 		const r = Math.max(0, Math.min(10, da / 2, db / 2))
 		const sa = along2 >= along1 ? 1 : -1
 		const sb = across2 >= across1 ? 1 : -1
-		if (r < 1) return `M${pt(along1, across1)}L${pt(along2, across2)}`
+		if (r < 1) return `M${pt(along1, across1)}L${pt(along2, across2)}${under}`
 		return (
 			`M${pt(along1, across1)}` +
 			`L${pt(mid - r * sa, across1)}` +
 			`Q${pt(mid, across1)} ${pt(mid, across1 + r * sb)}` +
 			`L${pt(mid, across2 - r * sb)}` +
 			`Q${pt(mid, across2)} ${pt(mid + r * sa, across2)}` +
-			`L${pt(along2, across2)}`
+			`L${pt(along2, across2)}` +
+			under
 		)
 	}
 
@@ -235,7 +263,7 @@ export function treePath(
 	const bend = Math.max(da * 0.5, Math.min(da * 0.5 + Math.abs(across2 - across1) * 0.25, da * 0.9))
 	const c1 = along1 + bend * dir
 	const c2 = along2 - bend * dir
-	return `M${pt(along1, across1)}C${pt(c1, across1)} ${pt(c2, across2)} ${pt(along2, across2)}`
+	return `M${pt(along1, across1)}C${pt(c1, across1)} ${pt(c2, across2)} ${pt(along2, across2)}${under}`
 }
 
 const f = (v: number) => (Math.round(v * 10) / 10).toString()

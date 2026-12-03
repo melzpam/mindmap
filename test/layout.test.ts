@@ -176,6 +176,35 @@ test('рёбра дерева: все четыре сочетания дают �
 	}
 })
 
+test('рёбра дерева: в «classic» ветка идёт серединой подчёркивания и ведёт его под подписью', () => {
+	const b = mapBlock('- a\n  - b')
+	layoutTidy(b, OPTS)
+	const [p, c] = [b.root!.children[0]!, b.root!.children[0]!.children[0]!]
+	for (const n of [p, c]) {
+		n.ax = n.x
+		n.ay = n.y
+	}
+	const r1 = (v: number) => (Math.round(v * 10) / 10).toString()
+	const rule = { from: 2.5, to: 1.75 }
+	const d = treePath(p, c, false, false, rule)
+
+	// Хвост пути — подчёркивание: во всю ширину узла, по середине толщины.
+	const mid = c.ay + c.ah - rule.to / 2
+	assert.equal(d.slice(d.lastIndexOf('M')), `M${r1(c.ax)},${r1(mid)}H${r1(c.ax + c.aw)}`)
+
+	// Кривая приходит туда же, а не на низ узла, и выходит из середины
+	// подчёркивания родителя: иначе на стыке ступенька в полтолщины.
+	const curve = d.slice(0, d.lastIndexOf('M'))
+	const end = curve.match(/([-\d.]+),([-\d.]+)$/)!
+	assert.equal(end[2], r1(mid), `ветка пришла не на подчёркивание: ${d}`)
+	assert.equal(end[1], r1(c.side === 1 ? c.ax : c.ax + c.aw))
+	assert.ok(curve.startsWith(`M${r1(p.ax + (p.side === 1 ? p.aw : 0))},${r1(p.ay + p.ah - rule.from / 2)}`), d)
+
+	// Без толщин (темы «карточки» и «ветки») подчёркивания нет вовсе.
+	const plain = treePath(p, c, false, false)
+	assert.equal(plain.indexOf('M'), plain.lastIndexOf('M'), `лишнее подчёркивание: ${plain}`)
+})
+
 // ───────────────────────────── слои ──────────────────────────────────────────
 
 test('схема: слой ребёнка больше слоя родителя', () => {
