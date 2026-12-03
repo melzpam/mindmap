@@ -659,3 +659,50 @@ test('код: пустая ограда не падает', () => {
 	assert.equal(d.blocks[0]!.kind, 'code')
 	assert.equal(d.blocks[0]!.nodes[0]!.text, '')
 })
+
+// ───────────────────────── замечания разбора ────────────────────────────────
+
+test('непонятая метка ветки не пропадает молча', () => {
+	const d = parseDoc(['# t', '', '- Идея <!-- mm: colour=sage -->'].join('\n'))
+	assert.equal(d.warnings.length, 1)
+	assert.match(d.warnings[0]!, /colour/)
+})
+
+test('негодное значение линии тоже замечание', () => {
+	const d = parseDoc(['# t', '', '- Идея <!-- mm: line=волнистая -->'].join('\n'))
+	assert.match(d.warnings[0]!, /волнистая/)
+})
+
+test('свойство без знака равенства', () => {
+	const d = parseDoc(['# t', '', '- Идея <!-- mm: thick -->'].join('\n'))
+	assert.match(d.warnings[0]!, /ключ=значение/)
+})
+
+test('испорченная строка %% pos замечается', () => {
+	const src = flow(['flowchart TD', '  a --> b', '  %% pos a десять 20'].join('\n'))
+	assert.equal(parseDoc(src).warnings.length, 1)
+	assert.match(parseDoc(src).warnings[0]!, /%% pos a/)
+})
+
+test('правильные метки замечаний не дают', () => {
+	const ok = [
+		'# t',
+		'',
+		'- Идея <!-- mm: color=clay line=dash -->',
+		'',
+		'```mermaid',
+		'flowchart TD',
+		'  a --> b',
+		'  %% pos a 10 20',
+		'  %% pos b 30 40',
+		'  %% bend a b 15 25',
+		'```',
+	].join('\n')
+	assert.deepEqual(parseDoc(ok).warnings, [])
+})
+
+test('одно и то же замечание не повторяется', () => {
+	// Двадцать строк с одной опечаткой — это одна опечатка.
+	const d = parseDoc(['# t', '', '- Раз <!-- mm: colour=a -->', '- Два <!-- mm: colour=b -->'].join('\n'))
+	assert.equal(d.warnings.length, 1)
+})

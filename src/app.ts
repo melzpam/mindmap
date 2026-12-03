@@ -3775,6 +3775,14 @@ bar.addEventListener('click', (e) => {
 	syncBar()
 })
 
+// Нажатие по сводке раскрывает замечания: иначе их число ни о чём
+// не говорит, а искать непонятую строку в файле глазами — работа.
+bar.addEventListener('click', (e) => {
+	const stat = (e.target as HTMLElement).closest('#stat')
+	if (!stat || !doc.warnings.length) return
+	openMenu(stat, [{ kind: 'head', title: 'Разбор не понял' }, ...doc.warnings.map((w, i) => ({ kind: 'cmd' as const, id: `w${i}`, title: w }))], () => {})
+})
+
 const hint = document.createElement('div')
 hint.className = 'hint'
 hint.innerHTML = `
@@ -3825,7 +3833,22 @@ function updateStats() {
 	const nodes = doc.blocks.reduce((a, b) => a + b.nodes.filter((n) => !n.dummy).length, 0)
 	const edges = doc.blocks.reduce((a, b) => a + b.edges.length, 0)
 	const stat = document.getElementById('stat')
-	if (stat) stat.textContent = `${doc.blocks.length} схем · ${nodes} узлов · ${edges} связей`
+	if (!stat) return
+	stat.textContent = `${doc.blocks.length} схем · ${nodes} узлов · ${edges} связей`
+	// Замечания разбора живут там же, где счётчики: это та же сводка про
+	// документ. Громче нельзя — они не ошибки, а тише некуда: сейчас
+	// непонятая метка пропадает совсем.
+	const n = doc.warnings.length
+	stat.classList.toggle('warn', n > 0)
+	if (n) stat.textContent += ` · ${n} ${plural(n, 'замечание', 'замечания', 'замечаний')}`
+}
+
+/** Русский счёт: 1 замечание, 2 замечания, 5 замечаний. */
+function plural(n: number, one: string, few: string, many: string): string {
+	const a = Math.abs(n) % 100
+	if (a > 10 && a < 20) return many
+	const b = a % 10
+	return b === 1 ? one : b >= 2 && b <= 4 ? few : many
 }
 
 // ───────────────────────────── панель markdown ───────────────────────────────

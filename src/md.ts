@@ -90,6 +90,18 @@ const TASK = /^\[([ xX])\]\s+(.*)$/
  */
 const MARK = /\s*<!--\s*mm:\s*([^>]*?)\s*-->\s*$/
 
+/*
+ * Замечания разбора. Собираются в один список на документ, потому что
+ * вопрос у человека один: «что из написанного мной не приняли». Молчать
+ * тут нельзя: метку легко написать с опечаткой, и без ответа она выглядит
+ * как не работающая возможность.
+ */
+let warnings: string[] = []
+const warn = (msg: string) => {
+	// Одно и то же замечание на двадцати строках — это одно замечание.
+	if (!warnings.includes(msg) && warnings.length < 40) warnings.push(msg)
+}
+
 /** `line=` — начертание линии к родителю. Сплошная метки не пишет: она по умолчанию. */
 const WIRE: Record<string, EdgeStyle> = { dash: 'dashed', thick: 'thick' }
 const WIRE_MARK: Partial<Record<EdgeStyle, string>> = { dashed: 'line=dash', thick: 'line=thick' }
@@ -135,11 +147,17 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 			if (!mk) break
 			for (const pair of mk[1]!.split(/\s+/)) {
 				const eq = pair.indexOf('=')
-				if (eq < 0) continue
+				if (eq < 0) {
+					if (pair) warn(`<!-- mm: ${pair} --> — свойство пишется как ключ=значение`)
+					continue
+				}
 				const key = pair.slice(0, eq)
 				const val = pair.slice(eq + 1)
 				if (key === 'color') tint ||= val
-				else if (key === 'line') wire = WIRE[val] ?? wire
+				else if (key === 'line') {
+					if (WIRE[val]) wire = WIRE[val]!
+					else warn(`<!-- mm: line=${val} --> — не знаю такой линии`)
+				} else warn(`<!-- mm: ${key}=… --> — не знаю такого свойства`)
 			}
 			text = text.slice(0, mk.index).trimEnd()
 		}
@@ -272,6 +290,13 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 	}
 
 	for (const raw of lines) {
+		const t = raw.trim()
+		// Строка с нашей меткой, которая не разобралась, — почти всегда
+		// опечатка, и промолчать о ней хуже всего: человек решит, что
+		// возможности нет.
+		if (/^%%\s*(pos|bend)\b/.test(t) && !POS.test(t) && !BEND.test(t)) {
+			warn(`не разобрал: ${t.slice(0, 48)}`)
+		}
 		const posM = POS.exec(raw.trim())
 		if (posM) {
 			pos.set(posM[1]!, { x: Number(posM[2]), y: Number(posM[3]) })
@@ -404,6 +429,7 @@ const ANY_FENCE = /^```(.*)$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 
 export function parseDoc(md: string): Doc {
+	warnings = []
 	const lines = md.split(/\r?\n/)
 	const blocks: Block[] = []
 	let docTitle = ''
@@ -523,7 +549,7 @@ export function parseDoc(md: string): Doc {
 	if (cur && pending.length) addNote(cur, pending.join('\n'))
 
 	assignUids(blocks)
-	return { title: docTitle || 'Без названия', blocks, lines }
+	return { title: docTitle || 'Без названия', blocks, lines, warnings }
 }
 
 /**

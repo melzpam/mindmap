@@ -2144,3 +2144,9 @@ kbd {
 	background: var(--accent-tint);
 	color: inherit;
 }
+
+/* Сводка с замечаниями: та же строка, но её видно. */
+.bar .stat.warn {
+	color: var(--accent);
+	cursor: pointer;
+}
