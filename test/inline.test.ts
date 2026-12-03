@@ -182,3 +182,41 @@ test('история: снимок — это сам markdown', () => {
 	const back = h.undo(doc)!
 	assert.equal(serializeDoc(back).includes('  - b'), true)
 })
+
+// ───────────────────────── выделение и размеры ───────────────────────────────
+
+test('==выделенный== становится маркером', () => {
+	assert.equal(renderInline('до ==важное== после'), 'до <mark>важное</mark> после')
+})
+
+test('одиночное = маркером не становится', () => {
+	assert.equal(renderInline('a = b'), 'a = b')
+	assert.equal(renderInline('x == y'), 'x == y')
+})
+
+test('картинка тегом берёт размеры, и только их', () => {
+	const out = renderInline('<img src="https://e.com/a.png" width="120" height="80" alt="Лого">')
+	assert.match(out, /src="https:\/\/e\.com\/a\.png"/)
+	assert.match(out, /width="120"/)
+	assert.match(out, /height="80"/)
+	assert.match(out, /alt="Лого"/)
+})
+
+test('у картинки тегом чужие атрибуты отбрасываются', () => {
+	// Пропускаем единственный тег ради размеров — значит, пропускать надо
+	// ровно четыре атрибута, иначе это дыра в страницу.
+	const out = renderInline('<img src="/a.png" onerror="alert(1)" style="position:fixed">')
+	assert.ok(!out.includes('onerror'), out)
+	assert.ok(!out.includes('style'), out)
+})
+
+test('у картинки тегом размер только числом', () => {
+	const out = renderInline('<img src="/a.png" width="100%" height="8x">')
+	assert.ok(!out.includes('width'), out)
+	assert.ok(!out.includes('height'), out)
+})
+
+test('картинка тегом с чужой схемой остаётся текстом', () => {
+	const out = renderInline('<img src="javascript:alert(1)">')
+	assert.ok(!out.includes('<img'), out)
+})

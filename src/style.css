@@ -2134,3 +2134,13 @@ kbd {
 	background: var(--accent-tint);
 	outline: none;
 }
+
+/* Выделение `==маркером==`: фон, а не цвет текста, — иначе на тёмной шкуре
+   оно неотличимо от ссылки. */
+.mm-text mark,
+.mm-note mark {
+	padding: 0 2px;
+	border-radius: 2px;
+	background: var(--accent-tint);
+	color: inherit;
+}
