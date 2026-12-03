@@ -248,6 +248,49 @@ function words(el: HTMLElement, toWorld: (x: number, y: number) => { x: number; 
  * SVG в PNG через картинку и канвас. Внешних ссылок внутри нет, поэтому
  * канвас не «пачкается» и отдаёт файл.
  */
+/**
+ * Внешние картинки внутрь SVG, строкой `data:`.
+ *
+ * Без этого PNG собирается без них: растеризация идёт через `<img>` с SVG
+ * в `blob:`, а оттуда чужой адрес не загружается — для браузера это другой
+ * источник. Картинка, которую человек видит на холсте, в выгрузке просто
+ * пропадала, и догадаться почему было неоткуда.
+ *
+ * Непрочитанные остаются как были: пусть лучше одна картинка не доедет,
+ * чем не соберётся весь PNG.
+ */
+export async function inlineImages(svg: string): Promise<string> {
+	const urls = [...new Set([...svg.matchAll(/<image href="([^"]+)"/g)].map((m) => m[1]!))]
+	const outside = urls.filter((u) => !u.startsWith('data:'))
+	if (!outside.length) return svg
+	const pairs = await Promise.all(
+		outside.map(async (u) => {
+			try {
+				const r = await fetch(u, { mode: 'cors' })
+				if (!r.ok) return null
+				const blob = await r.blob()
+				const data = await new Promise<string>((res, rej) => {
+					const fr = new FileReader()
+					fr.onload = () => res(String(fr.result))
+					fr.onerror = () => rej(new Error('не прочиталось'))
+					fr.readAsDataURL(blob)
+				})
+				return [u, data] as const
+			} catch {
+				return null
+			}
+		})
+	)
+	let out = svg
+	for (const pair of pairs) {
+		if (!pair) continue
+		// Адрес встречается ровно в атрибуте, который мы сами и собрали,
+		// поэтому замена по строке безопасна.
+		out = out.split(`<image href="${pair[0]}"`).join(`<image href="${pair[1]}"`)
+	}
+	return out
+}
+
 export function toPng(svg: string, scale = 2): Promise<Blob> {
 	return new Promise((resolve, reject) => {
 		const img = new Image()

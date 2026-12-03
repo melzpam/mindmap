@@ -5,7 +5,7 @@ import { cmds, rank, type Rankable } from './cmd.ts'
 import { openMenu, place as placeBox, type MenuItem, type MenuPick } from './menu.ts'
 import { panelSlots, type Sel } from './panel.ts'
 import { addKind, railSlots, type RailSel } from './rail.ts'
-import { buildSvg, toPng } from './export.ts'
+import { buildSvg, inlineImages, toPng } from './export.ts'
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
@@ -3153,19 +3153,70 @@ function docName() {
 	return title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80)
 }
 
+/**
+ * В какой шкуре выгружать. «Как на экране» — по умолчанию; светлая нужна
+ * чаще, чем кажется: тёмная картинка в светлом документе выглядит дырой.
+ */
+const exportSkin = () => localStorage.getItem('mm-export-skin') ?? 'as-is'
+
+/**
+ * Собрать SVG, при необходимости временно переключив шкуру.
+ *
+ * Цвета берутся из вычисленных стилей живого холста — другого источника
+ * правды для них нет и заводить второй нельзя, он разойдётся. Поэтому
+ * «выгрузить в светлой» это буквально «переключить, снять, вернуть»;
+ * человек видит мигание на один кадр, зато цвета ровно те же, что
+ * на экране в той шкуре.
+ */
+function withSkin<T>(fn: () => T): T {
+	const want = exportSkin()
+	const was = view.skin
+	if (want === 'as-is' || want === was) return fn()
+	view.setSkin(want as 'dark' | 'light')
+	// Чтение вычисленного стиля заставляет браузер применить класс сразу.
+	void getComputedStyle(canvas).getPropertyValue('--paper')
+	try {
+		return fn()
+	} finally {
+		view.setSkin(was)
+	}
+}
+
+function buildExportSvg(): string {
+	return withSkin(() => {
+		const paper = getComputedStyle(canvas).getPropertyValue('--paper').trim() || '#ffffff'
+		return buildSvg(canvas, view.cam, paper)
+	})
+}
+
 async function exportImage(kind: 'svg' | 'png') {
-	const paper = getComputedStyle(canvas).getPropertyValue('--paper').trim() || '#ffffff'
-	const svg = buildSvg(canvas, view.cam, paper)
+	const svg = buildExportSvg()
 	if (kind === 'svg') {
 		download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${docName()}.svg`)
 		flash('SVG выгружен')
 		return
 	}
 	try {
-		download(await toPng(svg), `${docName()}.png`)
+		download(await toPng(await inlineImages(svg)), `${docName()}.png`)
 		flash('PNG выгружен')
 	} catch {
 		flash('PNG не собрался — выгрузите SVG')
+	}
+}
+
+/**
+ * PNG в буфер обмена. Картинку чаще вставляют в переписку или в документ,
+ * чем кладут файлом на диск, а через файл этот путь идёт в три движения.
+ */
+async function copyImage() {
+	try {
+		const blob = await toPng(await inlineImages(buildExportSvg()))
+		await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+		flash('PNG скопирован')
+	} catch {
+		// Браузер отдаёт буфер только по действию человека и только на https;
+		// промолчать тут значило бы оставить человека гадать.
+		flash('Буфер недоступен — выгрузите файлом')
 	}
 }
 
@@ -3544,8 +3595,28 @@ const onPick = (p: MenuPick) => {
 	syncBar()
 }
 
+function setExportSkin(v: string) {
+	localStorage.setItem('mm-export-skin', v)
+}
+
 function fileMenu() {
-	openMenu(anchorOf('file'), ['open', 'save', 'rule', 'png', 'svg'].map((id) => (id === 'rule' ? { kind: 'rule' } : itemOf(id))), onPick)
+	openMenu(
+		anchorOf('file'),
+		[
+			itemOf('open'),
+			itemOf('save'),
+			{ kind: 'rule' },
+			itemOf('png'),
+			itemOf('svg'),
+			itemOf('copy-png'),
+			pickOf('skin-export', 'Шкура', exportSkin(), [
+				['as-is', 'как есть'],
+				['light', 'светлая'],
+				['dark', 'тёмная'],
+			]),
+		],
+		onPick
+	)
 }
 
 function viewMenu() {
@@ -3632,6 +3703,10 @@ cmds.add(
 	{ id: 'save', title: 'Сохранить', keys: '⌘S', run: () => void save() },
 	{ id: 'png', title: 'Выгрузить PNG', run: () => void exportImage('png') },
 	{ id: 'svg', title: 'Выгрузить SVG', run: () => void exportImage('svg') },
+	{ id: 'copy-png', title: 'Скопировать PNG', alt: 'буфер картинка', run: () => void copyImage() },
+	{ id: 'skin-export:as-is', title: 'Выгружать как на экране', run: () => setExportSkin('as-is') },
+	{ id: 'skin-export:light', title: 'Выгружать в светлой шкуре', run: () => setExportSkin('light') },
+	{ id: 'skin-export:dark', title: 'Выгружать в тёмной шкуре', run: () => setExportSkin('dark') },
 	{ id: 'undo', title: 'Отменить', keys: '⌘Z', run: () => undo() },
 	{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => redo() },
 	{ id: 'view', title: 'Вид', fold: true, run: viewMenu },
