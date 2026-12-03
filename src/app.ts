@@ -186,7 +186,20 @@ function resolveEmbeds(d: Doc) {
 const MARK_LINE = /^[ \t]*>?[ \t]*<!--\s*mm:[^>]*-->[ \t]*\n?/gm
 const MARK_TAIL = /[ \t]*<!--\s*mm:[^>]*-->/g
 
-function applyDoc(next: Doc, fit = false) {
+/**
+ * Поставить документ. Единственный путь для всех, кто меняет его целиком:
+ * чтение файла, отмена, удаление блока, правка в панели markdown.
+ *
+ * Отличия этих случаев — во флагах, и это не мелочь. Пока путей было два,
+ * второй забывал `resolveEmbeds`, и стикер со ссылкой на другой документ
+ * терял содержимое от любой правки текста.
+ *
+ * `fit` — вписать всё в экран: открыли новый файл, и камера должна начать
+ * заново. `animate` — не стирать холст, а довезти узлы на новые места:
+ * для правки в панели, где человек печатает и смотрит на то же место.
+ * `keepUid` — вернуть выделение на узел с этим uid, если он уцелел.
+ */
+function applyDoc(next: Doc, opts: { fit?: boolean; animate?: boolean; keepUid?: string | null } = {}) {
 	// Окно заметки держит номер блока, а в новом документе он уже про другое.
 	hideNote()
 	doc = next
@@ -194,8 +207,17 @@ function applyDoc(next: Doc, fit = false) {
 	selection = []
 	selected = null
 	selectedEdge = null
-	view.setDoc(doc)
-	if (fit) view.zoomToFit()
+	view.setDoc(doc, opts.animate)
+	if (opts.fit) view.zoomToFit()
+	if (opts.keepUid) {
+		for (const b of doc.blocks) {
+			const n = b.nodes.find((x) => x.uid === opts.keepUid)
+			if (n) {
+				select(n)
+				break
+			}
+		}
+	}
 	refreshCtx()
 	updateStats()
 	syncTextFromDoc()
@@ -3271,7 +3293,7 @@ view.onCamera = () => refreshCtx()
 function load(md: string) {
 	history.clear()
 	const next = parseDoc(md)
-	applyDoc(next, true)
+	applyDoc(next, { fit: true })
 	applyDocView(next)
 }
 
@@ -4321,26 +4343,10 @@ function syncTextFromDoc(force = false) {
 }
 
 function applyFromText() {
+	// Камеру не трогаем и холст не стираем: человек печатает и смотрит
+	// на то же место, узлы должны доехать, а не моргнуть.
 	const keepUid = selected?.uid ?? null
-	const next = parseDoc(ta.value)
-	doc = next
-	selection = []
-	selected = null
-	selectedEdge = null
-	// Камеру не трогаем: человек печатает и смотрит на то же место.
-	view.setDoc(doc, true)
-	if (keepUid) {
-		for (const b of doc.blocks) {
-			const n = b.nodes.find((x) => x.uid === keepUid)
-			if (n) {
-				select(n)
-				break
-			}
-		}
-	}
-	refreshCtx()
-	updateStats()
-	touch()
+	applyDoc(parseDoc(ta.value), { animate: true, keepUid })
 }
 
 ta.addEventListener('input', () => {
@@ -4390,6 +4396,12 @@ view.opts.lines = (localStorage.getItem('mm-lines') as 'curvy' | 'angular') ?? '
 view.setSkin((localStorage.getItem('mm-skin') as 'dark' | 'light') ?? 'dark')
 view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch' | 'classic') ?? 'card')
 view.setMinimap((localStorage.getItem('mm-minimap') as 'auto' | 'on' | 'off') ?? 'auto')
+// Первый документ встаёт на холст в обход `applyDoc`: камера при старте
+// вписывает иначе, чем при открытии файла, и писать в хранилище то, что
+// из него только что прочитали, незачем. Вложения разрешаются здесь же —
+// без этого стикер со ссылкой на другой документ показывал бы
+// «нет в библиотеке» до первой правки.
+resolveEmbeds(doc)
 view.setDoc(doc)
 // На телефоне «вписать всё» ужимает девять схем до нечитаемого размера.
 // Там открываемся на первой — остальные в двух движениях пальца.
