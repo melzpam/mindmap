@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { docName, escapeHtml, renderBlocks, renderInline, safeHref, stripLink, toggleWrap } from '../src/inline.ts'
+import { docName, renderBlocks, renderInline, safeHref, stripLink, toggleWrap } from '../src/inline.ts'
 import { History } from '../src/history.ts'
 import { parseDoc, serializeDoc } from '../src/md.ts'
 import { PALETTE, colorFromFill, swatchOf } from '../src/palette.ts'
