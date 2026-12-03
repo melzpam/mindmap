@@ -100,3 +100,25 @@ test('бумага стикера светлее тона, кромка — са
 	// Неизвестному цвету достаётся тон по умолчанию, а не пустота.
 	assert.equal(stickySwatch('такого-нет').stroke, stickySwatch(undefined).stroke)
 })
+
+test('встроенный документ: метка читается, тело остаётся ссылкой', () => {
+	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=yes -->', '> [Идеи роста](идеи-роста.md)')
+	const b = d.blocks[0]!
+	assert.equal(b.embed, true)
+	// В файле лежит ссылка, и только она: содержимое подставляется при показе.
+	assert.equal(b.nodes[0]!.text, '[Идеи роста](идеи-роста.md)')
+	// Имя — текст ссылки, а не её исходник со скобками.
+	assert.equal(b.title, 'Идеи роста')
+})
+
+test('встроенный документ переживает круг', () => {
+	const src = ['# t', '', '> <!-- mm: kind=sticky color=teal embed=yes -->', '> [План](план.md)'].join('\n')
+	assert.equal(norm(serializeDoc(parseDoc(src))), norm(src))
+})
+
+test('embed=no — обычный стикер со ссылкой внутри', () => {
+	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=no -->', '> [План](план.md)')
+	assert.equal(d.blocks[0]!.embed, false)
+	// И в файл «embed» тогда не пишется: умолчание не нуждается в записи.
+	assert.ok(!serializeDoc(d).includes('embed'))
+})

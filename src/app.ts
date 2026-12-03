@@ -30,7 +30,14 @@ import {
 	clampW,
 	STICKY_W,
 } from './md.ts'
-import { escapeHtml, renderBlocks, renderInline, stripLink, toggleWrap } from './inline.ts'
+import {
+	docName as linkedDoc,
+	escapeHtml,
+	renderBlocks,
+	renderInline,
+	stripLink,
+	toggleWrap,
+} from './inline.ts'
 import { PALETTE, PALETTE_NAMES, STICKY_DEFAULT, stickySwatch } from './palette.ts'
 import type { Block, Camera, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
 import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
@@ -143,10 +150,47 @@ function mutate(fn: () => void, mergeKey?: string) {
 	touch()
 }
 
+/**
+ * Встроенные документы. У стикера с `embed` в теле лежит ссылка, а показать
+ * надо то, что по ней лежит сейчас, — поэтому содержимое подставляется после
+ * разбора и живёт до следующего. В файле по-прежнему ссылка: обратной записи
+ * нет и быть не должно, иначе правка холста уехала бы в чужой документ.
+ *
+ * Глубина ровно одна. Документ, который включает сам себя, иначе вешал бы
+ * отрисовку, и ловить такой случай проверкой на цикл дороже, чем честно
+ * сказать: внутри стикера документ показывается как есть, со своими
+ * стикерами в виде цитат.
+ */
+function resolveEmbeds(d: Doc) {
+	for (const b of d.blocks) {
+		if (b.kind !== 'sticky') continue
+		if (!b.embed) {
+			delete b.embedText
+			continue
+		}
+		const link = stripLink(b.nodes[0]?.text ?? '')
+		const hit = link ? docNamed(linkedDoc(link.href)) : null
+		// Своё же содержимое внутрь себя не кладём: это тот самый цикл.
+		b.embedText =
+			hit && hit.id !== store.lib.current
+				? store.text(hit.id).replace(MARK_LINE, '').replace(MARK_TAIL, '')
+				: undefined
+	}
+}
+
+/*
+ * Метки в тексте встроенного документа — служебное, а не текст. Строку,
+ * кроме метки на ней ничего не было, убираем целиком: иначе от стикера
+ * внутри документа оставалась бы пустая цитата.
+ */
+const MARK_LINE = /^[ \t]*>?[ \t]*<!--\s*mm:[^>]*-->[ \t]*\n?/gm
+const MARK_TAIL = /[ \t]*<!--\s*mm:[^>]*-->/g
+
 function applyDoc(next: Doc, fit = false) {
 	// Окно заметки держит номер блока, а в новом документе он уже про другое.
 	hideNote()
 	doc = next
+	resolveEmbeds(doc)
 	selection = []
 	selected = null
 	selectedEdge = null
@@ -507,14 +551,26 @@ function compactBlock(b: Block) {
  * Имя переживает — и в чужой читалке та же ссылка откроет соседний файл,
  * то есть сделает ровно то же самое.
  */
+/**
+ * Документ библиотеки по имени из ссылки. Сначала точное имя, потом через
+ * slug: ссылку пишут и `Разбор запроса`, и `разбор-запроса`, и оба раза
+ * имеют в виду один документ.
+ */
+function docNamed(name: string) {
+	const want = name.trim().replace(/\.md$/i, '')
+	if (!want) return null
+	const same = (a: string, b: string) => a.toLocaleLowerCase('ru') === b.toLocaleLowerCase('ru')
+	return (
+		store.lib.docs.find((d) => same(d.title, want)) ??
+		store.lib.docs.find((d) => same(slug(d.title), slug(want))) ??
+		null
+	)
+}
+
 function openDocNamed(name: string) {
 	const want = name.trim().replace(/\.md$/i, '')
 	if (!want) return
-	const same = (a: string, b: string) => a.toLocaleLowerCase('ru') === b.toLocaleLowerCase('ru')
-	// Сначала точное имя, потом через slug: ссылку пишут и `Разбор запроса`,
-	// и `разбор-запроса`, и оба раза имеют в виду один документ.
-	const hit =
-		store.lib.docs.find((d) => same(d.title, want)) ?? store.lib.docs.find((d) => same(slug(d.title), slug(want)))
+	const hit = docNamed(want)
 	if (!hit) {
 		flash(`Документа «${want}» нет в библиотеке`)
 		return
@@ -838,6 +894,15 @@ let editing: { node?: Node; edge?: Edge; el: HTMLElement } | null = null
 function startEdit(n: Node, all = false) {
 	const el = view.elementOf(n.uid)
 	if (!el) return
+	// Встроенный документ правят там, где он живёт. Правка на холсте ушла бы
+	// в чужой файл, а человек видит перед собой стикер и правит, как ему
+	// кажется, его. Поэтому вместо правки — переход.
+	const b = blockOf(n)
+	if (b?.kind === 'sticky' && b.embed) {
+		const link = stripLink(n.text)
+		if (link) openDocNamed(linkedDoc(link.href))
+		return
+	}
 	history.push(doc, `text:${n.uid}`)
 	editing = { node: n, el }
 	// В правке показываем исходный markdown: иначе `**жирный**` превратился бы

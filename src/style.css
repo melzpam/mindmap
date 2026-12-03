@@ -2218,6 +2218,33 @@ kbd {
 	margin-bottom: 0;
 }
 
+/* Ограда кода внутри листа: моноширинный и своя подложка, иначе код
+   не отличить от текста, а отличать его — весь смысл ограды. */
+.mm-node[data-kind="sticky"] pre {
+	margin: 0 0 4px;
+	padding: 6px 8px;
+	overflow-x: auto;
+	border-radius: var(--radius-sm);
+	background: var(--sstroke);
+	color: var(--sfill);
+	font: 400 11px/1.5 var(--font-mono);
+}
+
+/* Встроенный документ, которого нет. Лист при этом остаётся: ссылка
+   в файле цела, вернут документ — вернётся содержимое. */
+.mm-node[data-kind="sticky"] .mm-miss {
+	font-style: italic;
+	opacity: 0.7;
+}
+
+.mm-node[data-kind="sticky"] .mm-q,
+.mm-note .mm-q {
+	margin: 0 0 4px;
+	padding-left: 8px;
+	border-left: 2px solid currentcolor;
+	opacity: 0.75;
+}
+
 /* Обрез. Текст уходит под размывку цвета самой бумаги — так видно, что он
    не кончился, а спрятан, и не нужна ни рамка, ни многоточие. */
 .mm-node[data-kind="sticky"] {

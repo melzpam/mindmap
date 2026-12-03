@@ -1,4 +1,4 @@
-import { renderBlocks, renderInline } from './inline.ts'
+import { docName, escapeHtml, renderBlocks, renderInline, stripLink } from './inline.ts'
 import { findAnchor, STICKY_W } from './md.ts'
 import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
@@ -28,6 +28,19 @@ const DEFAULTS: LayoutOptions = {
 }
 /** Зазор между схемами, лежащими на одном холсте. */
 const BLOCK_GAP = 140 // кратно 4
+
+/**
+ * Что показать внутри стикера. Обычный показывает своё тело; стикер
+ * со ссылкой — документ, на который она ведёт. Пропавший документ виден
+ * прямо: ссылка в файле осталась, вернут документ — вернётся содержимое,
+ * и молчать об этом значило бы показать пустой лист вместо объяснения.
+ */
+function stickyBody(b: Block, n: Node): string {
+	if (!b.embed) return renderBlocks(n.text)
+	if (b.embedText !== undefined) return renderBlocks(b.embedText)
+	const name = docName(stripLink(n.text)?.href ?? '')
+	return `<div class="mm-miss">${name ? `Документа «${escapeHtml(name)}» нет в библиотеке` : 'Тело должно быть одной ссылкой на документ .md'}</div>`
+}
 const ANIM_MS = 380
 
 /**
@@ -499,13 +512,17 @@ export class View {
 				if (box) box.dataset.on = n.checked ? '1' : '0'
 
 				const span = this.textOf(el)
-				if (span.dataset.src !== n.text) {
-					span.dataset.src = n.text
+				// У встроенного документа источник не в узле: в узле ссылка,
+				// а показывается то, что по ней нашлось. Иначе перерисовка
+				// не случалась бы при смене самого документа.
+				const src = b.kind === 'sticky' && b.embed ? `\u0000embed:${b.embedText ?? ''}` : n.text
+				if (span.dataset.src !== src) {
+					span.dataset.src = src
 					// В коде разметки нет: звёздочка там звёздочка, а не курсив.
 					if (b.kind === 'code') span.textContent = n.text
 					// Тело стикера — кусок документа, а не подпись: в нём
 					// значат и заголовок, и вложенный список.
-					else if (b.kind === 'sticky') span.innerHTML = renderBlocks(n.text)
+					else if (b.kind === 'sticky') span.innerHTML = stickyBody(b, n)
 					else span.innerHTML = renderInline(n.text)
 					// Размер узла считается замером, а картинка приходит позже
 					// сети: без повторной раскладки узел так и остался бы

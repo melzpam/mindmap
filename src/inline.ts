@@ -171,7 +171,23 @@ export function renderBlocks(src: string): string {
 		para = []
 	}
 
-	for (const line of src.split('\n')) {
+	const lines = src.split('\n')
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i]!
+
+		// Ограда кода: внутри неё разметки нет, там каждый знак значит себя.
+		// Без этого встроенный в стикер документ вывалил бы исходник схемы
+		// строками, а три апострофа показал бы текстом.
+		if (/^\s*```/.test(line)) {
+			flushPara()
+			closeLists(0)
+			const body: string[] = []
+			i++
+			while (i < lines.length && !/^\s*```/.test(lines[i]!)) body.push(lines[i++]!)
+			out.push(`<pre>${escapeHtml(body.join('\n'))}</pre>`)
+			continue
+		}
+
 		const item = ITEM.exec(line)
 		if (item) {
 			flushPara()
@@ -191,6 +207,17 @@ export function renderBlocks(src: string): string {
 				out.push(tag(ord, item[2]))
 			} else out.push('</li>')
 			out.push(`<li>${renderInline(item[3]!)}`)
+			continue
+		}
+
+		// Цитата. Встроенный в стикер документ сам полон цитат — это его
+		// стикеры, — и показывать их знаком «больше» было бы враньём
+		// про то, что в файле написано.
+		const quote = /^ {0,3}>\s?(.*)$/.exec(line)
+		if (quote) {
+			flushPara()
+			closeLists(0)
+			out.push(`<div class="mm-q">${renderInline(quote[1]!)}</div>`)
 			continue
 		}
 

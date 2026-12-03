@@ -1,4 +1,5 @@
 import { parseDate, parseDuration } from './layout/gantt.ts'
+import { stripLink } from './inline.ts'
 import { colorFromFill, swatchOf } from './palette.ts'
 import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
 
@@ -1322,6 +1323,10 @@ export const STICKY_W = { min: 120, def: 260, max: 720 }
  */
 function stickyTitle(body: string[]): string {
 	const first = body.find((l) => l.trim()) ?? ''
+	// Стикер со встроенным документом — это одна ссылка в теле; именем ему
+	// служит её текст, а не исходник со скобками.
+	const link = stripLink(first)
+	if (link) return link.text
 	const h = HEADING.exec(first.trim())
 	const t = (h ? h[2]! : first).trim().replace(/\s+/g, ' ')
 	if (!t) return 'Стикер'
