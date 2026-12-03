@@ -22,6 +22,12 @@ export interface LibraryHooks {
 	open(md: string): void
 	/** Панель забрала (или вернула) столько пикселей слева. */
 	shift(dx: number): void
+	/**
+	 * Панель раскрыта или скрыта — запомнить, какой открываться впредь.
+	 * Своего хранилища у панели нет намеренно: она умеет читать и писать
+	 * только текст документов, и то через `Store`.
+	 */
+	remember(open: boolean): void
 }
 
 const esc = (s: string) =>
@@ -90,11 +96,7 @@ export class Library {
 		// чтобы схема осталась на том же месте экрана, а не прыгнула.
 		if (now !== was) this.hooks.shift(now - was)
 		if (on) this.refresh()
-		try {
-			localStorage.setItem('mm-lib-open', on ? 'on' : 'off')
-		} catch {
-			/* некуда помнить — переживём */
-		}
+		this.hooks.remember(on)
 	}
 
 	/**

@@ -10,6 +10,7 @@ import { outlineToMarkdown, parseOutline, toOpml, type Outline } from './outline
 import { DOUBLE_TAP_MS, LONG_PRESS_MS, near, pinchStep, TOUCH_SLOP, type Pt } from './gesture.ts'
 import { History } from './history.ts'
 import { Library } from './library.ts'
+import { Prefs, type Choice } from './prefs.ts'
 import { union } from './rect.ts'
 import { Store } from './store.ts'
 import {
@@ -57,6 +58,8 @@ const history = new History()
  * при старте не бывает.
  */
 const store = new Store(localStorage)
+/** Что помнится про холст: шкура, оформление, тумблеры. Схемы — в `store`. */
+const prefs = new Prefs(localStorage)
 if (!store.lib.docs.length) store.setCurrent(store.create(exampleMd))
 if (!store.lib.current || !store.lib.docs.some((d) => d.id === store.lib.current)) {
 	store.setCurrent(store.lib.docs[0]!.id)
@@ -1134,7 +1137,7 @@ const DROP_PX = 32
  * ничего не делает, и обещать обратное не надо.
  */
 let wasSnapped = false
-const hapticsOn = () => localStorage.getItem('mm-haptics') !== 'off'
+const hapticsOn = () => prefs.on('haptics')
 
 function buzz(on: boolean) {
 	if (on && !wasSnapped && hapticsOn() && coarse()) navigator.vibrate?.(8)
@@ -1162,7 +1165,7 @@ const GRID_PX = 4
  * координаты шагу не кратны: включённая по умолчанию сетка сдвигала бы
  * каждый узел при первом же касании.
  */
-let snapGrid = localStorage.getItem('mm-grid') === 'on'
+let snapGrid = prefs.on('grid')
 
 /** Сетка для прилипания — или null, когда к ней не тянем. */
 const gridNow = () => (snapGrid ? { step: GRID, tol: GRID_PX / view.cam.z } : null)
@@ -3364,7 +3367,7 @@ function docName() {
  * В какой шкуре выгружать. «Как на экране» — по умолчанию; светлая нужна
  * чаще, чем кажется: тёмная картинка в светлом документе выглядит дырой.
  */
-const exportSkin = () => localStorage.getItem('mm-export-skin') ?? 'as-is'
+const exportSkin = () => prefs.get('exportSkin')
 
 /**
  * Собрать SVG, при необходимости временно переключив шкуру.
@@ -3461,8 +3464,9 @@ const library = new Library(host, store, {
 	read: () => serializeDoc(doc),
 	open: (md) => load(md),
 	shift: (dx) => view.panBy(-dx, 0),
+	remember: (open) => prefs.setOn('libOpen', open),
 })
-if (localStorage.getItem('mm-lib-open') === 'on') library.toggle(true)
+if (prefs.on('libOpen')) library.toggle(true)
 
 /**
  * Открытый файл меняется и снаружи: его правит редактор, который человек
@@ -3528,11 +3532,11 @@ let cmdkHits: Entry[] = []
 let cmdkAt = 0
 
 /** Пять последних — именно они делают поле быстрым. */
-const recent = (): string[] => JSON.parse(localStorage.getItem('mm-cmd-recent') || '[]') as string[]
+const recent = (): string[] => prefs.recent()
 
 function remember(id: string) {
 	const list = [id, ...recent().filter((x) => x !== id)].slice(0, 5)
-	localStorage.setItem('mm-cmd-recent', JSON.stringify(list))
+	prefs.setRecent(list)
 }
 
 function cmdkEntries(): Entry[] {
@@ -3678,12 +3682,12 @@ document.addEventListener('pointerdown', (e) => {
 
 function setSkin(v: 'dark' | 'light') {
 	view.setSkin(v)
-	localStorage.setItem('mm-skin', v)
+	prefs.set('skin', v)
 }
 
 function setTheme(v: 'card' | 'branch' | 'classic') {
 	view.setTheme(v)
-	localStorage.setItem('mm-theme', v)
+	prefs.set('theme', v)
 }
 
 /**
@@ -3694,13 +3698,13 @@ function setTheme(v: 'card' | 'branch' | 'classic') {
  */
 function setGrow(v: 'h' | 'v') {
 	view.setTreeShape({ vertical: v === 'v' })
-	localStorage.setItem('mm-grow', v)
+	prefs.set('grow', v)
 	refreshCtx()
 }
 
 function setLines(v: 'curvy' | 'angular') {
 	view.setTreeShape({ lines: v })
-	localStorage.setItem('mm-lines', v)
+	prefs.set('lines', v)
 	refreshCtx()
 }
 
@@ -3713,12 +3717,12 @@ function toggleMinimap() {
 	// Два состояния вместо трёх: «авто» и так прячет окошко, когда всё видно,
 	// а «всегда» отличалось бы от него только на мелком документе.
 	view.setMinimap(view.miniMode === 'off' ? 'auto' : 'off')
-	localStorage.setItem('mm-minimap', view.miniMode)
+	prefs.set('minimap', view.miniMode)
 }
 
 function toggleGrid() {
 	snapGrid = !snapGrid
-	localStorage.setItem('mm-grid', snapGrid ? 'on' : 'off')
+	prefs.setOn('grid', snapGrid)
 }
 
 /**
@@ -3834,8 +3838,8 @@ function exportOpml() {
 	flash('OPML выгружен')
 }
 
-function setExportSkin(v: string) {
-	localStorage.setItem('mm-export-skin', v)
+function setExportSkin(v: Choice<'exportSkin'>) {
+	prefs.set('exportSkin', v)
 }
 
 function fileMenu() {
@@ -3993,7 +3997,7 @@ cmds.add(
 		id: 'haptics',
 		title: 'Отклик при прилипании',
 		on: hapticsOn,
-		run: () => localStorage.setItem('mm-haptics', hapticsOn() ? 'off' : 'on'),
+		run: () => prefs.setOn('haptics', !hapticsOn()),
 	},
 	{
 		id: 'link-block',
@@ -4292,10 +4296,10 @@ host.appendChild(touchHint)
 
 // На телефоне подсказка занимает шестую часть экрана, и прочитать её хватает
 // одного раза. Тап убирает её насовсем — решение переживает перезагрузку.
-if (localStorage.getItem('mm-hint') === 'off') touchHint.remove()
+if (!prefs.on('hint')) touchHint.remove()
 touchHint.addEventListener('click', () => {
 	touchHint.remove()
-	localStorage.setItem('mm-hint', 'off')
+	prefs.setOn('hint', false)
 })
 
 let flashTimer = 0
@@ -4419,11 +4423,11 @@ grip.addEventListener('pointerdown', (e) => {
 
 // ───────────────────────────── старт ─────────────────────────────────────────
 
-view.opts.vertical = localStorage.getItem('mm-grow') === 'v'
-view.opts.lines = (localStorage.getItem('mm-lines') as 'curvy' | 'angular') ?? 'curvy'
-view.setSkin((localStorage.getItem('mm-skin') as 'dark' | 'light') ?? 'dark')
-view.setTheme((localStorage.getItem('mm-theme') as 'card' | 'branch' | 'classic') ?? 'card')
-view.setMinimap((localStorage.getItem('mm-minimap') as 'auto' | 'on' | 'off') ?? 'auto')
+view.opts.vertical = prefs.get('grow') === 'v'
+view.opts.lines = prefs.get('lines')
+view.setSkin(prefs.get('skin'))
+view.setTheme(prefs.get('theme'))
+view.setMinimap(prefs.get('minimap'))
 // Первый документ встаёт на холст в обход `applyDoc`: камера при старте
 // вписывает иначе, чем при открытии файла, и писать в хранилище то, что
 // из него только что прочитали, незачем. Вложения разрешаются здесь же —
