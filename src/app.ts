@@ -285,7 +285,7 @@ function addFlowNext(from: Node, mode: 'next' | 'parallel') {
  * здесь текст узла это строка markdown, и правка куска сводилась бы к работе
  * с позициями каретки внутри contenteditable ради редкого случая.
  */
-function toggleMark(_n: Node, mark: string) {
+function toggleMark(mark: string) {
 	forSelection((n) => {
 		n.text = toggleWrap(n.text, mark)
 	})
@@ -316,7 +316,8 @@ function duplicate(n: Node) {
 	if (made) select(made)
 }
 
-const DAY_MS = 86400000
+/** Сутки в миллисекундах: ими считаются сроки на диаграмме Ганта. */
+const DAY = 86400000
 
 /** Tab в доске, Ганте и sequence добавляет следующий элемент того же рода. */
 function addNext(n: Node) {
@@ -344,7 +345,7 @@ function addNext(n: Node) {
 		} else if (b.kind === 'gantt') {
 			const copy = makeNode('Новая задача', null, 'rect', freshKey(b))
 			copy.ganttStart = n.ganttEnd ?? Date.now()
-			copy.ganttEnd = copy.ganttStart + 7 * DAY_MS
+			copy.ganttEnd = copy.ganttStart + 7 * DAY
 			copy.ganttSection = n.ganttSection
 			copy.ganttTags = []
 			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
@@ -431,7 +432,7 @@ function forSelection(fn: (n: Node) => void, mergeKey?: string) {
 	selectMany(targets)
 }
 
-function setColor(_n: Node, color: string | null) {
+function setColor(color: string | null) {
 	forSelection((n) => {
 		if (color) n.color = color
 		else delete n.color
@@ -1019,7 +1020,6 @@ type Drag =
 
 let drag: Drag | null = null
 const DRAG_THRESHOLD = 5
-const DAY = 86400000
 /**
  * Зона у правого края полосы Ганта, за которую её растягивают, — в пикселях
  * ЭКРАНА. В мировых единицах она сжималась бы вместе с масштабом и на
@@ -2632,8 +2632,8 @@ ctx.addEventListener('click', (e) => {
 			n.score = Number(score)
 		})
 		select(n)
-	} else if (color !== null && selected) setColor(selected, color || null)
-	else if (mark && selected) toggleMark(selected, mark)
+	} else if (color !== null && selected) setColor(color || null)
+	else if (mark && selected) toggleMark(mark)
 	else if (shape && selected) setShape(selected, shape as NodeShape)
 	else if (dir && selected) {
 		const b = blockOf(selected)
@@ -2859,9 +2859,9 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 }
 
 function onFoldPick(p: MenuPick, n: Node, b: Block) {
-	if (p.id.startsWith('mark:')) toggleMark(n, p.id.slice(5))
+	if (p.id.startsWith('mark:')) toggleMark(p.id.slice(5))
 	else if (p.id === 'shape') setShape(n, p.value as NodeShape)
-	else if (p.id === 'color') setColor(n, p.value || null)
+	else if (p.id === 'color') setColor(p.value || null)
 	else if (p.id === 'sticky-color') mutate(() => (b.color = p.value))
 	else if (p.id === 'arrange') arrangeSelection(p.value as AlignEdge | 'dx' | 'dy')
 	else if (p.id === 'dir') setDirection(b, p.value as FlowDirection)
@@ -4248,10 +4248,15 @@ touchHint.addEventListener('click', () => {
 	localStorage.setItem('mm-hint', 'off')
 })
 
+let flashTimer = 0
+
 function flash(text: string) {
 	const stat = document.getElementById('stat')!
 	stat.textContent = text
-	setTimeout(updateStats, 1600)
+	// Прежний таймер снимается: иначе второе сообщение подряд гасло бы
+	// по остатку от первого, то есть мелькнуло бы и пропало.
+	clearTimeout(flashTimer)
+	flashTimer = window.setTimeout(updateStats, 1600)
 }
 
 function updateStats() {

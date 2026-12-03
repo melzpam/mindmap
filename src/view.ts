@@ -215,9 +215,6 @@ export class View {
 	private memory = new Map<string, { ax: number; ay: number; aw: number; ah: number; alive: number }>()
 	private collapsedUids = new Set<string>()
 
-	/** Последний замер работы на кадр — для индикатора. */
-	lastFrameMs = 0
-	onFrame: ((ms: number, nodes: number) => void) | null = null
 	/** Панель узла висит в экранных координатах, её надо двигать за камерой. */
 	onCamera: (() => void) | null = null
 	/** Нажали на заголовок схемы: её номер в документе и сам элемент. */
@@ -780,7 +777,7 @@ export class View {
 
 		const nodes = this.allNodes()
 		for (const n of nodes) {
-			n.sx = n.alive === 0 ? n.ax : n.ax
+			n.sx = n.ax
 			n.sy = n.ay
 			n.sw = n.alive === 0 ? 0 : n.aw
 			n.sh = n.alive === 0 ? 0 : n.ah
@@ -1162,8 +1159,6 @@ export class View {
 	}
 
 	private frame() {
-		const t0 = performance.now()
-
 		if (this.animating) {
 			const t = Math.min(1, (performance.now() - this.animT0) / ANIM_MS)
 			const e = ease(t)
@@ -1182,8 +1177,6 @@ export class View {
 
 		this.paintOnce()
 
-		this.lastFrameMs = performance.now() - t0
-		this.onFrame?.(this.lastFrameMs, this.els.size)
 		if (this.animating) this.schedule()
 	}
 

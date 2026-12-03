@@ -19,8 +19,6 @@ const TARGET_W = 1100
 
 const DAY = 86400000
 
-export const LABEL_WIDTH = LABEL_W
-
 export const parseDate = (s: string): number | null => {
 	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim())
 	if (!m) return null

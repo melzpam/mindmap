@@ -173,11 +173,6 @@ export function sideToward(n: Node, to: Pt): Side {
 	return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'r' : 'l') : dy >= 0 ? 'b' : 't'
 }
 
-/** Точка выхода линии на границе узла в сторону `to`. */
-export function borderPoint(n: Node, to: Pt): Pt {
-	return anchor(n, sideToward(n, to))
-}
-
 /**
  * Ребро mindmap: кубическая Безье с горизонтальными касательными на обоих концах.
  * Контрольные точки отодвинуты на половину пролёта и чуть сильнее при большом

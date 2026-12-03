@@ -924,24 +924,6 @@ export function setBlockTitle(doc: Doc, b: Block, title: string) {
 	b.srcTitle = at
 }
 
-// ───────────────────────────── обходы ────────────────────────────────────────
-
-export function walkVisible(node: Node, fn: (n: Node) => void) {
-	fn(node)
-	if (node.collapsed) return
-	for (const c of node.children) walkVisible(c, fn)
-}
-
-export function pathOf(node: Node): string {
-	const parts: string[] = []
-	let n: Node | null = node
-	while (n && n.parent) {
-		parts.push(String(n.parent.children.indexOf(n)))
-		n = n.parent
-	}
-	return parts.reverse().join('/')
-}
-
 // ───────────────────────────── правка схем ───────────────────────────────────
 
 /** Свободное имя узла внутри блока — попадёт в .md как `n3[Текст]`. */
