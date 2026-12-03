@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseDoc, serializeDoc, STICKY_W } from '../src/md.ts'
+import { parseDoc, serializeBlock, serializeDoc, STICKY_W } from '../src/md.ts'
 import { stickySwatch } from '../src/palette.ts'
 
 const doc = (...lines: string[]) => parseDoc(lines.join('\n'))
@@ -119,6 +119,9 @@ test('встроенный документ переживает круг', () =
 test('embed=no — обычный стикер со ссылкой внутри', () => {
 	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=no -->', '> [План](план.md)')
 	assert.equal(d.blocks[0]!.embed, false)
-	// И в файл «embed» тогда не пишется: умолчание не нуждается в записи.
-	assert.ok(!serializeDoc(d).includes('embed'))
+	// И сама запись «embed» тогда не пишет: умолчание не нуждается в записи.
+	assert.ok(!serializeBlock(d.blocks[0]!).join('\n').includes('embed'))
+	// Из файла слово при этом не вычёркивается: стикер не правили, а написали
+	// его так руками — значит, так он и останется.
+	assert.ok(serializeDoc(d).includes('embed=no'))
 })

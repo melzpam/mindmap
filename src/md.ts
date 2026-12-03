@@ -629,6 +629,13 @@ export function parseDoc(md: string): Doc {
 	if (cur && pending.length) addNote(cur, pending.join('\n'))
 
 	assignUids(blocks)
+	// Чем блок был в файле и чем стал после разбора. По этой паре `serializeDoc`
+	// потом решает, можно ли вернуть строки дословно; зачем — в `types.ts`.
+	// Цена — одна лишняя запись каждого блока при открытии файла.
+	for (const b of blocks) {
+		b.srcLines = lines.slice(b.srcStart, b.srcEnd)
+		b.srcCanon = serializeBlock(b).join('\n')
+	}
 	return { title: docTitle || 'Без названия', blocks, lines, warnings, view: front.view }
 }
 
@@ -867,6 +874,15 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 	return out
 }
 
+/**
+ * Строки блока для записи: свои из файла, пока блок не правили, иначе новая
+ * запись. Что при этом сберегается — в `Block.srcLines`.
+ */
+function blockLines(b: Block): string[] {
+	const now = serializeBlock(b)
+	return b.srcLines && now.join('\n') === b.srcCanon ? b.srcLines : now
+}
+
 /** Переписывает в исходном тексте только те строки, что принадлежат схемам. */
 export function serializeDoc(doc: Doc, drop?: Block): string {
 	const out: string[] = []
@@ -876,7 +892,7 @@ export function serializeDoc(doc: Doc, drop?: Block): string {
 		// от удалённой схемы остаётся пустой `## Заголовок`.
 		const from = b === drop && b.srcTitle >= 0 ? b.srcTitle : b.srcStart
 		out.push(...doc.lines.slice(cursor, from))
-		if (b !== drop) out.push(...serializeBlock(b))
+		if (b !== drop) out.push(...blockLines(b))
 		cursor = b.srcEnd
 	}
 	out.push(...doc.lines.slice(cursor))

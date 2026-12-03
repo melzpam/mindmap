@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { findAnchor, parseDoc, serializeDoc, setBlockTitle, slug } from '../src/md.ts'
+import { findAnchor, parseDoc, serializeBlock, serializeDoc, setBlockTitle, slug } from '../src/md.ts'
 import type { Block, Node } from '../src/types.ts'
 
 /**
@@ -22,6 +23,24 @@ function roundTrip(src: string): string {
 }
 
 const kidsOf = (b: Block): Node[] => b.root!.children
+
+/**
+ * Что пишет сама запись — то есть что получит файл после правки блока.
+ *
+ * Нетронутый блок в файл не переписывают: он возвращается своими строками,
+ * и `roundTrip` показывает именно их. Поэтому правила записи проверяются
+ * здесь, у `serializeBlock`, а не через круг.
+ */
+const written = (src: string) => serializeBlock(parseDoc(src).blocks[0]!).join('\n')
+
+test('круг: демо-документ возвращается дословно', () => {
+	// Главное обещание: открыть файл и сохранить — не потерять ни символа.
+	// В демо-документе собрано всё, чего запись не умеет: `after a1` у задач
+	// gantt, выравнивание столбцов, цепочки `a --> b --> c`, идентификатор
+	// корня mermaid-карты. Пока блоки не правили, их никто и не переписывает.
+	const md = readFileSync(new URL('../src/example.md', import.meta.url), 'utf8')
+	assert.equal(serializeDoc(parseDoc(md)), md)
+})
 
 // ───────────────────────────── карта ─────────────────────────────────────────
 
@@ -193,19 +212,25 @@ test('схема: номер пишется только со второй св�
 	assert.ok(!/#1/.test(out), out)
 })
 
-test('схема: маршрут на автоматической схеме в файл не попадает', () => {
+test('схема: маршрут на автоматической схеме не пишется, но и не теряется', () => {
 	// `%% bend` без `%% pos` — это маршрут вокруг схемы, которой нет:
-	// раскладку считает алгоритм, и точки он проложит свои.
+	// раскладку считает алгоритм, и точки он проложит свои. Поэтому запись
+	// такую строку не пишет. Но из файла она и не исчезает: блок не правили,
+	// значит, терять в нём нечего.
 	const src = flow(['flowchart TD', '  a[раз] --> b[два]', '  %% bend a b 60 100'].join('\n'))
 	const d = parseDoc(src)
 	assert.equal(d.blocks[0]!.manual, false)
-	assert.ok(!/%% bend/.test(serializeDoc(d)))
+	assert.ok(!/%% bend/.test(written(src)), written(src))
+	assert.match(roundTrip(src), /%% bend a b 60 100/)
 })
 
 test('схема: дробные и отрицательные координаты маршрута округляются', () => {
 	const src = bent('  %% bend a b -12.6 100.4')
 	assert.deepEqual(parseDoc(src).blocks[0]!.edges[0]!.hand, [{ x: -12.6, y: 100.4 }])
-	assert.match(roundTrip(src), /%% bend a b -13 100/)
+	assert.match(written(src), /%% bend a b -13 100/)
+	// Округляет запись, а не открытие файла: в нетронутой схеме дробь остаётся
+	// такой, какой её написали руками.
+	assert.match(roundTrip(src), /%% bend a b -12\.6 100\.4/)
 })
 
 test('схема: половина точки не точка', () => {
@@ -522,7 +547,9 @@ test('карта: цвет уживается с галочкой и с прод
 	assert.equal(n.checked, true)
 	assert.equal(n.color, 'clay')
 	// Метка остаётся на первой строке: продолжение — это текст пункта.
-	assert.match(roundTrip(src), /- \[x\] Сделать <!-- mm: color=clay -->\n {6}вторая строка/)
+	// Запись выравнивает его под свой отступ, исходник сохраняет свой.
+	assert.match(written(src), /- \[x\] Сделать <!-- mm: color=clay -->\n {6}вторая строка/)
+	assert.match(roundTrip(src), /- \[x\] Сделать <!-- mm: color=clay -->\n {2}вторая строка/)
 })
 
 test('карта: узел без цвета метки не пишет', () => {
@@ -584,7 +611,10 @@ test('таблица: разделитель сохраняется как бы�
 	// дефисами значило бы терять `:---:`.
 	const src = table('| а | б | в |', '|:---|:---:|---:|', '| 1 | 2 | 3 |')
 	assert.deepEqual(parseDoc(src).blocks[0]!.columns, [':---', ':---:', '---:'])
-	assert.match(roundTrip(src), /\| :--- \| :---: \| ---: \|/)
+	// Нетронутая таблица возвращается своей строкой, правленая — записью;
+	// выравнивание держится в обеих.
+	assert.match(roundTrip(src), /\|:---\|:---:\|---:\|/)
+	assert.match(written(src), /\| :--- \| :---: \| ---: \|/)
 })
 
 test('таблица: круг не меняет содержимого', () => {
