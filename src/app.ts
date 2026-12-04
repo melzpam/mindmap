@@ -1334,6 +1334,17 @@ function startEdit(n: Node, all = false) {
 	// We start the editing on the text itself rather than on the first child: a task
 	// node has the tick first, and it is not the tick that must be selected.
 	beginContentEdit(el, (el.querySelector('.mm-text') as HTMLElement | null) ?? el, all)
+	// The beginning of an edit changes the height of a sheet before a single letter
+	// is typed: under the cursor goes the source, where the markers and the empty
+	// lines between the paragraphs are lines of their own, and the `height: auto` of
+	// an edit lets the paper grow at once. Everything around it — the size handles,
+	// the brim strips, the "plus" handles — is counted off the model, and the model
+	// has not been measured since the showing. Measured on a 240 × 48 sheet at a size
+	// of 18: the paper grew by 74 screen pixels, the lower handles stayed on the
+	// former brim and the lower "plus" ended up inside the sheet, 50 pixels above its
+	// edge. So the recount is the same one the typing does on every frame — only this
+	// one goes before the first letter, which may never be typed at all.
+	view.relayout(false)
 }
 
 function startEdgeEdit(e: Edge) {

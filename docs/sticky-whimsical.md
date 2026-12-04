@@ -1177,6 +1177,40 @@ of the cell — stayed after them.
 | what is painted on top at the point of the overlap | `.mm-sheet` | `.mm-handle` |
 | a hit by the mouse on the "plus" | worked | works |
 
+### Step 15. The chrome goes after the beginning of an edit too — **done**
+
+A remark off the live canvas, with a screenshot: a sheet is being edited, the paper
+stands lower than the handles of its own corners, and the lower "plus" has gone inside
+the sheet.
+
+The cause is step 13's, only on the other side of it. The recounting there was hung on
+the typing, while the height of a sheet changes before a single letter is typed: under
+the cursor goes the source, where the markers of the markup and the empty lines between
+the paragraphs are lines of their own, and the edit's `height: auto` lets the paper grow
+at once. Everything around it is counted off the model, and the model keeps the showing's
+height until the first letter — which may never be typed at all.
+
+Measured on a sheet of 240 × 48 at a size of 18 and a zoom of 2, the text being the one
+from the screenshot: the paper in the showing is 160 world pixels, in the edit 197, and
+the handles stay at 160 — **74 screen pixels** of a lag, and the lower "plus", which
+ought to hang 24 pixels below the brim, ends up 50 above it, that is inside the paper.
+The first letter typed mended it, and that is exactly what hid the matter until now.
+
+The mending is one line: at the end of `startEdit`, after the editing is switched on (the
+styles go by the attribute `contenteditable`, and before it is set the paper is still
+cropped), goes the same `view.relayout(false)` the typing does. The caret is not touched
+by it: the redrawing of a node's text is skipped while the source under the cursor and
+the text in the model are one and the same (`drawText` compares them by `data-src`) —
+measured, the caret stays in the very word one clicked.
+
+| what was measured | was | became |
+|---|---|---|
+| the lower handle against the brim of the paper, at the beginning of an edit | 74 screen pixels above | 0 |
+| the lower "plus" | 50 pixels inside the sheet | 24 below the brim, as everywhere |
+| the bar of the left edge | 160 at a paper of 197 | 197 = 197 |
+| the caret after a click into the middle of a word | in the word | in the word |
+| the height at the exit from the edit | 160 | the same 160 |
+
 ---
 
 ## What we are not taking

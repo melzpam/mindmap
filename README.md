@@ -606,7 +606,10 @@ sheet pushes apart downwards, a node of a map spreads out in width — while the
 size, the bars of the edges and the pluses are counted off the model, and with no recounting
 they stay in their former place: measured on a sheet of 240 × 240 — the text stretched the
 paper to 497, and the lower handles fell 82 screen pixels behind. So on every frame of the
-typing goes that same recounting an edit ends by. Out of that same thing comes the live
+typing goes that same recounting an edit ends by, and the beginning of an edit is counted in
+the same way: under the cursor goes the source, where the markers of the markup and the empty
+lines between the paragraphs are lines of their own, so a sheet changes its height before the
+first letter. Out of that same thing comes the live
 automatic fitting of the type: a text that has outgrown the box grows smaller along the typing
 rather than after it, and the exit from the edit has nothing left to change. Into the file the
 growth off the text does not go: the `h=` is a lower boundary, and only a handle of the size
