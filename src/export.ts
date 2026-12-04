@@ -362,6 +362,24 @@ function usable(c: HTMLCanvasElement, ctx: CanvasRenderingContext2D): boolean {
 	}
 }
 
+/**
+ * Safari зовёт `onload` раньше, чем применит шрифты внутри SVG
+ * ([webkit 219770](https://bugs.webkit.org/show_bug.cgi?id=219770)): если
+ * рисовать сразу, в PNG попадает запасное начертание. Лекарство — подождать;
+ * у tldraw ровно это же и с той же припиской, что приём хрупкий и лучшего нет.
+ *
+ * Ждём только там, где ошибка есть. Признак — `navigator.vendor`: у WebKit
+ * он от Apple, и это как раз нужная граница — под неё попадает и Chrome
+ * на iOS, который внутри тот же WebKit. Остальным четверть секунды платить
+ * не за что.
+ *
+ * `document.fonts.ready` здесь не помощь: SVG рисуется своим документом,
+ * и шрифты host-документа ему не считаются. Веб-шрифтов у нас и нет —
+ * стеки в стилях кончаются системным начертанием.
+ */
+const WEBKIT = typeof navigator !== 'undefined' && /Apple/.test(navigator.vendor ?? '')
+const fontPause = () => (WEBKIT ? new Promise((r) => setTimeout(r, 250)) : Promise.resolve())
+
 /** Собранный SVG, прочитанный браузером как картинка. */
 function loadSvg(svg: string): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
@@ -386,6 +404,7 @@ function loadSvg(svg: string): Promise<HTMLImageElement> {
  */
 export async function toPng(svg: string, want = PNG_SCALE): Promise<{ blob: Blob; scale: number }> {
 	const img = await loadSvg(svg)
+	await fontPause()
 	for (const scale of pngLadder(img.width, img.height, want)) {
 		const c = document.createElement('canvas')
 		// Вниз, а не к ближайшему: округление вверх вернуло бы за предел
