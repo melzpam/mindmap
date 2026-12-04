@@ -1,5 +1,5 @@
 import { parseDate, parseDuration } from './layout/gantt.ts'
-import { STICKY_EMBED_MAX_H, STICKY_MAX_H, STICKY_SIZES, stickySize } from './layout/sticky.ts'
+import { STICKY_EMBED_MAX_H, STICKY_MAX_H, STICKY_PICTURE_MAX_H, STICKY_SIZES, stickySize } from './layout/sticky.ts'
 import { docName, stripLink } from './inline.ts'
 import { colorFromFill, swatchOf } from './palette.ts'
 import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
@@ -700,7 +700,7 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 	// Code is returned verbatim: in it every space matters.
 	if (b.kind === 'code') return [`\`\`\`${b.lang ?? ''}`, ...(b.nodes[0]?.text ?? '').split('\n'), '```']
 	if (b.kind === 'sticky') {
-		const mark = ['kind=sticky']
+		const mark = [b.picture ? 'kind=image' : 'kind=sticky']
 		if (b.color) mark.push(`color=${b.color}`)
 		if (b.at) mark.push(`at=${Math.round(b.at.x)},${Math.round(b.at.y)}`)
 		if (b.width) mark.push(`w=${b.width}`)
@@ -1347,7 +1347,19 @@ export const STICKY_W = { min: 48, def: 240, max: 720, step: 48 }
  * because the layout has two: a sticky with an embedded document has its own,
  * four times lower. The floor is shared with the width: a side is one measure.
  */
-export const STICKY_H = { min: STICKY_W.min, max: STICKY_MAX_H, embed: STICKY_EMBED_MAX_H }
+export const STICKY_H = {
+	min: STICKY_W.min,
+	max: STICKY_MAX_H,
+	embed: STICKY_EMBED_MAX_H,
+	/**
+	 * A picture's ceiling is the picture's own business. A sheet is cut down
+	 * because text that does not fit goes on growing without end; a picture has a
+	 * size of its own and ends there. The number is the sheet's ceiling doubled —
+	 * not a limit on the picture but on the canvas: four screens of one object is
+	 * no longer a canvas.
+	 */
+	picture: STICKY_PICTURE_MAX_H,
+}
 
 /**
  * A sticky's name is given by the first line of its body: a heading by its text,
@@ -1356,6 +1368,10 @@ export const STICKY_H = { min: STICKY_W.min, max: STICKY_MAX_H, embed: STICKY_EM
  */
 function stickyTitle(body: string[]): string {
 	const first = body.find((l) => l.trim()) ?? ''
+	// A picture's name is its alt: the row itself is a kilobyte of base64, and in a
+	// caption it would say nothing at all.
+	const pic = /^!\[([^\]]*)\]\(/.exec(first.trim())
+	if (pic) return pic[1]!.trim() || 'A picture'
 	// A sticky with an embedded document is one link in the body; its name is that
 	// link's text rather than the source with the brackets.
 	const link = stripLink(first)
@@ -1375,10 +1391,15 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 	const mk = MARK.exec(raw[0] ?? '')
 	if (!mk) return null
 	const pairs = markPairs(mk[1]!)
-	if (!pairs.some((p) => p.key === 'kind' && p.val === 'sticky')) {
-		warn('<!-- mm: … --> in a quote without kind=sticky — the quote stayed a note')
+	const kind = pairs.find((p) => p.key === 'kind')?.val
+	if (kind !== 'sticky' && kind !== 'image') {
+		warn('<!-- mm: … --> in a quote without kind=sticky or kind=image — the quote stayed a note')
 		return null
 	}
+	// A picture is a sticky with the paper taken off it; everything below reads the
+	// same marker, and that is deliberate — the place, the width and the height
+	// mean for a picture exactly what they mean for a sheet.
+	const picture = kind === 'image'
 	let color = ''
 	let width: number | undefined
 	let height: number | undefined
@@ -1415,7 +1436,7 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 		} else if (key === 'embed') embed = val !== 'no'
 		else warn(`<!-- mm: ${key}=… --> — I do not know such a property`)
 	}
-	if (height !== undefined) height = clampH(height, embed)
+	if (height !== undefined) height = clampH(height, embed, picture)
 	const body = raw.slice(1)
 	const n = makeNode(body.join('\n').replace(/^\n+|\s+$/g, ''), null, 'rect', 'sticky')
 	return {
@@ -1431,6 +1452,7 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 		size,
 		at,
 		embed,
+		picture,
 		ox: 0,
 		oy: 0,
 		bounds: { x: 0, y: 0, w: 0, h: 0 },
@@ -1444,8 +1466,8 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 }
 
 export const clampW = (n: number) => Math.min(STICKY_W.max, Math.max(STICKY_W.min, Math.round(n)))
-export const clampH = (n: number, embed = false) =>
-	Math.min(embed ? STICKY_H.embed : STICKY_H.max, Math.max(STICKY_H.min, Math.round(n)))
+export const clampH = (n: number, embed = false, picture = false) =>
+	Math.min(picture ? STICKY_H.picture : embed ? STICKY_H.embed : STICKY_H.max, Math.max(STICKY_H.min, Math.round(n)))
 
 /** The scale's steps in one line — for the remark about a crooked `size=`. */
 const SIZE_LIST = STICKY_SIZES.map((s) => s.fs).join(', ')

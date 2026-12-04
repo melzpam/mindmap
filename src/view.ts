@@ -604,6 +604,11 @@ export class View {
 				// an inline `width`, because the measurement erases it — and it must,
 				// otherwise the height would be computed from the previous width; the
 				// variable from the styles it does not touch.
+				// A picture is a sticky without the paper, and the styles are told so by
+				// one marker. Removed as explicitly as it is set: the elements are reused,
+				// and a stale marker would leave a sheet without its paper.
+				if (b.picture) el.dataset.pic = '1'
+				else delete el.dataset.pic
 				if (b.kind === 'sticky') {
 					const st = stickySwatch(b.color)
 					el.style.setProperty('--sfill', st.fill)
@@ -842,7 +847,9 @@ export class View {
 	 */
 	private fitStickies() {
 		for (const b of this.doc?.blocks ?? []) {
-			if (b.kind !== 'sticky') continue
+			// A picture has no type size to pick: there is no text in it, and the
+			// measurement below would be a search through six steps of nothing.
+			if (b.kind !== 'sticky' || b.picture) continue
 			const n = b.nodes[0]
 			const el = n && this.els.get(n.uid)
 			if (!el) continue
@@ -969,7 +976,10 @@ export class View {
 			const el = n && this.els.get(n.uid)
 			if (!el) continue
 			el.style.height = `${n.h}px`
-			if (el.scrollHeight > el.clientHeight + 1) el.dataset.clip = '1'
+			// A picture is not cropped but fitted into the box whole, and "show in
+			// full" would offer a window with a hundred kilobytes of base64 in it.
+			if (b.picture) delete el.dataset.clip
+			else if (el.scrollHeight > el.clientHeight + 1) el.dataset.clip = '1'
 			else delete el.dataset.clip
 		}
 

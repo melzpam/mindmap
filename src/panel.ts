@@ -23,6 +23,8 @@ export interface Sel {
 	manual: boolean
 	/** Working with a finger. */
 	coarse: boolean
+	/** The sticky is a picture: `kind=image`. */
+	picture?: boolean
 }
 
 /**
@@ -44,6 +46,13 @@ export function panelSlots(s: Sel): string[] {
 	// theirs is a step too, and what is asked of it is almost always one thing —
 	// "a notch bigger", not "exactly 18". Duplicate is in sight rather than in "…",
 	// because a sheet has no "…": it never has a branch or children to hide in one.
+	// A picture is a sticky without the paper, and the panel loses with the paper
+	// everything the paper had: there is no colour to change, no type size to step,
+	// and no text to edit — the body is a `data:` row. The box is drawn by the
+	// corner grips, the place by a drag; what is left for buttons is the copy and
+	// the delete. A short panel here is not a gap but the truth about the object.
+	if (s.kind === 'sticky' && s.picture) return ['dup', 'del']
+
 	if (s.kind === 'sticky') {
 		// The "Document" fold stands next to editing: both are about what is ON the
 		// paper, not about the paper itself. In it a sheet is made a window into a

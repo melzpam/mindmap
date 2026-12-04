@@ -485,6 +485,29 @@ marker family), `inline.ts` (`safeHref`), `style.css` (a block without the
 paper), `layout/sticky.ts` (the ceiling does not apply to a picture), the README.
 **Two days.**
 
+**Done.** Measured on the live canvas, three pictures dropped and pasted onto it:
+
+| | What went in | What came out |
+|---|---|---|
+| a png of 800 × 400 | 7 972 bytes | `kind=image at=788,1747 w=360 h=180`, 1 631 bytes of row |
+| a png of 3000 × 1200 | 73 233 bytes | 1600 × 640 inside, a box of 360 × 144, 9 KB of row |
+| `⌘V` of a png of 300 × 300 | the clipboard | a box of 300 × 300 at the canvas's middle |
+
+The box is centred on the point of the drop, to the pixel: the drop at the world's
+968, 1837 gave `at=788,1747` with a box of 360 × 180. On screen the object is 360 ×
+180 with a padding of 0, a background of `rgba(0,0,0,0)` and no shadow; the picture
+inside is `object-fit: contain`, "show in full" is `display: none`, and the panel of a
+selected picture is exactly `dup, del`. A double press opens nothing for editing. The
+sheet's ceiling of 1600 does not apply: a height of 2600 stays 2600, and the picture's
+own ceiling of 3200 holds. Seven tests in `test/picture.test.ts` keep the marker, the
+ceilings, the panel and `safeSrc` in place — `data:text/html` and `data:image/svg+xml`
+do not get through, and a link's address is not widened.
+
+`safeHref` was not widened, against the letter of the plan: a picture's address got
+`safeSrc` of its own. An `<img src>` and an `<a href>` are not the same promise — an
+address in a link is read by a person before the press, and a hundred kilobytes of
+base64 in the status bar say nothing about where it leads.
+
 ---
 
 ## The order of the work

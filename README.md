@@ -764,9 +764,59 @@ replacing, and it says what it does, while a drop points at a place, and a place
 sheet has. Any file is intercepted, not only one we can read: the browser's own answer to a
 dropped file is to open it in place of the page, and the canvas would be gone along with
 everything unsaved. So an unfamiliar one gets a remark naming what is taken, and of several
-files at once the first that fits is taken. An undo takes the sheet out of the file and leaves
+files at once the first that fits is taken — a picture before a text, see the section
+below. An undo takes the sheet out of the file and leaves
 the document in the library — the same as at "Carry the text out": a document of the library is
 not a part of this canvas.
+
+## A picture on the canvas
+
+A picture dragged onto the canvas becomes an object in the place of the drop: it is
+moved, its size is changed by the corners, it is copied, deleted, and it goes into the
+PNG and the SVG together with everything else. The same by `⌘V` out of the clipboard.
+
+In the file it is a sticky with the paper taken off it — one value of a key that was
+there already:
+
+```markdown
+> <!-- mm: kind=image at=1240,-320 w=360 h=240 -->
+> ![A whiteboard](data:image/webp;base64,UklGRi…)
+```
+
+`kind=image` stands beside `kind=sticky` in the family of markers a quote can carry, and
+everything below the marker means for a picture what it means for a sheet: `at=` is the
+place, `w=`/`h=` the box, a drag rewrites the numbers. What goes with the paper is what
+the paper gave: no fill, no inset, no shadow, no colour to pick and no type size to step
+— the panel of a selected picture holds the copy and the delete, and nothing else. There
+is no text in it to edit either: the body is a `data:` row, and a double press leaves it
+alone.
+
+**The picture lies in the file.** That is the whole point: the file alone shows the
+canvas, the export needs nothing fetched, and a document sent to someone arrives whole.
+The price is paid at the drop — the long side is brought down to 1600 pixels and the
+picture is re-encoded as webp: a four-megabyte photograph becomes about a hundred
+kilobytes of base64. A gif is left as it was, because a canvas would keep one frame of
+it; where webp cannot be encoded the browser gives a png back, and that is fine.
+
+**The box is written at the drop, from the file itself.** With `w=`/`h=` the object
+stands right on the very first frame; without them it would be a line high until the
+picture decodes. The long side of the box is 360 — one and a half stickies, larger than
+a sheet of text and smaller than a wall; a picture smaller than that keeps its own
+pixels, because enlarging it would mean inventing detail. Inside the box the picture is
+fitted whole (`contain`), so a box dragged to other proportions letterboxes rather than
+crops: what was dropped is shown, not an edit nobody asked for.
+
+**The room is counted out loud.** `mm-doc-<id>` is one value in localStorage, the whole
+origin gets some five megabytes. So every picture added says how many the document holds
+and what it weighs, and when the store does jam the message names the same two numbers:
+ten pictures are fine, a hundred are not, and that is better learnt before than after.
+The way out, when it is needed, is a store of assets — and it is deliberately not here,
+because it breaks "the file alone is enough".
+
+**Only a picture, and only a picture's address.** `safeSrc` lets `data:image/` of the
+four common types through and nothing else: a `data:` row can be a page too, and a page
+inside the page is exactly the hole the escaping was written against. A link (`<a href>`)
+is not widened by this — an address there is read by a person before the press.
 
 ## Other people's plans: OPML and FreeMind
 

@@ -41,6 +41,14 @@ export const STICKY_MAX_H = 1600
 export const STICKY_EMBED_MAX_H = 400
 
 /**
+ * A picture's ceiling. A sheet is cut down because text that does not fit goes
+ * on growing without end; a picture has a size of its own and stops at it. So
+ * this is not a limit on the picture but on the canvas: four screens of one
+ * object is no longer a canvas, it is a wall.
+ */
+export const STICKY_PICTURE_MAX_H = STICKY_MAX_H * 2
+
+/**
  * The gap between stickies. The number is theirs: `kpt = 24`, declared next to
  * the size of a new sticky (docs/sticky-whimsical.md, section 9). A sticky's copy
  * is moved aside by the same amount — so the original shows from under it.
@@ -243,7 +251,7 @@ export function layoutSticky(block: Block): Rect {
 	if (!n) return { x: 0, y: 0, w: 0, h: 0 }
 	n.x = 0
 	n.y = 0
-	n.h = Math.min(n.h, block.embed ? STICKY_EMBED_MAX_H : STICKY_MAX_H)
+	n.h = Math.min(n.h, block.picture ? STICKY_PICTURE_MAX_H : block.embed ? STICKY_EMBED_MAX_H : STICKY_MAX_H)
 	block.deco = []
 	return { x: 0, y: 0, w: n.w, h: n.h }
 }

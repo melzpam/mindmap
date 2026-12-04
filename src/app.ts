@@ -1313,6 +1313,10 @@ function startEdit(n: Node, all = false) {
 	 * back into a text a person has moved around would cost somebody else's canvas.
 	 */
 	const b = blockOf(n)
+	// A picture has no text to edit: in its body lies a `data:` row, and opening
+	// that for editing would put a hundred kilobytes of base64 under the cursor.
+	// A picture is replaced by dropping another one, not by typing.
+	if (b?.picture) return
 	let src: string | undefined
 	let lib: { id: string; before: string } | undefined
 	if (b?.kind === 'sticky' && b.embed) {
@@ -2397,7 +2401,7 @@ canvas.addEventListener('pointermove', (e) => {
 			wMin: STICKY_W.min,
 			wMax: STICKY_W.max,
 			hMin: STICKY_H.min,
-			hMax: b.embed ? STICKY_H.embed : STICKY_H.max,
+			hMax: b.picture ? STICKY_H.picture : b.embed ? STICKY_H.embed : STICKY_H.max,
 		})
 		b.at = { x: box.x, y: box.y }
 		b.width = box.w
@@ -3219,6 +3223,16 @@ document.addEventListener('cut', (e) => {
 
 document.addEventListener('paste', (e) => {
 	if (busyTyping()) return
+	// A picture out of the clipboard is the same object as out of a drop. The
+	// clipboard has no place of its own, so the place is the cursor's — exactly as
+	// a sheet born from a key takes it.
+	const pic = pictureIn(e.clipboardData?.files)
+	if (pic) {
+		e.preventDefault()
+		const r = canvas.getBoundingClientRect()
+		void putPicture(pic, cursor ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 })
+		return
+	}
 	const text = e.clipboardData?.getData('text/plain') ?? ''
 	if (!text.trim()) return
 	e.preventDefault()
@@ -3713,6 +3727,7 @@ function refreshCtx() {
 		count: group.length,
 		manual: !!b.manual,
 		coarse: coarse(),
+		picture: b.picture,
 	}
 
 	ctx.innerHTML = panelSlots(sel)
@@ -4142,6 +4157,15 @@ function textToMarkdown(name: string, text: string): { md: string; own: boolean 
 const FILE_KINDS = /\.(md|markdown|opml|mm)$/i
 
 /**
+ * What becomes a picture on the canvas. The list is the one `safeSrc` lets into
+ * the markup: taking a file we would afterwards refuse to show makes no sense.
+ *
+ * The type is asked of the file, not of its name: a drop and the clipboard both
+ * carry it, and a picture pasted out of a page has no name at all.
+ */
+const IMAGE_KINDS = /^image\/(png|jpe?g|gif|webp)$/i
+
+/**
  * Choose a file on the disk and read it. One path for everyone who asks for a
  * file: the whole canvas ("Open"), and a single sheet (the fold "Document").
  *
@@ -4202,11 +4226,152 @@ async function open() {
 	if (!own) flash('The outline has been read; it will be saved as .md')
 }
 
+/* ───────────────────────────── a picture as an object ──────────────────────── */
+
+/*
+ * A picture on the canvas is a sticky without the paper. The sheet already has a
+ * place (`at=`), a size (`w=`/`h=`), the corner grips, the copying and the
+ * deleting; a picture needs all of it and none of what makes a sheet a sheet — the
+ * paper, the inset, the colour. So in the file it is one value of a key that is
+ * already there, `kind=image` beside `kind=sticky`, and in the code it is this
+ * section and a handful of styles.
+ */
+
+/**
+ * The long side of a picture as it goes into the file.
+ *
+ * A dropped picture is scaled down before it is written, and that is the price of
+ * the rule the whole project stands on: the file alone shows the canvas. A
+ * four-megabyte photograph becomes about a hundred kilobytes of base64 — such a
+ * document still travels whole, the export needs nothing fetched, and tomorrow it
+ * asks nothing of the network to be seen again.
+ *
+ * Sixteen hundred is where the loss stops showing: a picture stands 360 wide on
+ * the canvas (`PICTURE_BOX`), and 1600 is four and a half of that — the zoom goes
+ * in and finds detail rather than squares.
+ */
+const PICTURE_SIDE = 1600
+
+/**
+ * The long side of a picture's box on the canvas. One and a half stickies: a
+ * picture is put down to be looked at, so the default has to be larger than a
+ * sheet of text and smaller than a wall. A picture smaller than this keeps its own
+ * pixels — enlarging it on the person's behalf would mean inventing detail.
+ */
+const PICTURE_BOX = 360
+
+/** A file as it is, in one row: for a gif, which a canvas would flatten. */
+const asDataUrl = (file: File) =>
+	new Promise<string>((done, fail) => {
+		const r = new FileReader()
+		r.onload = () => done(String(r.result))
+		r.onerror = () => fail(new Error('the picture cannot be read'))
+		r.readAsDataURL(file)
+	})
+
+/**
+ * The picture itself: scaled down and re-encoded, as one `data:` row.
+ *
+ * The scaling goes through a canvas, and the canvas is also what re-encodes — the
+ * format costs more room than the pixel count does, so even a small picture is
+ * taken through it. Except a gif: a canvas keeps one frame of it, and a still gif
+ * is not what was dropped.
+ *
+ * Where webp cannot be encoded — an older Safari — `toDataURL` quietly gives back
+ * a png. That is bigger, and it is right: `safeSrc` lets a png through, while
+ * refusing the drop would leave the person with nothing.
+ */
+async function pictureRow(file: File): Promise<{ src: string; w: number; h: number }> {
+	const url = URL.createObjectURL(file)
+	try {
+		const img = await new Promise<HTMLImageElement>((done, fail) => {
+			const el = new Image()
+			el.onload = () => done(el)
+			el.onerror = () => fail(new Error('the picture cannot be read'))
+			el.src = url
+		})
+		const nw = img.naturalWidth || 1
+		const nh = img.naturalHeight || 1
+		if (/gif/i.test(file.type)) return { src: await asDataUrl(file), w: nw, h: nh }
+		const k = Math.min(1, PICTURE_SIDE / Math.max(nw, nh))
+		const w = Math.max(1, Math.round(nw * k))
+		const h = Math.max(1, Math.round(nh * k))
+		const c = document.createElement('canvas')
+		c.width = w
+		c.height = h
+		const g = c.getContext('2d')
+		if (!g) throw new Error('the picture cannot be read')
+		g.drawImage(img, 0, 0, w, h)
+		return { src: c.toDataURL('image/webp', 0.85), w, h }
+	} finally {
+		URL.revokeObjectURL(url)
+	}
+}
+
+/**
+ * The file's name as the alt. The brackets and the breaks are taken out: the body
+ * is one markdown row, and either of them would end it early.
+ */
+const pictureAlt = (name: string) =>
+	name
+		.replace(/\.[^.]+$/, '')
+		.replace(/[[\]()\n\r]+/g, ' ')
+		.trim()
+		.slice(0, 60) || 'A picture'
+
+/**
+ * How many pictures the document holds and what it weighs.
+ *
+ * Said aloud rather than kept quiet about, and said before anything breaks:
+ * `mm-doc-<id>` is one value in localStorage, the whole origin gets some five
+ * megabytes, and ten scaled pictures are a megabyte and a bit. Ten are fine, a
+ * hundred are not — and a person has to learn which of the two this document is
+ * while there is still room to decide.
+ */
+function pictureTally(): string {
+	const pics = doc.blocks.filter((b) => b.picture).length
+	const kb = Math.max(1, Math.round(serializeDoc(doc).length / 1024))
+	return `${pics} ${plural(pics, 'picture', 'pictures')} · ${kb} KB`
+}
+
+/**
+ * A picture onto this place. One path for the drop and for `⌘V`: the drop knows
+ * the place by itself, the clipboard takes the cursor's — and that is the whole
+ * difference between them.
+ */
+async function putPicture(file: File, spot: { x: number; y: number }) {
+	let got: { src: string; w: number; h: number }
+	try {
+		got = await pictureRow(file)
+	} catch {
+		flash('This picture cannot be read')
+		return
+	}
+	const k = Math.min(1, PICTURE_BOX / Math.max(got.w, got.h))
+	const box = { w: Math.max(1, Math.round(got.w * k)), h: Math.max(1, Math.round(got.h * k)) }
+	const at = stickySpotAt(spot, box)
+	// The size goes into the marker from the file itself, and it has to: the box is
+	// then right on the very first frame. Without it the object would stand a line
+	// high until the picture decodes, and nothing here listens for that.
+	appendBlock(
+		`> <!-- mm: kind=image at=${at.x},${at.y} w=${at.w} h=${at.h} -->\n> ![${pictureAlt(file.name)}](${got.src})\n`
+	)
+	flash(`A picture on the canvas · ${pictureTally()}`)
+}
+
+/** The picture out of a drop or out of the clipboard, if there is one there. */
+const pictureIn = (files: FileList | undefined | null) =>
+	[...(files ?? [])].find((f) => IMAGE_KINDS.test(f.type)) ?? null
+
 /**
  * A file dropped onto the canvas becomes a window sheet in the very place it was
  * dropped. The place has been named by the drop itself, so nothing is asked — the
  * same rule as at the right click: what already knows the place does not ask for
  * it (see `aimSticky`).
+ *
+ * A dropped picture becomes a picture in that same place, by the section above: a
+ * drop names a place, and a place is what a sheet and a picture both have while
+ * the rest of the document does not.
  *
  * The whole canvas is not replaced by a drop, and that is a choice: "Open" in the
  * panel is for that, and it says what it does. A drop points at a place, and a
@@ -4229,12 +4394,19 @@ canvas.addEventListener('drop', (e) => {
 	const files = [...(e.dataTransfer?.files ?? [])]
 	if (!files.length) return
 	e.preventDefault()
-	const f = files.find((x) => FILE_KINDS.test(x.name))
-	if (!f) {
-		flash('A sheet is made out of a .md, an .opml or a .mm')
+	const spot = { x: e.clientX, y: e.clientY }
+	// A picture is looked for first: it is the commoner drop, and a `.webp` named
+	// like a document would otherwise be read as text.
+	const pic = pictureIn(e.dataTransfer?.files)
+	if (pic) {
+		void putPicture(pic, spot)
 		return
 	}
-	const spot = { x: e.clientX, y: e.clientY }
+	const f = files.find((x) => FILE_KINDS.test(x.name))
+	if (!f) {
+		flash('A sheet is made out of a .md, an .opml or a .mm; an object, out of a picture')
+		return
+	}
 	void f.text().then((text) => {
 		const { md } = textToMarkdown(f.name, text)
 		const title = importDoc(md)
@@ -4732,11 +4904,14 @@ const STICKY_NEW = 'New sticky'
  * day here — and drifted apart in plain sight, because the preview stands next to
  * what will appear.
  */
-function stickySpotAt(p: { x: number; y: number }): Rect {
+function stickySpotAt(p: { x: number; y: number }, size?: { w: number; h: number }): Rect {
 	const w = view.screenToWorld(p.x, p.y)
 	const put = (v: number) => (snapGrid ? Math.round(v / GRID) * GRID : Math.round(v))
-	const d = STICKY_W.def
-	return { x: put(w.x - d / 2), y: put(w.y - d / 2), w: d, h: d }
+	// A sheet is square by default; a picture brings its own box, and it is the box
+	// that is centred on the point — otherwise a wide picture would appear to the
+	// side of the very place it was dropped onto.
+	const box = size ?? { w: STICKY_W.def, h: STICKY_W.def }
+	return { x: put(w.x - box.w / 2), y: put(w.y - box.h / 2), w: box.w, h: box.h }
 }
 
 /** A sheet onto this place — and straight into editing. */
@@ -5646,8 +5821,16 @@ function flash(text: string) {
  * there is no summary yet), then we subscribe to further failures.
  */
 const NO_ROOM = 'Not saving: there is no room in the browser'
-if (!store.live) flash(NO_ROOM)
-store.onStuck = () => flash(NO_ROOM)
+
+/**
+ * What takes the room is almost always the pictures, and the count says that
+ * better than advice would: a jam with nine pictures in the document is a
+ * different conversation from a jam with none.
+ */
+const noRoom = () =>
+	doc.blocks.some((b) => b.picture) ? `${NO_ROOM} · ${pictureTally()}` : NO_ROOM
+if (!store.live) flash(noRoom())
+store.onStuck = () => flash(noRoom())
 
 function updateStats() {
 	const nodes = doc.blocks.reduce((a, b) => a + b.nodes.filter((n) => !n.dummy).length, 0)

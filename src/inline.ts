@@ -42,7 +42,7 @@ export function renderInline(src: string): string {
 			return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim()
 		}
 		const src = at('src')
-		if (!safeHref(src)) return whole
+		if (!safeSrc(src)) return whole
 		const size = (name: string) => {
 			const v = at(name)
 			return /^\d{1,4}$/.test(v) ? ` ${name}="${v}"` : ''
@@ -53,7 +53,7 @@ export function renderInline(src: string): string {
 	// An image is parsed before a link: `![alt](url)` differs from `[text](url)` by
 	// one exclamation mark, and link parsing would eat its tail.
 	s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (whole, alt, href) =>
-		safeHref(href) ? `<img class="mm-img" src="${href}" alt="${alt}" />` : whole
+		safeSrc(href) ? `<img class="mm-img" src="${href}" alt="${alt}" />` : whole
 	)
 
 	// An Obsidian wiki link to a neighbouring document. Parsed before an ordinary
@@ -129,6 +129,31 @@ const docLink = (name: string, text: string) =>
  */
 export function safeHref(href: string): boolean {
 	return /^(https?:\/\/|mailto:|\/|#)/i.test(href.trim())
+}
+
+/**
+ * A picture lying in the file itself. Dropped onto the canvas, it is written into
+ * the markdown as `data:image/webp;base64,…` — and without this it would be shown
+ * as a row of text rather than as a picture.
+ *
+ * The rule stays as narrow as it can be: the type is named, so `data:text/html`
+ * is still a page inside the page and does not get in. Base64 only — a `data:`
+ * body may be written as plain text too, and there the rule would have to let
+ * through everything up to the comma.
+ */
+const DATA_IMAGE = /^data:image\/(png|jpe?g|gif|webp);base64,[a-z\d+/=]+$/i
+
+/**
+ * Where a picture is taken from — `<img src>` and `![](…)`. Wider than a link's
+ * address by exactly the line above.
+ *
+ * A link (`<a href>`) deliberately does not get this. An address there is read by
+ * a person before the press, and a hundred kilobytes of base64 in the status bar
+ * say nothing about where it leads.
+ */
+export function safeSrc(src: string): boolean {
+	const s = src.trim()
+	return safeHref(s) || DATA_IMAGE.test(s)
 }
 
 /** A node's text without the link wrapper — for editing it again. */

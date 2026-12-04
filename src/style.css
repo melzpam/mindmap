@@ -2615,6 +2615,56 @@ kbd {
 	}
 }
 
+/* ── a picture ──────────────────────────────────────────────────────────── */
+
+/* `kind=image` is a sticky with the paper taken away: no fill, no inset, no
+   shadow — nothing of the sheet is left but the box and the machinery around it,
+   the place, the grips, the copy, the delete.
+
+   The box is exactly the one the file names (`h=`), not a lower bound: a picture
+   has a size of its own, and there is no text here to push the sheet apart. */
+.mm-node[data-kind="sticky"][data-pic] {
+	height: var(--sh, auto);
+	padding: 0;
+	background: none;
+	box-shadow: none;
+}
+
+/* The hover lift goes together with the paper: there is no sheet to lift. */
+@media (hover: hover) {
+	.mm-node[data-kind="sticky"][data-pic]:hover {
+		box-shadow: none;
+	}
+}
+
+.mm-node[data-kind="sticky"][data-pic] .mm-text,
+.mm-node[data-kind="sticky"][data-pic] .mm-p {
+	height: 100%;
+	margin: 0;
+}
+
+/* The picture fills the box keeping its proportions — `contain`, not `cover`:
+   what was dropped is shown whole, and cropping it would be an edit nobody asked
+   for. The box is given the picture's own proportions at the drop, so there is
+   normally nothing left over; after a drag by a corner there is, and then the
+   picture stays whole inside the box the person drew. */
+.mm-node[data-kind="sticky"][data-pic] .mm-img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	border-radius: 0;
+	object-fit: contain;
+}
+
+/* "Show in full" has nothing to show here: a picture is not cropped text, and the
+   window would open onto a hundred kilobytes of base64. */
+.mm-node[data-kind="sticky"][data-pic] .mm-more {
+	display: none;
+}
+
 /* ── the "classic" skin ────────────────────────────────────────────────── */
 
 /* The main thing in it is not the underline but that this is one line: a branch

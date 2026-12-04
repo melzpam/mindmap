@@ -182,6 +182,18 @@ export interface Block {
 	/** A sticky: the body is a link to a document, show its contents inside. */
 	embed?: boolean
 	/**
+	 * A sticky that is a picture: in the file `kind=image` instead of
+	 * `kind=sticky`, and the body is one markdown picture.
+	 *
+	 * Not a kind of block of its own, and that is the whole point: a picture on the
+	 * canvas is moved, resized by the corners, copied, deleted and carried into the
+	 * export — everything a sticky can do already. What it is not is a sheet of
+	 * paper, so what the flag takes away is exactly that: the paper, the inset, the
+	 * colour and the ceiling on the height. A new kind would have had to earn all
+	 * the rest back.
+	 */
+	picture?: boolean
+	/**
 	 * The embedded document's text. Not written to the file and not read from it:
 	 * the file holds a link, and this is what was found behind that link just now.
 	 * So the field lives exactly until the next parse, as befits a hint.
