@@ -1,6 +1,7 @@
-# Демо на GitHub Pages. Сборка идёт через `npm run build`, то есть через те же
-# проверку типов, контрастный контракт и тесты: в демо попадает только то, что
-# их прошло. Сломанный main остаётся без деплоя, а не выкладывается сломанным.
+# The demo on GitHub Pages. The build goes through `npm run build`, that is,
+# through the same check of the types, contract of contrast and tests: only what
+# has passed them gets into the demo. A broken main is left with no deploy
+# rather than published broken.
 name: demo
 
 on:
@@ -8,13 +9,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Деплою нужны Pages и OIDC-токен; до кода — только чтение.
+# The deploy needs Pages and an OIDC token; to the code, only reading.
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Два деплоя разом Pages не примет: лишний отменяем, последний push главнее.
+# Pages will not accept two deploys at once: the superfluous one is cancelled,
+# and the latest push has the upper hand.
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -28,8 +30,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # Из package-lock.json, а не npm install: в демо должны уехать те же
-      # версии vite и tsc, на которых всё проверено локально.
+      # Out of package-lock.json rather than npm install: the same versions of
+      # vite and tsc everything was checked with locally have to reach the demo.
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5

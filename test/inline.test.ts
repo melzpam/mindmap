@@ -5,164 +5,164 @@ import { History } from '../src/history.ts'
 import { parseDoc, serializeDoc } from '../src/md.ts'
 import { PALETTE, colorFromFill, swatchOf } from '../src/palette.ts'
 
-// ───────────────────────── ссылка на соседний документ ──────────────────────
+// ───────────────────────────── a link to a neighbouring document ─────────────
 
-test('ссылка на документ: голое имя .md — свой, всё остальное чужое', () => {
-	assert.equal(docName('Разбор.md'), 'Разбор')
-	assert.equal(docName('./Разбор.md'), 'Разбор')
-	// Чужое: схема, путь, якорь, запрос — всё это ведёт не в библиотеку.
+test('a link to a document: a bare .md name is ours, everything else is not', () => {
+	assert.equal(docName('Parsing.md'), 'Parsing')
+	assert.equal(docName('./Parsing.md'), 'Parsing')
+	// Not ours: a scheme, a path, an anchor, a query — none of that leads into the library.
 	assert.equal(docName('https://example.com/a.md'), '')
 	assert.equal(docName('/docs/a.md'), '')
-	assert.equal(docName('a.md#глава'), '')
+	assert.equal(docName('a.md#chapter'), '')
 	assert.equal(docName('a.html'), '')
-	assert.equal(docName('#якорь'), '')
+	assert.equal(docName('#anchor'), '')
 })
 
-test('ссылка на документ рисуется без адреса', () => {
-	// Промах обработчика с адресом увёл бы браузер со страницы вместе
-	// с несохранённой правкой; без адреса уходить некуда.
-	const out = renderInline('[к разбору](Разбор.md)')
-	assert.equal(out, '<a class="mm-doc" data-doc="Разбор">к разбору</a>')
+test('a link to a document is drawn with no address', () => {
+	// A miss of the handler with an address would take the browser off the page
+	// together with an unsaved edit; with no address there is nowhere to go.
+	const out = renderInline('[to the parsing](Parsing.md)')
+	assert.equal(out, '<a class="mm-doc" data-doc="Parsing">to the parsing</a>')
 	assert.doesNotMatch(out, /href/)
 })
 
-test('имя с пробелом доезжает: в файле %20, в библиотеке пробел', () => {
-	// Пробел внутри круглых скобок разрывает ссылку — её не видит ни наша
-	// разметка, ни GitHub, — поэтому в файл он уходит как %20. Обратно должно
-	// получаться имя документа, а не «Запуск%20проекта».
-	assert.equal(docName('Запуск%20проекта.md'), 'Запуск проекта')
+test('a name with a space gets through: %20 in the file, a space in the library', () => {
+	// A space inside round brackets tears the link apart — it is seen neither by
+	// our markup nor by GitHub — so into the file it goes as %20. Going back, the
+	// name of the document has to come out rather than "Project%20launch".
+	assert.equal(docName('Project%20launch.md'), 'Project launch')
 	assert.equal(
-		renderInline('[ветка](Запуск%20проекта.md)'),
-		'<a class="mm-doc" data-doc="Запуск проекта">ветка</a>'
+		renderInline('[a branch](Project%20launch.md)'),
+		'<a class="mm-doc" data-doc="Project launch">a branch</a>'
 	)
-	// Одинокий процент — не последовательность: ссылка остаётся ссылкой.
+	// A lonely per cent is not a sequence: the link stays a link.
 	assert.equal(docName('100%.md'), '100%')
 })
 
-test('вики-ссылка Obsidian ведёт туда же', () => {
-	assert.equal(renderInline('[[Разбор]]'), '<a class="mm-doc" data-doc="Разбор">Разбор</a>')
-	assert.equal(renderInline('[[Разбор|сюда]]'), '<a class="mm-doc" data-doc="Разбор">сюда</a>')
+test('an Obsidian wiki link leads to the same place', () => {
+	assert.equal(renderInline('[[Parsing]]'), '<a class="mm-doc" data-doc="Parsing">Parsing</a>')
+	assert.equal(renderInline('[[Parsing|here]]'), '<a class="mm-doc" data-doc="Parsing">here</a>')
 })
 
-test('обычная ссылка осталась обычной', () => {
-	const out = renderInline('[наружу](https://example.com)')
+test('an ordinary link stayed ordinary', () => {
+	const out = renderInline('[outwards](https://example.com)')
 	assert.match(out, /target="_blank"/)
 	assert.doesNotMatch(out, /mm-doc/)
 })
 
-// ───────────────────────────── разметка в подписи ────────────────────────────
+// ───────────────────────────── the markup in a caption ───────────────────────
 
-test('разметка: HTML экранируется раньше всего', () => {
-	// Текст узла приходит из файла и попадает в разметку страницы,
-	// поэтому это не косметика, а граница доверия.
+test('the markup: the HTML is escaped before anything else', () => {
+	// The text of a node comes out of the file and gets into the markup of the
+	// page, so this is not cosmetics but a boundary of trust.
 	const out = renderInline('<img src=x onerror=alert(1)>')
 	assert.match(out, /&lt;img/)
 	assert.doesNotMatch(out, /<img/)
 })
 
-test('разметка: начертания', () => {
-	assert.equal(renderInline('**жирный**'), '<b>жирный</b>')
-	assert.equal(renderInline('*курсив*'), '<i>курсив</i>')
-	assert.equal(renderInline('`код`'), '<code>код</code>')
-	assert.equal(renderInline('~~долой~~'), '<s>долой</s>')
+test('the markup: the strokes', () => {
+	assert.equal(renderInline('**bold**'), '<b>bold</b>')
+	assert.equal(renderInline('*italic*'), '<i>italic</i>')
+	assert.equal(renderInline('`code`'), '<code>code</code>')
+	assert.equal(renderInline('~~away~~'), '<s>away</s>')
 })
 
-test('разметка: картинка остаётся картинкой, а ссылка ссылкой', () => {
-	// Отличие в одном восклицательном знаке, и разбор ссылкой съедал бы хвост.
+test('the markup: a picture stays a picture and a link a link', () => {
+	// The difference is one exclamation mark, and a parsing as a link would eat the tail.
 	assert.equal(
-		renderInline('![схема](https://a.b/x.png)'),
-		'<img class="mm-img" src="https://a.b/x.png" alt="схема" />'
+		renderInline('![a diagram](https://a.b/x.png)'),
+		'<img class="mm-img" src="https://a.b/x.png" alt="a diagram" />'
 	)
-	assert.match(renderInline('[текст](https://a.b)'), /^<a href="https:\/\/a\.b"/)
+	assert.match(renderInline('[text](https://a.b)'), /^<a href="https:\/\/a\.b"/)
 })
 
-test('разметка: картинка с чужой схемой адреса остаётся текстом', () => {
-	// Та же граница доверия, что и у ссылок: в разметку попадает только то,
-	// что ведёт наружу обычным способом.
+test('the markup: a picture with a foreign scheme of address stays text', () => {
+	// The same boundary of trust as at the links: only what leads outwards in the
+	// ordinary way gets into the markup.
 	assert.equal(renderInline('![x](javascript:alert(1))'), '![x](javascript:alert(1))')
 })
 
-test('разметка: внутри кода звёздочки не разметка', () => {
+test('the markup: inside code the asterisks are not markup', () => {
 	assert.equal(renderInline('`a*b*c`'), '<code>a*b*c</code>')
 })
 
-test('ссылки: наружу ведут только безопасные схемы', () => {
+test('the links: only safe schemes lead outwards', () => {
 	assert.equal(safeHref('https://a.b'), true)
 	assert.equal(safeHref('http://a.b'), true)
 	assert.equal(safeHref('mailto:a@b'), true)
-	assert.equal(safeHref('/внутри'), true)
+	assert.equal(safeHref('/inside'), true)
 	assert.equal(safeHref('javascript:alert(1)'), false)
 	assert.equal(safeHref('data:text/html,x'), false)
 	assert.equal(safeHref('  JaVaScRiPt:alert(1)'), false)
 })
 
-test('ссылки: опасная превращается в обычный текст, а не в ссылку', () => {
-	const out = renderInline('[клик](javascript:alert(1))')
+test('the links: a dangerous one turns into ordinary text rather than a link', () => {
+	const out = renderInline('[a click](javascript:alert(1))')
 	assert.doesNotMatch(out, /href/)
-	assert.match(out, /клик/)
+	assert.match(out, /a click/)
 })
 
-test('ссылки: обычная становится ссылкой с защитой окна', () => {
-	const out = renderInline('[док](https://a.b/c)')
+test('the links: an ordinary one becomes a link with the window guarded', () => {
+	const out = renderInline('[a doc](https://a.b/c)')
 	assert.match(out, /<a href="https:\/\/a\.b\/c"/)
 	assert.match(out, /rel="noopener noreferrer"/)
 })
 
-test('ссылки: разбор обратно в текст и адрес', () => {
-	assert.deepEqual(stripLink('[имя](https://a.b)'), { text: 'имя', href: 'https://a.b' })
-	assert.equal(stripLink('просто текст'), null)
-	assert.equal(stripLink('[не](ссылка) с хвостом'), null)
+test('the links: the parsing back into the text and the address', () => {
+	assert.deepEqual(stripLink('[a name](https://a.b)'), { text: 'a name', href: 'https://a.b' })
+	assert.equal(stripLink('simply text'), null)
+	assert.equal(stripLink('[not](a link) with a tail'), null)
 })
 
-test('обёртка: вторая попытка снимает разметку', () => {
-	assert.equal(toggleWrap('слово', '**'), '**слово**')
-	assert.equal(toggleWrap('**слово**', '**'), 'слово')
-	assert.equal(toggleWrap('  слово  ', '**'), '**слово**', 'пробелы по краям должны срезаться')
-	assert.equal(toggleWrap('~~слово~~', '~~'), 'слово')
-	// Внутри пусто — снимать нечего: обернуть безопаснее, чем оставить узел
-	// без текста, такой всё равно не примется при сохранении правки.
+test('the wrapping: a second attempt takes the markup off', () => {
+	assert.equal(toggleWrap('a word', '**'), '**a word**')
+	assert.equal(toggleWrap('**a word**', '**'), 'a word')
+	assert.equal(toggleWrap('  a word  ', '**'), '**a word**', 'the spaces at the brims have to be cut')
+	assert.equal(toggleWrap('~~a word~~', '~~'), 'a word')
+	// Inside it is empty — there is nothing to take off: wrapping is safer than
+	// leaving a node with no text, one like that is not accepted at a save anyway.
 	assert.equal(toggleWrap('****', '**'), '********')
 })
 
-// ───────────────────────────── палитра ───────────────────────────────────────
+// ───────────────────────────── the palette ───────────────────────────────────
 
-test('палитра: имя цвета ходит в файл и обратно', () => {
+test('the palette: the name of a colour goes into the file and back', () => {
 	for (const name of Object.keys(PALETTE)) {
 		const sw = swatchOf(name)!
-		assert.equal(colorFromFill(sw.fill, sw.stroke), name, `цвет ${name} не узнался обратно`)
+		assert.equal(colorFromFill(sw.fill, sw.stroke), name, `the colour ${name} was not recognised back`)
 	}
 })
 
-test('палитра: произвольный hex сохраняется как есть', () => {
+test('the palette: an arbitrary hex is kept as it is', () => {
 	const sw = swatchOf('#123456')!
 	assert.equal(sw.stroke, '#123456')
 	assert.equal(colorFromFill(sw.fill, sw.stroke), '#123456')
 })
 
-test('палитра: заливка полупрозрачна, обводка в полную силу', () => {
-	// Один цвет не даёт 3:1 против светлой и тёмной бумаги сразу, поэтому
-	// заливка смешивается с той, что под ней.
+test('the palette: the fill is translucent, the stroke at full strength', () => {
+	// One colour does not give 3:1 against the light and the dark paper at once,
+	// so the fill is mixed with the one underneath it.
 	for (const sw of Object.values(PALETTE)) {
-		assert.equal(sw.fill.length, 9, `заливка ${sw.fill} без прозрачности`)
-		assert.equal(sw.stroke.length, 7, `обводка ${sw.stroke} с прозрачностью`)
+		assert.equal(sw.fill.length, 9, `the fill ${sw.fill} with no transparency`)
+		assert.equal(sw.stroke.length, 7, `the stroke ${sw.stroke} with transparency`)
 	}
 })
 
-// ───────────────────────────── история ──────────────────────────────────────
+// ───────────────────────────── the history ───────────────────────────────────
 
-test('история: отмена возвращает прошлый текст', () => {
+test('the history: an undo brings the past text back', () => {
 	const h = new History()
 	const doc = parseDoc('# t\n\n- a\n')
 	h.push(doc)
-	doc.blocks[0]!.root!.children[0]!.text = 'б'
+	doc.blocks[0]!.root!.children[0]!.text = 'b'
 	const back = h.undo(doc)!
 	assert.equal(back.blocks[0]!.root!.children[0]!.text, 'a')
 	assert.equal(h.canRedo, true)
 	const fwd = h.redo(back)!
-	assert.equal(fwd.blocks[0]!.root!.children[0]!.text, 'б')
+	assert.equal(fwd.blocks[0]!.root!.children[0]!.text, 'b')
 })
 
-test('история: одинаковые снимки не копятся', () => {
+test('the history: identical snapshots do not pile up', () => {
 	const h = new History()
 	const doc = parseDoc('# t\n\n- a\n')
 	h.push(doc)
@@ -170,10 +170,10 @@ test('история: одинаковые снимки не копятся', ()
 	h.push(doc)
 	assert.equal(h.canUndo, true)
 	h.undo(doc)
-	assert.equal(h.canUndo, false, 'пустые шаги засорили историю')
+	assert.equal(h.canUndo, false, 'empty steps littered the history')
 })
 
-test('история: подряд идущие правки одного текста — один шаг', () => {
+test('the history: edits of one text that go in a row are one step', () => {
 	const h = new History()
 	const doc = parseDoc('# t\n\n- a\n')
 	const node = doc.blocks[0]!.root!.children[0]!
@@ -183,11 +183,11 @@ test('история: подряд идущие правки одного тек
 	node.text = 'abc'
 	h.push(doc, 'text:1')
 	h.undo(doc)
-	assert.equal(h.canUndo, false, 'набор текста разбился на несколько шагов')
+	assert.equal(h.canUndo, false, 'the typing broke into several steps')
 })
 
-test('история: снимок — это сам markdown', () => {
-	// Источник правды — текст файла, поэтому откат не может с ним разойтись.
+test('the history: a snapshot is the markdown itself', () => {
+	// The source of truth is the text of the file, so a rollback cannot diverge from it.
 	const h = new History()
 	const doc = parseDoc('# t\n\n- a\n  - b\n')
 	h.push(doc)
@@ -196,96 +196,96 @@ test('история: снимок — это сам markdown', () => {
 	assert.equal(serializeDoc(back).includes('  - b'), true)
 })
 
-// ───────────────────────── выделение и размеры ───────────────────────────────
+// ───────────────────────────── the highlight and the sizes ───────────────────
 
-test('==выделенный== становится маркером', () => {
-	assert.equal(renderInline('до ==важное== после'), 'до <mark>важное</mark> после')
+test('==highlighted== becomes a marker', () => {
+	assert.equal(renderInline('before ==important== after'), 'before <mark>important</mark> after')
 })
 
-test('одиночное = маркером не становится', () => {
+test('a single = does not become a marker', () => {
 	assert.equal(renderInline('a = b'), 'a = b')
 	assert.equal(renderInline('x == y'), 'x == y')
 })
 
-test('картинка тегом берёт размеры, и только их', () => {
-	const out = renderInline('<img src="https://e.com/a.png" width="120" height="80" alt="Лого">')
+test('a picture as a tag takes the sizes, and only them', () => {
+	const out = renderInline('<img src="https://e.com/a.png" width="120" height="80" alt="A logo">')
 	assert.match(out, /src="https:\/\/e\.com\/a\.png"/)
 	assert.match(out, /width="120"/)
 	assert.match(out, /height="80"/)
-	assert.match(out, /alt="Лого"/)
+	assert.match(out, /alt="A logo"/)
 })
 
-test('у картинки тегом чужие атрибуты отбрасываются', () => {
-	// Пропускаем единственный тег ради размеров — значит, пропускать надо
-	// ровно четыре атрибута, иначе это дыра в страницу.
+test('at a picture as a tag the foreign attributes are thrown away', () => {
+	// We let the single tag through for the sake of the sizes — so exactly four
+	// attributes have to be let through, otherwise it is a hole into the page.
 	const out = renderInline('<img src="/a.png" onerror="alert(1)" style="position:fixed">')
 	assert.ok(!out.includes('onerror'), out)
 	assert.ok(!out.includes('style'), out)
 })
 
-test('у картинки тегом размер только числом', () => {
+test('at a picture as a tag the size is only a number', () => {
 	const out = renderInline('<img src="/a.png" width="100%" height="8x">')
 	assert.ok(!out.includes('width'), out)
 	assert.ok(!out.includes('height'), out)
 })
 
-test('картинка тегом с чужой схемой остаётся текстом', () => {
+test('a picture as a tag with a foreign scheme stays text', () => {
 	const out = renderInline('<img src="javascript:alert(1)">')
 	assert.ok(!out.includes('<img'), out)
 })
 
-// ───────────────────────────── блочная разметка ──────────────────────────────
+// ───────────────────────────── the block markup ──────────────────────────────
 
-test('блоки: заголовок, список, абзац', () => {
-	const h = renderBlocks('### Маркетинг\n- раз\n- два\n\nабзац')
-	assert.match(h, /<div class="mm-h" data-l="3">Маркетинг<\/div>/)
-	assert.match(h, /<ul><li>раз<\/li><li>два<\/li><\/ul>/)
-	assert.match(h, /<div class="mm-p">абзац<\/div>/)
+test('the blocks: a heading, a list, a paragraph', () => {
+	const h = renderBlocks('### Marketing\n- one\n- two\n\na paragraph')
+	assert.match(h, /<div class="mm-h" data-l="3">Marketing<\/div>/)
+	assert.match(h, /<ul><li>one<\/li><li>two<\/li><\/ul>/)
+	assert.match(h, /<div class="mm-p">a paragraph<\/div>/)
 })
 
-test('вложенный список лежит ВНУТРИ своего пункта', () => {
-	// Главное свойство: второй уровень — ребёнок пункта, а не его сосед.
-	// Сосед выглядел бы так же, пока у списка нет нумерации, и разошёлся бы
-	// на первом же `<ol>`.
-	const h = renderBlocks('1. раз\n2. два\n   1. вложенный\n3. три')
-	assert.match(h, /<li>два<ol start="1"><li>вложенный<\/li><\/ol><\/li>/)
-	// Вложенный закрылся вместе со своим пунктом, и только потом пошёл «три».
-	assert.match(h, /<\/ol><\/li><li>три<\/li><\/ol>$/)
+test('a nested list lies INSIDE its own item', () => {
+	// The main property: the second level is a child of the item rather than its
+	// neighbour. A neighbour would look the same while a list has no numbering,
+	// and would diverge at the very first `<ol>`.
+	const h = renderBlocks('1. one\n2. two\n   1. nested\n3. three')
+	assert.match(h, /<li>two<ol start="1"><li>nested<\/li><\/ol><\/li>/)
+	// The nested one closed together with its item, and only then came "three".
+	assert.match(h, /<\/ol><\/li><li>three<\/li><\/ol>$/)
 })
 
-test('нумерация начинается с написанного числа', () => {
-	assert.match(renderBlocks('5. пятый'), /<ol start="5">/)
+test('the numbering begins with the number that is written', () => {
+	assert.match(renderBlocks('5. the fifth'), /<ol start="5">/)
 })
 
-test('тот же отступ с другим маркером — другой список', () => {
-	const h = renderBlocks('- маркер\n1. номер')
+test('the same indent with another marker is another list', () => {
+	const h = renderBlocks('- a bullet\n1. a number')
 	assert.match(h, /<\/ul><ol start="1">/)
 })
 
-test('разметка внутри пункта остаётся строчной', () => {
-	assert.match(renderBlocks('- **жирно** и `код`'), /<li><b>жирно<\/b> и <code>код<\/code><\/li>/)
+test('the markup inside an item stays inline', () => {
+	assert.match(renderBlocks('- **boldly** and `code`'), /<li><b>boldly<\/b> and <code>code<\/code><\/li>/)
 })
 
-test('вдвинутая строка продолжает пункт, а не начинает абзац', () => {
-	const h = renderBlocks('- пункт\n  продолжение')
-	assert.match(h, /<div class="mm-cont">продолжение<\/div>/)
+test('an indented line continues the item rather than beginning a paragraph', () => {
+	const h = renderBlocks('- an item\n  a continuation')
+	assert.match(h, /<div class="mm-cont">a continuation<\/div>/)
 	assert.ok(!h.includes('mm-p'), h)
 })
 
-test('теги в тексте стикера не доезжают до страницы', () => {
-	// Тело стикера попадает в разметку страницы, и путь сюда такой же,
-	// как у подписи узла: сначала экранирование, потом свои теги.
+test('the tags in the text of a sticky do not get through to the page', () => {
+	// The body of a sticky gets into the markup of the page, and the path here is
+	// the same as at the caption of a node: first the escaping, then our own tags.
 	const h = renderBlocks('- <img src=x onerror=alert(1)>')
 	assert.ok(!h.includes('<img'), h)
 	assert.match(h, /&lt;img/)
 })
 
-test('пустой текст даёт пустую разметку', () => {
+test('an empty text gives empty markup', () => {
 	assert.equal(renderBlocks(''), '')
 	assert.equal(renderBlocks('\n\n'), '')
 })
 
-test('все теги списков закрываются', () => {
+test('all the tags of the lists are closed', () => {
 	const h = renderBlocks('- a\n  - b\n    - c\n- d')
 	const open = (h.match(/<ul>/g) ?? []).length
 	const close = (h.match(/<\/ul>/g) ?? []).length

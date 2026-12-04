@@ -1,212 +1,217 @@
 # mindmap
 
-Холст для mind map и алгоритмических схем. Содержимое живёт в обычном `.md` файле,
-рёбра тянутся кривыми, ветки раскрываются с анимацией.
+A canvas for mind maps and algorithmic diagrams. The contents live in an ordinary
+`.md` file, the edges are stretched as curves, and the branches open with an
+animation.
 
-Рядом с холстом — редактор исходного markdown: правишь текст, схема перестраивается
-на лету; двигаешь узлы — переписывается текст. Слева — библиотека документов,
-разложенных по проектам.
+Next to the canvas there is an editor of the source markdown: edit the text and the
+diagram rebuilds on the fly; move the nodes and the text is rewritten. On the left
+is a library of documents laid out into projects.
 
-Ноль зависимостей в рантайме. Вся страница — **44 КБ gzip** (40 КБ JS + 4 КБ CSS),
-исходник — ~7 500 строк TypeScript.
+Zero dependencies at runtime. The whole page is **44 KB gzip** (40 KB of JS +
+4 KB of CSS), and the source is ~7,500 lines of TypeScript.
 
-**[Живое демо](https://melzpam.github.io/mindmap/)** — текущий `main`, собранный
-из этого репозитория. Или локально:
+**[A live demo](https://melzpam.github.io/mindmap/)** — the present `main`, built
+out of this repository. Or locally:
 
 ```bash
 npm install
 npm run dev      # http://localhost:5190
 ```
 
-## Содержимое — это markdown
+## The contents are markdown
 
-Один файл, несколько схем. Вложенный список становится картой, блок `mermaid` — схемой.
-Файл остаётся читаемым глазами и рендерится в GitHub и Obsidian.
+One file, several diagrams. A nested list becomes a map, and a `mermaid` block a
+diagram. The file stays readable by eye and renders in GitHub and Obsidian.
 
 ````md
-# Запуск проекта
+# Project launch
 
-## Карта
+## Map
 
-- Продукт
-  - Что решаем
-  - Для кого
-- Разработка
-  - Ядро
-  - Интерфейс
+- Product
+  - What we solve
+  - Who for
+- Development
+  - Core
+  - Interface
 
-## Алгоритм публикации
+## Publishing algorithm
 
 ```mermaid
 flowchart TD
-  start([Начало]) --> draft[Черновик]
-  draft --> check{Проверка прошла?}
-  check -->|да| publish[Публикация]
-  check -->|нет| fix[/Правки/]
+  start([Start]) --> draft[Draft]
+  draft --> check{Check passed?}
+  check -->|yes| publish[Publication]
+  check -->|no| fix[/Edits/]
   fix --> draft
-  publish -.откат.-> draft
+  publish -.rollback.-> draft
 ```
 ````
 
-Схемы ложатся на холст сверху вниз, в том же порядке, что и в файле.
+The diagrams lie down on the canvas from top to bottom, in the same order as in the
+file.
 
-**Сохранение возвращает файл как есть**: переписываются только строки схем, остальной
-текст не трогается, имена узлов (`start`, `check`) сохраняются — диффы остаются читаемыми.
-В Chrome «Сохранить» пишет прямо в открытый файл через File System Access, иначе выгружает копию.
+**Saving returns the file as it was**: only the lines of the diagrams are rewritten,
+the rest of the text is left alone, and the names of the nodes (`start`, `check`)
+are kept — the diffs stay readable. In Chrome "Save" writes right into the open file
+through File System Access, and otherwise exports a copy.
 
-### Типы диаграмм
+### The types of diagram
 
-| Блок начинается с | Что получается |
+| A block begins with | What comes out |
 |---|---|
-| вложенный список | карта (mindmap) |
-| `flowchart` / `graph` | алгоритмическая схема |
-| `mindmap` | карта в родном синтаксисе mermaid |
-| `sequenceDiagram` | диаграмма последовательности |
-| `gantt` | план работ по датам |
-| `kanban` | доска задач по колонкам |
-| `journey` | путь пользователя с кривой настроения |
-| `flowchart` с `subgraph` | дорожки (swimlane) |
+| a nested list | a map (mindmap) |
+| `flowchart` / `graph` | an algorithmic diagram |
+| `mindmap` | a map in the native syntax of mermaid |
+| `sequenceDiagram` | a sequence diagram |
+| `gantt` | a plan of work by dates |
+| `kanban` | a board of tasks by columns |
+| `journey` | the path of a user with a curve of the mood |
+| `flowchart` with a `subgraph` | lanes (swimlane) |
 
-Дорожки не требуют своего синтаксиса: `subgraph` — это то, чем swimlane
-в mermaid рисуют и сегодня. Колонки считаются как слои графа, строки берутся
-из групп, связи спокойно пересекают дорожки.
+The lanes demand no syntax of their own: a `subgraph` is what a swimlane in mermaid
+is drawn with today anyway. The columns are counted as the layers of a graph, the
+rows are taken from the groups, and the links cross the lanes calmly.
 
-Каталог остальных 50 типов и разбор системы оформления — в
+A catalogue of the other 50 types and a teardown of the system of styling are in
 [docs/diagram-types.md](docs/diagram-types.md).
 
-### Что понимается из mermaid
+### What is understood out of mermaid
 
-Направления `TD`, `LR`, `BT`, `RL`. Формы:
+The directions `TD`, `LR`, `BT`, `RL`. The shapes:
 
-| Запись | Фигура | Смысл |
+| The record | The figure | The meaning |
 |---|---|---|
-| `A[Текст]` | прямоугольник | процесс |
-| `A(Текст)` | скруглённый | блок |
-| `A([Текст])` | стадион | начало / конец |
-| `A{Текст}` | ромб | развилка |
-| `A[/Текст/]` | параллелограмм | ввод / вывод |
-| `A((Текст))` | круг | слияние |
-| `A{{Текст}}` | шестиугольник | подготовка |
+| `A[Text]` | a rectangle | a process |
+| `A(Text)` | a rounded one | a block |
+| `A([Text])` | a stadium | a start / an end |
+| `A{Text}` | a rhombus | a fork |
+| `A[/Text/]` | a parallelogram | an input / an output |
+| `A((Text))` | a circle | a merge |
+| `A{{Text}}` | a hexagon | a preparation |
 
-Связи: `-->` `---` `-.->`  `==>`, подписи в обеих формах — `-->|да|` и `-- да -->`.
-Циклы, слияния и рёбра через уровень поддерживаются.
+The links: `-->` `---` `-.->` `==>`, and the captions in both forms — `-->|yes|`
+and `-- yes -->`. Cycles, merges and edges across a level are supported.
 
-### Нетронутое возвращается дословно
+### What is untouched comes back word for word
 
-Читаем мы больше, чем пишем. Разбор понимает `after a1` у задач gantt, столбцы,
-выровненные пробелами, цепочку `s1 --> s2 --> s3`, обе формы подписи на связи,
-идентификатор корня `root((Продукт))`. Запись знает не всё это: она поставила бы
-вместо `after a1` посчитанную дату, разбила бы цепочку на отдельные связи,
-свела бы подпись к одной форме.
+We read more than we write. The parsing understands the `after a1` of the tasks of a
+gantt, columns aligned with spaces, the chain `s1 --> s2 --> s3`, both forms of the
+caption on a link, the identifier of a root `root((Product))`. The writing does not
+know all of that: it would put a computed date in place of the `after a1`, break the
+chain into separate links, and reduce a caption to one form.
 
-Поэтому записывается только то, что правили. При разборе каждый блок
-запоминает свои строки и свой канонический вид; при сохранении второй
-сверяется с нынешним. Совпали — блока никто не касался, и в файл уходят его
-исходные строки, со всеми отступами и сокращениями. Разошлись — блок правили,
-и он пишется заново, уже тем, что умеет запись. Открыть файл и сохранить —
-не изменить в нём ни символа; это проверяется тестом на демо-документе,
-где собраны все такие случаи.
+So only what was edited is written. At the parsing every block remembers its own
+lines and its own canonical form; at the saving the second is checked against the
+present one. If they match, nobody touched the block, and its source lines go into
+the file, with all their indents and abbreviations. If they diverge, the block was
+edited, and it is written anew, by what the writing can do. To open a file and save
+it is to change not a single character in it; that is checked by a test on the demo
+document, where all such cases are gathered.
 
-## Редактирование
+## The editing
 
-Схемы правятся прямо на холсте, не только в тексте. Любое изменение тут же
-отражается в markdown — «Сохранить» пишет файл обратно.
+The diagrams are edited right on the canvas rather than only in the text. Any change
+is reflected in the markdown at once — "Save" writes the file back.
 
-**Карта**
+**A map**
 
 | | |
 |---|---|
-| <kbd>Tab</kbd> | дочерний узел |
-| <kbd>Enter</kbd> | соседний узел |
-| <kbd>⌥Enter</kbd> | узел НАД этим: текущий со всем поддеревом уходит глубже |
-| <kbd>Space</kbd> | свернуть / развернуть ветку |
-| <kbd>⇧Space</kbd> | свернуть сестринские ветки — фокус на своей |
-| кружок у края узла | то же мышью; на свёрнутом стоит число скрытых узлов |
-| стрелки | навигация по дереву |
-| свёртка цвета в панели | цвет ветки и начертание её линии |
+| <kbd>Tab</kbd> | a child node |
+| <kbd>Enter</kbd> | a neighbouring node |
+| <kbd>⌥Enter</kbd> | a node ABOVE this one: the present one with all its subtree goes deeper |
+| <kbd>Space</kbd> | fold / unfold a branch |
+| <kbd>⇧Space</kbd> | fold the sisterly branches — a focus on one's own |
+| the circle at the edge of a node | the same with a mouse; on a folded one the number of hidden nodes stands |
+| the arrows | navigation over the tree |
+| the colour fold in the panel | the colour of a branch and the stroke of its line |
 
-Кружок висит с той стороны, куда растут дети, и ведёт себя по-разному
-в двух состояниях. У развёрнутой ветки он подсказка: виден под курсором
-и у выделенного узла, в остальное время его нет. У свёрнутой — состояние
-схемы: виден всегда, залит цветом и показывает, сколько узлов развернётся.
-Пальцем наведения не бывает, поэтому там он виден всегда.
+The circle hangs on the side the children grow towards, and behaves differently in
+two states. At an unfolded branch it is a hint: it is visible under the cursor and
+at a selected node, and the rest of the time it is not there. At a folded one it is
+a state of the diagram: always visible, filled with colour and showing how many
+nodes will unfold. With a finger there is no hover, so there it is always visible.
 
-Свернуть и развернуть всё сразу, а также всё глубже выделенного — строки
-в <kbd>⌘K</kbd> и в меню схемы. Сворачивание — состояние вида: в файл оно
-не пишется, как и направление дерева.
+Folding and unfolding everything at once, and everything deeper than the selected,
+are rows in <kbd>⌘K</kbd> and in the menu of a diagram. A folding is a state of the
+view: it is not written into the file, like the direction of a tree.
 
-**Цвет ветки и её линия.** Цвет наследуется поддеревом: красит ближайший
-заданный вверх по дереву, поэтому можно покрасить и всю ветку, и одну
-подветку внутри неё. Линия к родителю бывает сплошной, пунктирной и толстой.
-Оба свойства живут в одной свёртке панели — это два свойства одной вещи —
-и оба уезжают в файл одной меткой в конце строки:
+**The colour of a branch and its line.** The colour is inherited by the subtree: the
+nearest one set up the tree paints, so one can paint both a whole branch and one
+sub-branch inside it. The line to a parent is sometimes solid, sometimes dashed and
+sometimes thick. Both properties live in one fold of the panel — they are two
+properties of one thing — and both drive off into the file in one marker at the end
+of the line:
 
 ```markdown
-- Риски <!-- mm: color=clay line=thick -->
-  - Срок
+- Risks <!-- mm: color=clay line=thick -->
+  - The deadline
 ```
 
-Для markdown это комментарий: в GitHub и Obsidian его не видно, схема
-читается как обычный список. Та же граница, что у `%% pos` внутри mermaid.
+For markdown it is a comment: in GitHub and Obsidian it is not visible, and the
+diagram reads as an ordinary list. The same boundary as at `%% pos` inside mermaid.
 
-Форма взята у [markmap](https://markmap.js.org/docs/magic-comments), где тот же
-приём называется «магическим комментарием» (`<!-- markmap: fold -->` на пункте
-списка). Пространство имён и `ключ=значение` стоят нескольких лишних знаков,
-но читаются без документации, не сталкиваются с чужим комментарием в чужом
-документе и оставляют место следующим ключам.
+The form was taken from [markmap](https://markmap.js.org/docs/magic-comments), where
+the same device is called a "magic comment" (`<!-- markmap: fold -->` on an item of a
+list). A namespace and `key=value` cost a few superfluous characters, but they read
+with no documentation, do not collide with somebody else's comment in somebody else's
+document, and leave room for the next keys.
 
-**Схема**
+**A diagram**
 
 | | |
 |---|---|
-| <kbd>Tab</kbd> | следующий шаг со связью |
-| <kbd>Enter</kbd> | ветка рядом — от тех же предшественников |
-| <kbd>1</kbd>–<kbd>7</kbd> | форма блока |
-| тянуть за кружок на краю | новая связь; бросить в пустоту — создаст шаг |
-| клик по линии | выделить связь |
-| тянуть за кружок на связи | точка изгиба: бледный добавляет, яркий двигает |
-| двойной клик по точке | убрать точку изгиба |
-| <kbd>Enter</kbd> на связи | подпись |
-| стрелки | к ближайшему узлу в эту сторону |
-| панель над узлом | форма, цвет, выравнивание, удаление |
-| меню схемы | направление потока, раскладка, «Убрать пустоты» |
-| рельс слева | новый блок любого типа в конец файла |
+| <kbd>Tab</kbd> | the next step with a link |
+| <kbd>Enter</kbd> | a branch next door — from the same predecessors |
+| <kbd>1</kbd>–<kbd>7</kbd> | the shape of a block |
+| dragging the circle at the edge | a new link; drop it into emptiness and it creates a step |
+| a click on a line | select the link |
+| dragging the circle on a link | a bend point: a pale one adds, a bright one moves |
+| a double click on a point | remove the bend point |
+| <kbd>Enter</kbd> on a link | a caption |
+| the arrows | to the nearest node in that direction |
+| the panel above a node | the shape, the colour, the alignment, the deletion |
+| the menu of a diagram | the direction of the flow, the layout, "Remove the emptiness" |
+| the rail on the left | a new block of any type at the end of the file |
 
-Стрелки в схеме ищут соседа в конусе сорок пять градусов, а не строго
-напротив: напротив может не оказаться никого, а глазами человек всё равно
-видит «вон тот, правее и выше». Отклонение вбок считается вдвое дороже
-движения вперёд, иначе «направо» уводило бы по диагонали.
+The arrows in a diagram look for a neighbour in a cone of forty-five degrees rather
+than strictly opposite: opposite there may be nobody, while by eye a person sees
+"that one there, to the right and above" anyway. A deviation sideways counts as twice
+as dear as a movement forward, otherwise "to the right" would take one off
+diagonally.
 
-«Убрать пустоты» — для ручной раскладки: после удаления пары шагов остаётся
-дыра, и слои съезжаются к штатному зазору. Автоматической раскладке это
-не нужно, она перестроится сама. Поперёк оси не двигается ничего: там
-порядок ваш, а не наш.
+"Remove the emptiness" is for a manual layout: after a couple of steps have been
+deleted a hole is left, and the layers come together to the standard gap. The
+automatic layout does not need that, it rebuilds itself. Nothing moves across the
+axis: there the order is yours rather than ours.
 
-**Таблица**
+**A table**
 
-Markdown-таблица рисуется таблицей — сеткой, а не списком. Своего синтаксиса
-ей не нужно: заголовок, разделитель, строки, всё как в файле. Клетка — это
-узел, поэтому правка текста, выделение и удаление работают теми же
-средствами, что и везде, а <kbd>Tab</kbd> добавляет строку целиком: таблица
-с дырой в строке не записывается обратно без выдумывания пустых клеток.
+A markdown table is drawn as a table — a grid rather than a list. It needs no syntax
+of its own: the heading, the separator, the rows, all as in the file. A cell is a
+node, so the editing of the text, the selection and the deletion work by the same
+means as everywhere, and <kbd>Tab</kbd> adds a whole row: a table with a hole in a
+row is not written back without inventing empty cells.
 
-Разделитель (`|:---|---:|`) сохраняется как был — в нём записано
-выравнивание колонок, и переписывать его своими дефисами значило бы терять
-`:---:`. Экранированная `\|` внутри клетки ячейку не делит.
+The separator (`|:---|---:|`) is kept as it was — the alignment of the columns is
+written in it, and to rewrite it with our own hyphens would mean losing a `:---:`. An
+escaped `\|` inside a cell does not divide the cell.
 
-Ширину колонки задаёт самая широкая клетка, высоту строки — самая высокая,
-и клетки стоят встык: в отличие от доски, где ячейка это контейнер под
-стопку карточек, здесь ячейка — одна подпись, и зазоры только гнали бы
-пустое место.
+The width of a column is set by the widest cell, the height of a row by the highest,
+and the cells stand flush: unlike a board, where a cell is a container for a stack of
+cards, here a cell is one caption, and gaps would only drive empty space.
 
-**Вид из документа**
+**The look out of the document**
 
-Шкура, оформление, направление дерева и форма связей помнятся в браузере —
-это состояние вида, и в файл оно не пишется. Но у этого есть цена: открыв
-тот же файл в другом браузере, человек получит другую карту, а отправив
-коллеге, не сможет передать, что дерево у него растёт вниз.
+The skin, the styling, the direction of the tree and the form of the links are
+remembered in the browser — that is a state of the view, and it is not written into
+the file. But there is a price to that: opening the same file in another browser, a
+person gets a different map, and sending it to a colleague, they cannot convey that
+at theirs the tree grows downwards.
 
-Поэтому документ **может** сказать, каким его задумали:
+So a document **may** say how it was intended:
 
 ```markdown
 ---
@@ -216,1139 +221,1114 @@ mm:
 ---
 ```
 
-Необязательно и только при открытии: дальше смотрят как хотят, и следующая
-правка текста вид не вернёт — иначе на таком документе тему было бы
-не переключить. В `localStorage` это не пишется, там остаётся выбор
-человека, к которому он вернётся на документе без своих настроек.
+It is optional and only at the opening: after that one looks as one wishes, and the
+next edit of the text does not bring the look back — otherwise the theme could not be
+switched on such a document. It is not written into `localStorage`; there the choice
+of the person stays, the one they will return to on a document with no settings of
+its own.
 
-Полного YAML здесь нет: читаются ровно `mm:` и вдвинутые под ним четыре
-ключа со значениями из списка. Чужие ключи в том же блоке не трогаются
-и не теряются, незнакомые под `mm:` дают замечание.
+There is no full YAML here: exactly `mm:` and the four keys indented under it with
+values out of a list are read. Other people's keys in the same block are left alone
+and not lost, and unfamiliar ones under `mm:` give a remark.
 
-**Замечания разбора**
+**The remarks of the parsing**
 
-Метку легко написать с опечаткой — `colour` вместо `color`, `line=волнистая`,
-`%% pos a десять 20`. Раньше такая строка пропадала молча, и человек решал,
-что возможности просто нет. Теперь разбор собирает, чего не понял, и пишет
-число в сводке рядом со счётчиками: «9 схем · 80 узлов · 66 связей ·
-1 замечание». Нажатие на сводку раскрывает список.
+A marker is easy to write with a typo — `colour` instead of `color`, `line=wavy`,
+`%% pos a ten 20`. Such a line used to vanish silently, and a person decided that the
+capability simply was not there. Now the parsing gathers what it did not understand
+and writes the number into the summary next to the counters: "9 diagrams · 80 nodes ·
+66 links · 1 remark". A press on the summary unfolds the list.
 
-Громче нельзя: это не ошибки, файл остаётся валидным и рисуется. Тише
-некуда: молчание тут неотличимо от поломки. Одно и то же замечание
-на двадцати строках считается одним — это одна опечатка, а не двадцать.
+Louder is not possible: these are not errors, the file stays valid and is drawn.
+Quieter is nowhere to go: silence here is indistinguishable from a breakage. One and
+the same remark on twenty lines counts as one — that is one typo rather than twenty.
 
-**Три оформления**
+**Three stylings**
 
-«Карточки» — узел в рамке. «Ветки» — текст без рамки, линия отдельно.
-«Классика» — то, по чему узнают markmap: ветка приходит в узел и
-**продолжается под его подписью** тем же цветом и той же толщиной, а дальше
-из конца подчёркивания выходят ветки к детям. Поэтому карта читается как
-ветка, вдоль которой написаны слова, а не как подписи, соединённые линиями.
+"Cards" is a node in a frame. "Branches" is text with no frame, with the line
+separately. "Classic" is what markmap is recognised by: a branch comes into a node
+and **continues under its caption** in the same colour and the same thickness, and
+then the branches to the children come out of the end of the underline. So a map
+reads as a branch with words written along it rather than as captions joined by
+lines.
 
-Техника: ребро входит не в середину грани, а в низ подписи, подчёркивание
-рисуется `border-bottom` того же цвета, а толщина убывает с глубиной —
-`1 + 3 / 2^глубина`, то есть 4, 2.5, 1.75, 1.4. Это вдвое с лишним тоньше,
-чем в «ветках», и не из вкуса: там линия идёт **между** узлами, а здесь она
-же проходит под подписью, и прежние девять пикселей читались бы как заливка.
+The technique: an edge enters not the middle of a face but the bottom of the caption,
+the underline is drawn by a `border-bottom` of the same colour, and the thickness
+decreases with the depth — `1 + 3 / 2^depth`, that is, 4, 2.5, 1.75, 1.4. That is
+more than twice as thin as in "branches", and not out of taste: there the line goes
+**between** the nodes, while here the same one passes under the caption, and the
+former nine pixels would read as a fill.
 
-Темы у нас остаются CSS-классами, а не объектами с функциями отрисовки,
-как у markmap. У него тема обязана быть данными, потому что он рисует узлы
-сам, в SVG; у нас узел — это DOM, и раскладку текста делает браузер. Для нас
-класс и есть тот самый «вынос темы в данные», только средствами платформы.
+The themes at ours stay CSS classes rather than objects with functions of drawing, as
+at markmap. At theirs a theme has to be data, because it draws the nodes itself, in
+SVG; at ours a node is DOM, and the layout of the text is done by the browser. For us
+a class is that very "taking the theme out into data", only by the means of the
+platform.
 
-**Блок кода**
+**A block of code**
 
-Ограда ``` ``` ``` не из mermaid рисуется блоком кода: текст одним узлом,
-моноширинным, с рамкой. Разметка внутри не разбирается вовсе — звёздочка
-в коде это звёздочка, а не курсив, — и в файл код возвращается дословно
-вместе с языком из открывающей строки: в нём значим каждый пробел.
+A fence ``` ``` ``` that is not out of mermaid is drawn as a block of code: the text
+as one node, monospaced, with a frame. The markup inside is not parsed at all — an
+asterisk in code is an asterisk rather than italics — and into the file the code comes
+back word for word together with the language out of the opening line: in it every
+space matters.
 
-Отсюда же видно, что такое заметка: запасной путь для всего, чего холст
-ещё не рисует. Таблицу и код он рисовать научился, и они из заметок ушли;
-абзац и цитата остались. Граница подвижная, и это нормально.
+From here it is also visible what a note is: a fallback path for everything the canvas
+does not draw yet. A table and code it has learnt to draw, and they have left the
+notes; a paragraph and a quote stayed. The boundary is movable, and that is fine.
 
-**Доски, Гант, sequence**
-
-| | |
-|---|---|
-| <kbd>Tab</kbd> | следующая карточка, задача или участник |
-| панель узла | отметки Ганта (`done`, `active`, `crit`, `milestone`), оценка настроения в journey |
-| <kbd>Tab</kbd> на связи | следующее сообщение между теми же участниками |
-| панель связи | подпись, пунктир для ответа |
-
-У схем вертикаль ничего не значит, поэтому связи там не перетаскиваются —
-только в sequence, где порядок сообщений и есть смысл диаграммы.
-
-**Планшет и телефон**
-
-Пальцем доступно всё то же самое. Браузер шлёт за палец те же pointer-события,
-что и за мышь, поэтому выделение, перенос и связи заработали без изменений.
-Отдельно сделаны три жеста — вместо того, чего на тач-экране не существует:
-колеса, <kbd>⇧</kbd> и двойного клика.
+**Boards, a gantt, a sequence**
 
 | | |
 |---|---|
-| палец по фону | панорама |
-| два пальца | масштаб и панорама разом |
-| тап по узлу | выделить |
-| двойной тап | правка текста; по связи — подпись |
-| долгое нажатие по узлу | добавить к выделению, а не отрывая палец — тащить группу |
-| долгое нажатие по фону и тяга | рамка выделения |
+| <kbd>Tab</kbd> | the next card, task or participant |
+| the panel of a node | the marks of a gantt (`done`, `active`, `crit`, `milestone`), the score of the mood in a journey |
+| <kbd>Tab</kbd> on a link | the next message between the same participants |
+| the panel of a link | the caption, a dashed line for an answer |
 
-У мелких кнопок на холсте — «плюсов» на кромке узла, точек изгиба связи,
-хваталок сообщений — под пальцем свой порог протяжки: 25 пикселей вместо
-обычных 12. Палец на кнопке гуляет, и это не должно отменять нажатие:
-тап по «плюсу», съехавший на пятнадцать пикселей, раньше не добавлял
-ничего — ни узла, ни соседнего листка, — потому что читался как начало
-протяжки. Порог мыши прежний, пять пикселей: по кнопке она не съезжает.
+At diagrams the vertical means nothing, so links are not dragged there — only in a
+sequence, where the order of the messages is the meaning of the diagram itself.
 
-Крупнее становятся только цели: кнопки панелей, зона попадания по связи,
-край полосы Ганта. Решает это `pointer: coarse` — чем работают, а не ширина
-экрана: планшет шириной с ноутбук всё равно тачевый, а к планшету бывает
-подключена мышь. По той же причине наведение описано внутри `hover: hover`:
-на тач-экране `:hover` залипает после тапа, и узел остаётся подсвеченным.
+**A tablet and a phone**
 
-На телефоне верхняя панель и панель узла прокручиваются вбок вместо того,
-чтобы сминаться, редактор markdown открывается во весь экран, а подсказка
-внизу показывает жесты вместо клавиш и убирается тапом.
-
-**Общее**
+With a finger everything the same is available. The browser sends for a finger the
+same pointer events as for a mouse, so the selection, the dragging and the links
+started working with no changes. Three gestures are made separately — instead of what
+does not exist on a touch screen: the wheel, the <kbd>⇧</kbd> and the double click.
 
 | | |
 |---|---|
-| <kbd>F2</kbd> | править текст выделенного; двойной клик делает то же |
-| <kbd>⌘C</kbd> / <kbd>⌘X</kbd> / <kbd>⌘V</kbd> | копировать, вырезать, вставить — обычным markdown |
-| <kbd>⌘D</kbd> | дублировать; листок — вместе с его блоком, со сдвигом на 24 |
-| <kbd>N</kbd> | новый листок под курсором, сразу в правке |
-| <kbd>⌘⌫</kbd> | убрать шаг, сшив цепочку: входящие связи переходят на исходящие |
-| <kbd>⌘F</kbd> | поиск по тексту узлов во всех схемах |
-| <kbd>⌘B</kbd> | библиотека документов |
-| <kbd>Esc</kbd> | бросить начатый перенос и вернуть как было |
+| a finger over the background | a pan |
+| two fingers | the scale and the pan at once |
+| a tap on a node | select it |
+| a double tap | an edit of the text; on a link a caption |
+| a long press on a node | add to the selection, and without taking the finger off, drag the group |
+| a long press on the background and a pull | the rectangle of a selection |
 
-## Библиотека документов
+The small buttons on the canvas — the pluses at the brim of a node, the bend points of
+a link, the grips of messages — have a threshold of a drag of their own under a finger:
+25 pixels instead of the usual 12. A finger on a button wanders, and that must not
+cancel a press: a tap on a plus that had slid fifteen pixels used to add nothing —
+neither a node nor a neighbouring sheet — because it read as the beginning of a drag.
+The threshold of a mouse is as before, five pixels: on a button it does not slide.
 
-Бутерброд в верхней панели открывает список документов прямо в меню: сменить
-документ — самое частое, что с библиотекой делают, и ради этого не стоит
-раскрывать панель на четверть экрана. Там же «Новый документ» и сама панель
-(<kbd>⌘B</kbd>).
+Only the targets become larger: the buttons of the panels, the zone of hitting a link,
+the edge of a gantt bar. That is decided by `pointer: coarse` — by what one works with
+rather than by the width of the screen: a tablet as wide as a laptop is touch anyway,
+and a mouse is sometimes connected to a tablet. For the same reason the hover is
+described inside `hover: hover`: on a touch screen a `:hover` sticks after a tap, and
+a node stays highlighted.
 
-Панель слева — тот же список, но разложенный по проектам, и там документы
-создают, переименовывают, переносят, дублируют и удаляют. Всё это лежит в браузере,
-в `localStorage`; документ пишется туда через полсекунды после последней
-правки, поэтому перезагрузка ничего не теряет — это особенно важно на
-телефоне, где файловых диалогов нет вовсе.
+On a phone the top panel and the panel of a node scroll sideways instead of crumpling,
+the markdown editor opens full-screen, and the hint at the bottom shows the gestures
+instead of the keys and is put away with a tap.
 
-Название документа не хранится отдельно: это первый заголовок его текста.
-Переименование правит сам заголовок, иначе список показывал бы одно,
-а документ начинался с другого.
+**In common**
 
-Проекты в markdown не пишутся — им там негде жить. Это та же граница,
-что уже проведена для шкуры и свёрнутых веток: состояние приложения живёт
-отдельно от содержания файла.
+| | |
+|---|---|
+| <kbd>F2</kbd> | edit the text of the selected; a double click does the same |
+| <kbd>⌘C</kbd> / <kbd>⌘X</kbd> / <kbd>⌘V</kbd> | copy, cut, paste — as ordinary markdown |
+| <kbd>⌘D</kbd> | duplicate; a sheet together with its block, with a shift of 24 |
+| <kbd>N</kbd> | a new sheet under the cursor, at once in an edit |
+| <kbd>⌘⌫</kbd> | remove a step, sewing the chain: the incoming links move over to the outgoing |
+| <kbd>⌘F</kbd> | a search over the text of the nodes in all the diagrams |
+| <kbd>⌘B</kbd> | the library of documents |
+| <kbd>Esc</kbd> | drop a drag that was begun and bring things back as they were |
 
-По ту сторону границы — одиннадцать настроек: шкура, оформление, направление
-дерева, форма связей, миникарта, шкура выгрузки, сетка, отклик при прилипании,
-панель документов, подсказка жесту и пять последних команд ⌘K. Все они
-объявлены в [prefs.ts](src/prefs.ts) по одному разу — имя, допустимые значения
-и то, с которым приложение открывается впервые; первое значение списка и есть
-это «впервые», чтобы его нельзя было забыть обновить. Чужое значение
-в хранилище не ошибка: кто угодно мог его туда положить, и на его место
-встаёт умолчание.
+## The library of documents
 
-**Открытый файл перечитывается.** Если документ открыт из `.md` (там, где
-браузер это умеет), холст раз в полторы секунды сверяет отметку времени
-и подхватывает чужие правки — от соседнего редактора или от агента, которому
-отдали файл. Камера при этом не трогается: видно, как правка ложится на то же
-место. Whimsical ради этого построил целый MCP-сервер; у документа, который
-и так лежит текстом на диске, это тринадцать строк.
+The sandwich in the top panel opens the list of documents right in a menu: changing the
+document is the most frequent thing done with the library, and for the sake of that it
+is not worth unfolding a panel across a quarter of the screen. There too are "A new
+document" and the panel itself (<kbd>⌘B</kbd>).
 
-## Копирование и вставка
+The panel on the left is the same list, but laid out into projects, and there documents
+are created, renamed, moved, duplicated and deleted. All of it lies in the browser, in
+`localStorage`; a document is written there half a second after the last edit, so a
+reload loses nothing — that is especially important on a phone, where there are no file
+dialogues at all.
 
-Отдельного формата у буфера нет. Копия куска документа — тоже markdown:
-ветка карты уезжает списком, кусок схемы — блоком mermaid. Поэтому
-скопированное вставляется не только обратно на холст, но и в любой редактор,
-а сюда можно вставить чужой список или схему из чужого README.
+The name of a document is not kept separately: it is the first heading of its text. A
+rename edits the heading itself, otherwise the list would show one thing and the
+document would begin with another.
 
-Вставка смотрит, что в буфере и что выделено: список при выбранном узле карты
-становится его детьми, схема — новым блоком в конце файла, а просто текст —
-узлами по строкам.
+The projects are not written into the markdown — they have nowhere to live there. That
+is the same boundary already drawn for the skin and the folded branches: the state of
+the application lives apart from the contents of the file.
 
-## Поиск
+On that side of the boundary there are eleven settings: the skin, the styling, the
+direction of the tree, the form of the links, the minimap, the skin of the export, the
+grid, the response at a snap, the panel of documents, the hint about a gesture and the
+five latest commands of ⌘K. All of them are declared in [prefs.ts](src/prefs.ts) once
+each — the name, the permissible values and the one the application opens with for the
+first time; the first value of the list is that "for the first time", so that one
+cannot forget to renew it. Somebody else's value in the store is not an error: anybody
+could have put it there, and the default takes its place.
 
-<kbd>⌘F</kbd> ищет по тексту узлов во всех схемах разом, подсвечивает
-найденное и перелетает от совпадения к совпадению. Свёрнутая ветка на пути
-раскрывается сама, камера едет ровно настолько, чтобы узел оказался на экране.
+**An open file is read through again.** If a document is opened out of a `.md` (where
+the browser can do that), the canvas checks the timestamp once every second and a half
+and picks up other people's edits — from a neighbouring editor or from an agent the
+file was given to. The camera is not touched at that: it is visible how the edit lands
+in the same place. Whimsical built a whole MCP server for the sake of that; at a
+document that lies on the disk as text anyway it is thirteen lines.
+
+## Copying and pasting
+
+The clipboard has no format of its own. A copy of a piece of a document is markdown
+too: a branch of a map drives off as a list, and a piece of a diagram as a mermaid
+block. So what is copied is pasted not only back onto the canvas but into any editor,
+and somebody else's list or a diagram out of somebody else's README can be pasted in
+here.
+
+The pasting looks at what is in the clipboard and what is selected: a list with a node
+of a map chosen becomes its children, a diagram a new block at the end of the file, and
+plain text nodes by its lines.
+
+## The search
+
+<kbd>⌘F</kbd> searches over the text of the nodes in all the diagrams at once,
+highlights what is found and flies from match to match. A folded branch on the way
+unfolds by itself, and the camera travels exactly far enough for the node to end up on
+the screen.
 
 ## ⌘K
 
-Одно поле на всё: команды, документы и узлы в одном списке с группами.
-Пустое поле показывает последнее, чем пользовались, — именно это делает его
-быстрым: в половине случаев нужное уже сверху и набирать нечего.
+One field for everything: the commands, the documents and the nodes in one list with
+groups. An empty field shows the last thing used — that is exactly what makes it quick:
+in half the cases what one needs is at the top already and there is nothing to type.
 
-Своей логики у поля нет, и в этом смысл. Команды берутся из того же реестра,
-что наполняет верхнюю панель и меню, документы — из библиотеки, узлы —
-из открытого документа. Разойтись с панелями ⌘K не может, потому что
-расходиться не с чем.
+The field has no logic of its own, and that is the point. The commands are taken out of
+the same registry that fills the top panel and the menus, the documents out of the
+library, the nodes out of the open document. ⌘K cannot diverge from the panels, because
+there is nothing to diverge from.
 
-С клавиатурой — то же правило. Шорткат у команды написан один раз, и эта же
-строка его и ловит: `keys: '⌘D'` разбирается в [keys.ts](src/keys.ts),
-а обработчик нажатий спрашивает у реестра, чья это клавиша. Пока привязка жила
-отдельным `switch`, две записи об одном разошлись: ⌘D, ⌘F, ⌘A и ⌫ работали,
-но команд с такими именами не было, и ⌘K их не находил. Отсюда два следствия.
-Делить клавишу по условию законно — шесть разных <kbd>Tab</kbd> живут в шести
-видах блоков, — а встать на неё безусловно дважды нельзя: реестр не соберётся,
-и приложение скажет, кто уже занял клавишу. И неприменимая команда клавишу
-не отнимает: <kbd>⌘D</kbd> без выделения достаётся браузеру, а цифра в карте
-остаётся цифрой.
+With the keyboard the rule is the same. The shortcut of a command is written once, and
+that same string catches it: `keys: '⌘D'` is parsed in [keys.ts](src/keys.ts), and the
+handler of the presses asks the registry whose key this is. While the binding lived as a
+separate `switch`, two records about one thing diverged: ⌘D, ⌘F, ⌘A and ⌫ worked, but
+there were no commands with such names, and ⌘K did not find them. Two consequences
+follow. Sharing a key by a condition is lawful — six different <kbd>Tab</kbd>s live in
+six kinds of block — while standing on one unconditionally twice is not possible: the
+registry will not assemble, and the application will say who has taken the key already.
+And an inapplicable command does not take the key away: <kbd>⌘D</kbd> with no selection
+goes to the browser, and a digit in a map stays a digit.
 
-Отбор — чистая функция [rank](src/cmd.ts): совпадение в начале строки весит
-больше, чем в начале слова, а оно — больше, чем внутри слова. Подпоследо­
-вательности («нс» → «Новая схема») соблазнительны, но на коротких русских
-словах дают мусор; вместо них у команды есть синонимы, где лежит то, что
-набирают латиницей. Регистр и «ё» не мешают.
+The selection is the pure function [rank](src/cmd.ts): a match at the beginning of the
+string weighs more than one at the beginning of a word, and that more than one inside a
+word. Subsequences ("nd" → "New diagram") are tempting, but on short words they give
+rubbish; instead of them a command has synonyms, where what people type as an extension
+lies. The case of the letters does not get in the way.
 
-Чего в списке нет: свёрток панелей — их содержимое и так в списке, строкой
-на вещь, — и шестнадцати цветов: палитру выбирают глазами, а не по имени.
+What is not in the list: the folds of the panels — their contents are in the list anyway,
+a row per thing — and the sixteen colours: a palette is chosen with the eyes rather than
+by a name.
 
-## Миникарта
+## The minimap
 
-В левом нижнем углу — весь документ целиком и рамка того, что сейчас на
-экране. Клик переносит камеру, протяжка ведёт её за собой. Показывается, когда
-содержимое перестало влезать в экран, и прячется, когда снова влезло: строка
-«Миникарта» в меню «Вид» выключает её совсем. На телефоне её нет — там дорог каждый пиксель,
-а панорама пальцем и так ничего не стоит.
+In the lower left corner is the whole document and the frame of what is on the screen
+now. A click moves the camera, a drag leads it along. It is shown when the contents have
+stopped fitting the screen, and hides when they fit again: the row "The minimap" in the
+"View" menu switches it off altogether. On a phone there is none — every pixel is dear
+there, and a pan with a finger costs nothing anyway.
 
-Узлы рисуются одной строкой `path` на схему, и то лишь до восьми сотен: дальше
-отдельные узлы всё равно сливаются, и вместо них показываются габариты схем.
-При движении камеры не пересчитывается ничего, кроме рамки, — панорама стоит
-столько же, сколько стоила.
+The nodes are drawn as one `path` string per diagram, and that only up to eight hundred:
+beyond that the separate nodes merge anyway, and the bounds of the diagrams are shown
+instead. At a movement of the camera nothing but the frame is recomputed — a pan costs
+the same as it used to.
 
-## Картинка из схемы
+## A picture out of a diagram
 
-Две кнопки: **SVG** и **PNG**.
+Two buttons: **SVG** and **PNG**.
 
-Узлы у нас — DOM, связи — SVG, поэтому «сохранить картинку» одним движением
-браузер не умеет. Зато он честно отвечает на два вопроса: где что лежит и
-какого оно цвета. На этом выгрузка и построена — геометрия берётся замером
-живых элементов, цвета из `getComputedStyle`, то есть ровно те, что сейчас
-на экране, вместе со шкурой.
+Our nodes are DOM and the links are SVG, so the browser cannot "save a picture" in one
+movement. But it answers two questions honestly: where what lies and what colour it is.
+That is what the export is built on — the geometry is taken by a measurement of the live
+elements, the colours out of `getComputedStyle`, that is, exactly the ones on the screen
+now, together with the skin.
 
-Текст выносится пословно: каждое слово ставится туда, где его показал браузер.
-Перенос строк, выравнивание, жирное и зачёркнутое получаются сами — без
-собственной раскладки текста, за которую в экспортах обычно и платят кривыми
-картинками.
+The text is taken out word by word: every word is put where the browser showed it. The
+wrapping of lines, the alignment, the bold and the struck through come out by themselves
+— with no layout of the text of our own, which is usually what one pays for in exports
+with crooked pictures.
 
-**Шкура выгрузки** выбирается отдельно от экранной: «как есть», светлая или
-тёмная. Тёмная картинка в светлом документе выглядит дырой, и переключать
-ради одного снимка весь холст — лишнее движение. Цвета по-прежнему берутся
-из живых стилей, другого источника правды для них нет; поэтому «выгрузить
-в светлой» буквально переключает шкуру, снимает и возвращает обратно.
+**The skin of the export** is chosen apart from the one of the screen: "as it is", light
+or dark. A dark picture in a light document looks like a hole, and to switch the whole
+canvas over for the sake of one snapshot is a superfluous movement. The colours are
+taken out of the live styles as before, there is no other source of truth for them; so
+"export in the light one" literally switches the skin over, takes the snapshot and
+switches it back.
 
-**PNG в буфер** — рядом с выгрузкой файлом. Картинку чаще вставляют
-в переписку, чем кладут на диск, а через файл этот путь идёт в три движения.
-Буфер браузер отдаёт только по действию человека и только на `https`;
-если откажет, об этом сказано, а не промолчано.
+**PNG into the clipboard** is next to the export as a file. A picture is more often
+pasted into a conversation than put on a disk, and through a file that path goes in
+three movements. The browser gives the clipboard only at an action of a person and only
+on `https`; if it refuses, that is said rather than kept quiet about.
 
-**Внешние картинки в PNG** теперь доезжают. Растеризация идёт через `<img>`
-с SVG в `blob:`, а оттуда чужой адрес для браузера — другой источник, и
-картинка просто пропадала. Перед сборкой они забираются `fetch` и
-вклеиваются строкой `data:`; непрочитанная остаётся как была — пусть лучше
-не доедет одна картинка, чем не соберётся весь PNG.
+**Outside pictures in a PNG** now get through. The rasterising goes through an `<img>`
+with the SVG in a `blob:`, and from there somebody else's address is another origin for
+the browser, and the picture simply vanished. Before the assembling they are fetched
+with `fetch` and glued in as a `data:` string; one that was not read stays as it was —
+better that one picture not get through than that the whole PNG not assemble.
 
-**PNG не упирается в потолок канваса.** Браузер за этот потолок не ругается —
-он молча отдаёт пустую картинку, и на iOS выгрузка так и пропадала. Теперь
-масштаб спускается по лестнице: двойной, одинарный, подобранный под
-безопасный потолок — сторона не больше 8192, площадь не больше 4096².
-Каждая ступень проверяется делом: в канвас пишется последний пиксель
-и читается обратно, потому что отказ браузера виден только так — он не
-бросает исключение, а молча отдаёт пустоту. Берётся первая, которая
-прошла, и если это не двойной масштаб, об этом сказано в строке отклика.
+**A PNG does not butt into the ceiling of a canvas.** The browser does not complain
+about that ceiling — it silently gives out an empty picture, and on iOS the export
+vanished just so. Now the scale goes down a ladder: double, single, fitted to the safe
+ceiling — a side of no more than 8192, an area of no more than 4096². Every step is
+checked by deed: the last pixel is written into the canvas and read back, because a
+refusal of the browser is visible only so — it throws no exception but silently gives
+out emptiness. The first one that passed is taken, and if it is not the double scale,
+that is said in the row of the response.
 
-Померено на демо-документе (5368 × 8508 в один масштаб): в Chromium
-на ноутбуке проходит и двойной — 10736 × 17016, 183 мегапикселя, — так что
-там лестница и не нужна. Нужна она там, где потолок настоящий: у площади
-iOS это ровно те 4096², и до них демо-документ доезжает только третьей
-ступенью, 0,61× — 3253 × 5156, 16,8 мегапикселя. Раньше на этом месте
-выгрузка отдавала пустой файл.
+Measured on the demo document (5368 × 8508 at one scale): in Chromium on a laptop even
+the double one passes — 10736 × 17016, 183 megapixels — so there the ladder is not needed
+at all. It is needed where the ceiling is real: at the area of iOS that is exactly those
+4096², and the demo document reaches them only at the third step, 0.61× — 3253 × 5156,
+16.8 megapixels. Before, the export used to give out an empty file in that place.
 
-**Пауза перед отрисовкой в Safari.** WebKit вызывает `onload` у картинки
-раньше, чем внутри SVG загрузятся шрифты ([webkit 219770](https://bugs.webkit.org/show_bug.cgi?id=219770)),
-и в PNG попадало запасное начертание. Перед отрисовкой добавлены 250 мс
-ожидания — ровно их лекарство, с той же честной оговоркой, что приём
-хрупкий, а лучшего нет. Ждём только в WebKit: в остальных браузерах
-ошибки нет, и задерживать выгрузку незачем.
+**A pause before the drawing in Safari.** WebKit calls the `onload` of a picture before
+the fonts inside the SVG have loaded ([webkit 219770](https://bugs.webkit.org/show_bug.cgi?id=219770)),
+and a fallback typeface got into the PNG. Before the drawing 250 ms of waiting were
+added — exactly their cure, with the same honest caveat that the device is fragile and
+there is nothing better. We wait only in WebKit: in the other browsers there is no error,
+and there is no point in delaying the export.
 
-**Оформление**
+**The styling**
 
-Две строки меню «Вид». «Шкура» переключает светлую и тёмную бумагу,
-«Оформление» — вид карты: карточки или ветки, где текст идёт без рамок, цвет
-берётся от ветки первого уровня и наследуется поддеревом, а толщина убывает
-с глубиной.
+Two rows of the "View" menu. "The skin" switches the light and the dark paper, and "The
+styling" the look of a map: cards, or branches, where the text goes with no frames, the
+colour is taken from the branch of the first level and inherited by the subtree, and the
+thickness decreases with the depth.
 
-Цвета заданы семантическими ролями (`paper`, `ink`, `muted`, `soft`, `accent`,
-`rule`, `link`), а не значениями: в `style.css` нет ни одного hex вне таблицы
-токенов. Роли, пороги контраста, токены штриха и шаг сетки взяты из системы
-[diagram-design](docs/diagram-types.md) — оттуда же правила «теней нет»,
-«один акцент» и «бумага тёплая, не белая».
+The colours are set by semantic roles (`paper`, `ink`, `muted`, `soft`, `accent`, `rule`,
+`link`) rather than by values: in `style.css` there is not a single hex outside the table
+of tokens. The roles, the thresholds of contrast, the tokens of the stroke and the step
+of the grid are taken out of the system [diagram-design](docs/diagram-types.md) — and
+from there too the rules "there are no shadows", "one accent" and "the paper is warm, not
+white".
 
-`npm run check` гоняет проверку типов, контраст и тесты; `npm run build`
-вызывает её перед сборкой.
+`npm run check` runs the check of the types, the contrast and the tests; `npm run build`
+calls it before the build.
 
-## Стикеры
+## Stickies
 
-Лист цветной бумаги, лежащий на холсте. В файле это цитата, первой строкой
-которой стоит метка:
+A sheet of coloured paper lying on the canvas. In the file it is a quote whose first line
+is a marker:
 
 ```markdown
 > <!-- mm: kind=sticky color=plum at=1240,-320 w=240 h=240 size=21 -->
-> ### Маркетинг
+> ### Marketing
 > 1. ASO, SEO
-> 2. Seeding ТикТок, Инста, Utube
+> 2. Seeding on TikTok, Insta, YouTube
 ```
 
-Почему цитата: она рендерится везде и показывает там ровно то, чем является,
-комментарий в рендере невидим, а списки внутри остаются обычным markdown.
-Ограда показывалась бы листингом кода, свой заголовок `##` превратил бы доску
-из двадцати стикеров в документ из двадцати разделов. Разбор трёх вариантов
-целиком — в [docs/plan-sticky.md](docs/plan-sticky.md).
+Why a quote: it renders everywhere and shows there exactly what it is, a comment is
+invisible in a render, and the lists inside stay ordinary markdown. A fence would be shown
+as a listing of code, and a heading `##` of its own would turn a board of twenty stickies
+into a document of twenty sections. A teardown of all three variants is in
+[docs/plan-sticky.md](docs/plan-sticky.md).
 
-**Цитата без метки остаётся заметкой блока**, как была. Это условие, без
-которого формат нельзя было трогать: ни один уже написанный документ
-не поменял смысла от того, что появились стикеры.
+**A quote with no marker stays a note of a block**, as it was. That is the condition
+without which the format could not be touched: not a single document already written
+changed its meaning because stickies appeared.
 
-**Место.** `at=x,y` — и блок выпадает из столбца: стоит, где поставили,
-а столбец идёт дальше, будто его там нет. Без `at=` стикер встаёт в столбец
-на своём месте по файлу — написанный руками стикер доезжает до холста,
-не требуя координат. Перенос мышью переписывает числа; прилипание работает
-по краям остальных блоков, потому что стикеры ставят рядком.
+**The place.** `at=x,y` — and the block falls out of the column: it stands where it was
+put, and the column goes on as if it were not there. With no `at=` a sticky stands in the
+column in its own place by the file — a sticky written by hand reaches the canvas with no
+coordinates demanded. A drag with a mouse rewrites the numbers; the snapping works by the
+edges of the other blocks, because stickies are put in a row.
 
-**Цвет** — те же десять имён палитры, заливка сплошная, буквы светлые. Тон
-в полную силу взять нельзя: против светлых чернил десять наших тонов дают
-2,9–5,6, то есть половина не проходит 4,5. Поэтому бумага — это тон,
-умноженный на долю, при которой контраст с чернилами ровно 4,5: доля своя
-у каждого тона, и все десять бумаг одинаково держат букву, различаясь
-только тоном. Набор один на обе шкуры, и это тоже из замера: бумага даёт
-4,5 против светлого холста и 2,6 против тёмного — видна на обоих,
-а затемнить её под тёмную шкуру значило бы утопить её в холсте (1,7).
-`check-contrast.mjs` меряет эти десять пар наравне с токенами шкур,
-и меряет той самой функцией, которой красит листки приложение.
+**The colour** is the same ten names of the palette, with a solid fill and light letters.
+A hue at full strength cannot be taken: against light ink our ten hues give 2.9–5.6, that
+is, half do not pass 4.5. So the paper is the hue multiplied by the fraction at which the
+contrast with the ink is exactly 4.5: the fraction is its own for every hue, and all ten
+papers hold a letter equally, differing only in their hue. The set is one for both skins,
+and that is out of a measurement too: the paper gives 4.5 against the light canvas and 2.6
+against the dark — it is visible on both, while to darken it for the dark skin would mean
+drowning it in the canvas (1.7). `check-contrast.mjs` measures these ten pairs on a par
+with the tokens of the skins, and measures them with that very function the application
+paints the sheets with.
 
-**Внутри — настоящий markdown**: заголовки, списки с вложенностью, абзацы,
-ограда кода, цитата. Вложенный список лежит внутри своего пункта, а не рядом,
-и нумерацию считает браузер. Таблиц и схем внутри нет: схема внутри стикера
-это блок внутри блока, другая возможность с другой ценой.
+**Inside is real markdown**: headings, lists with nesting, paragraphs, a fence of code, a
+quote. A nested list lies inside its own item rather than next to it, and the numbering is
+counted by the browser. There are no tables and no diagrams inside: a diagram inside a
+sticky is a block inside a block, another capability with another price.
 
-**Размер.** Новый лист — квадрат 240 × 240, и оба числа пишутся в файл
-(`w=`, `h=`): пустой стикер тоже имеет размер, и ставят его раньше, чем
-в нём появляются слова. `h=` — нижняя граница, а не точный размер: текст,
-который в неё не влез, лист раздвигает. Пол — 48 на любую сторону.
+**The size.** A new sheet is a square of 240 × 240, and both numbers are written into the
+file (`w=`, `h=`): an empty sticky has a size too, and it is put down before words appear
+in it. The `h=` is a lower boundary rather than an exact size: text that did not fit it
+pushes the sheet apart. The floor is 48 for either side.
 
-**Размер за угол.** У выделенного листка на каждом углу кружок: потянуть —
-меняется размер. Тянут один угол, противоположный стоит на месте, пропорции
-свободны — квадратность у листка только по умолчанию, и угол, уведённый
-на `+100, +40`, даёт 340 × 280. Пол — те же 48 × 48: угол, заведённый
-за противоположный, коробку не переворачивает и лист с места не стаскивает.
-Потолки те же, что у формата: 720 по ширине, 1600 по высоте, 400 у листка
-со встроенным документом. Кегль после растяжки подбирается заново — коробка
-стала другой, а подбор считает именно по ней. С включённой сеткой угол
-встаёт на её шаг, <kbd>⌥</kbd> снимает это, как и при переносе. В файл
-уходят `w=`, `h=` и `at=`: тянут за угол, а записывается всё, что от этого
-изменилось. Серединные точки сторон — не ручки размера, у них своё дело,
-ниже.
+**The size by a corner.** A selected sheet has a circle at every corner: pull it and the
+size changes. One corner is pulled, the opposite one stays in place, the proportions are
+free — the squareness of a sheet is only a default, and a corner taken off by `+100, +40`
+gives 340 × 280. The floor is the same 48 × 48: a corner taken past the opposite one does
+not turn the box over and does not drag the sheet off its place. The ceilings are the same
+as at the format: 720 in width, 1600 in height, 400 at a sheet with an embedded document.
+The type after a stretching is fitted anew — the box has become another, and the fitting
+counts by precisely that. With the grid on, the corner stands on its step, and <kbd>⌥</kbd>
+takes that off, as at a drag. Into the file go the `w=`, the `h=` and the `at=`: a corner is
+pulled, and everything that changed by it is written. The middle dots of the sides are not
+handles of the size, they have business of their own, below.
 
-**Поля — доля ширины**, а не константа: 6 % от неё, не меньше 4 и не больше
-20 пикселей. Число не наше, оно из их кода, и смысл доли виден на краях
-шкалы: лист в 48 пикселей не съедается полями (4, и тексту остаётся 40),
-а лист в 720 ими не расползается (20, а не 43). Считает это браузер —
-`clamp` в стилях от той же переменной, которой задана ширина: поле входит
-в замер листка, а значит должно стоять в DOM до него, не после.
+**The padding is a fraction of the width** rather than a constant: 6 % of it, no less than
+4 and no more than 20 pixels. The number is not ours, it is out of their code, and the sense
+of a fraction is visible at the edges of the scale: a sheet of 48 pixels is not eaten up by
+its padding (4, and 40 are left to the text), and a sheet of 720 does not sprawl with it
+(20 rather than 43). It is counted by the browser — a `clamp` in the styles off the same
+variable the width is set by: the padding enters the measurement of a sheet, and so has to
+stand in the DOM before it rather than after.
 
-**Высота растёт вниз** шагами строки, когда текст не влез и на самой мелкой
-ступени кегля: ширина при этом не меняется никогда. Потолок — 1600, лист
-высотой в четыре экрана уже не листок; что не влезло и в него, уходит под
-размывку цвета самой бумаги и открывается целиком в том же окне, которым
-показываются заметки блока. У листка со встроенным документом потолок свой,
-400: документ живёт в своём файле и читается там, а на холсте он
-предпросмотр. Прокрутки внутри листа нет намеренно — холст сам прокручивается
-колесом, и вложенная прокрутка на нём ловушка.
+**The height grows downwards** in steps of a line, when the text has not fitted even at the
+smallest step of the type: the width at that never changes. The ceiling is 1600 — a sheet
+four screens high is no longer a sheet; what did not fit even that goes under a blur of the
+colour of the paper itself and opens whole in the same window the notes of a block are shown
+by. A sheet with an embedded document has a ceiling of its own, 400: a document lives in a
+file of its own and is read there, and on the canvas it is a preview. There is no scrolling
+inside a sheet deliberately — the canvas itself scrolls with the wheel, and a nested scroll
+on it is a trap.
 
-**Кегль** — `size=` ступенью шкалы `13 · 15 · 18 · 21 · 27 · 36`. Без записи
-(или с `auto`) кегль подбирается сам: самый крупный, при котором текст влезает
-в коробку, — от 27 вниз до 13. Подобранный в файл не пишется: он вычисляется
-из текста и коробки, а в файле только то, что выбрал человек. У листка без
-`h=` коробки нет, и подбирать не из чего: он набран мелкой ступенью.
+**The type** is a `size=` as a step of the scale `13 · 15 · 18 · 21 · 27 · 36`. With no
+record (or with an `auto`) the type is fitted by itself: the largest at which the text fits
+the box — from 27 down to 13. The fitted one is not written into the file: it is computed out
+of the text and the box, and in the file there is only what the person chose. A sheet with no
+`h=` has no box, and there is nothing to fit out of: it is set in the smallest step.
 
-**Новый листок — клавишей `N`**, и он появляется там, где курсор, сразу
-в правке. Режима «выбрал инструмент — ткни» для этого не нужно: курсор
-на холсте известен и так, а режим мы однажды уже отвергли (шапка
-[rail.ts](src/rail.ts)). Лист ложится серединой под курсор — углом он
-уехал бы вправо вниз мимо того места, на которое смотрят; с включённой
-сеткой место округляется до её шага, как при протяжке. Кнопка в рельсе
-никуда не делась и работает иначе: от неё листок встаёт в поток документа,
-потому что курсор в этот момент над рельсом, а не над холстом.
+**A new sheet is by the key `N`**, and it appears where the cursor is, at once in an edit. A
+mode of "chose a tool — poke" is not needed for that: the cursor on the canvas is known
+anyway, and a mode we have rejected once already (the header of [rail.ts](src/rail.ts)). The
+sheet lands with its middle under the cursor — by a corner it would drive off to the right
+and down, past the place one is looking at; with the grid on the place is rounded to its
+step, as at a drag. The button in the rail has not gone anywhere and works differently: from
+it a sheet stands in the flow of the document, because at that moment the cursor is over the
+rail rather than over the canvas.
 
-**Панель листка**: правка · `− Авто +` · цвет бумаги · `уже` / `шире` ·
-дубликат · удалить. Кегль шагает по той же шкале и от того размера,
-который виден, — даже если его выбрал не человек, а подбор; средняя
-кнопка показывает нынешний кегль и нажатием возвращает подбор. Ширина
-ходит шагом 48: от 240 он за четыре нажатия приводит ровно на пол.
-Подряд нажатые кнопки — один шаг истории: подгоняют размер глазом,
-и отмена по одному нажатию была бы бесполезной.
+**The panel of a sheet**: edit · `− Auto +` · the colour of the paper · `narrower` /
+`wider` · duplicate · delete. The type steps along the same scale and from the size that is
+visible — even if it was chosen not by a person but by the fitting; the middle button shows
+the present type and at a press returns the fitting. The width goes in steps of 48: from 240
+it brings one exactly onto the floor in four presses. Buttons pressed in a row are one step
+of the history: the size is fitted by eye, and an undo by one press would be useless.
 
-**«+» на кромке — такой же лист рядом.** У выделенного листка середины
-сторон становятся точками с плюсом, и щелчок по любой кладёт соседа:
-тот же цвет, ширина и кегль, та же высота — та, которую видно, — зазор
-**24** и выравнивание по той оси, с которой нажали. Новый лист сразу
-в правке, слова в нём выделены.
+**The "+" at the brim is an identical sheet next door.** At a selected sheet the middles of
+the sides become dots with a plus, and a click on any of them puts down a neighbour: the same
+colour, width and type, the same height — the one that is visible — a gap of **24** and an
+alignment on the axis one pressed from. The new sheet is at once in an edit, and the words in
+it are selected.
 
-**Наведение показывает, что получится.** Пока курсор на «плюсе», будущий
-лист виден на холсте целиком — той же бумагой, тем же кеглем и тем же
-размером, на своём будущем месте; увели курсор — исчез. Это не подсказка
-и не призрак: показан тот же `.mm-node`, что и у настоящего листка, с теми
-же значениями стилей, снятыми с исходного. Нужен показ ровно потому, что
-место соседа считается не по прямой от кромки: занятое оно обходит шагами,
-и без него нажатие кладёт лист не туда, куда смотрят. Место для показа
-и для создания берёт одна функция, и это закреплено тестом. Если место
-занято, кандидат шагает дальше по 24, пока не освободится; занято — это и «ближе, чем зазор»,
-поэтому ряд, выращенный нажатиями от одного листка, остаётся ровным:
-0, 264, 528, 792. Связи при этом не появляется, и протяжка от точки
-листка ничего не рисует: доска плоская, а структуру у нас задаёт дерево
-карты, не стикеры.
+**A hover shows what will come out.** While the cursor is on a plus, the future sheet is
+visible on the canvas whole — of the same paper, the same type and the same size, in its own
+future place; take the cursor away and it has vanished. That is not a hint and not a ghost:
+what is shown is the same `.mm-node` as at a real sheet, with the same values of the styles,
+taken off the source one. The showing is needed precisely because the place of a neighbour is
+counted not along a straight line from the brim: a taken one it goes round in steps, and
+without it a press puts a sheet not where one is looking. The place for the showing and for
+the creating is taken by one function, and that is fixed by a test. If the place is taken, the
+candidate steps on by 24 until it is free; "taken" is also "closer than the gap", so a row
+grown by presses from one sheet stays even: 0, 264, 528, 792. No link appears at that, and a
+drag from a dot of a sheet draws nothing: the board is flat, and the structure at ours is set
+by the tree of a map rather than by stickies.
 
-**Целый документ внутри стикера** — тело из одной ссылки плюс `embed=yes`:
+**A whole document inside a sticky** — a body of one link plus an `embed=yes`:
 
 ```markdown
 > <!-- mm: kind=sticky color=teal at=600,-320 embed=yes -->
-> [Идеи роста](идеи-роста.md)
+> [Ideas of growth](ideas-of-growth.md)
 ```
 
-Адресация обычная, та же, по которой открываются соседние документы. Внутри
-стикера такой документ только показывается: правка ушла бы в чужой файл,
-поэтому вместо правки — переход. Глубина ровно одна, свои метки у встроенного
-документа снимаются, а его собственные стикеры показываются цитатами.
-Пропавший документ виден прямо, и ссылка в файле остаётся: вернут документ —
-вернётся содержимое.
+The addressing is the ordinary one, the same by which neighbouring documents are opened.
+Inside a sticky such a document is only shown: an edit would go off into somebody else's
+file, so instead of an edit there is a passage. The depth is exactly one, the markers of an
+embedded document are taken off, and its own stickies are shown as quotes. A document that
+has gone missing is visible directly, and the link in the file stays: bring the document back
+and the contents will come back.
 
-## Чужие планы: OPML и FreeMind
+## Other people's plans: OPML and FreeMind
 
-Карту редко начинают с нуля — её чаще уже где-то рисовали. Поэтому «Открыть
-файл» принимает не только `.md`, но и `.opml` с `.mm`: форматы, которыми
-обмениваются XMind, FreeMind, MindManager и Workflowy.
+A map is rarely begun from nothing — more often it has been drawn somewhere already. So
+"Open a file" accepts not only a `.md` but also an `.opml` and a `.mm`: the formats XMind,
+FreeMind, MindManager and Workflowy exchange in.
 
-Внутри оба — одно и то же дерево подписей в XML: у OPML это вложенные
-`<outline text="…">`, у FreeMind `<node TEXT="…">`. Разница — имя тега
-и регистр атрибута, поэтому читаются они одним проходом
-([src/outline.ts](src/outline.ts)) и превращаются в обычный список markdown,
-а дальше с ним работает тот же разбор, что и со своим файлом. Отдельного пути
-для импорта нет, и это главное: чужой формат доезжает до холста, не добавив
-в модель ни одного понятия.
+Inside, both are one and the same tree of captions in XML: at OPML it is nested
+`<outline text="…">`, at FreeMind `<node TEXT="…">`. The difference is the name of the tag
+and the case of the attribute, so they are read in one pass
+([src/outline.ts](src/outline.ts)) and turned into an ordinary markdown list, and then the
+same parsing works with it as with our own file. There is no separate path for an import, and
+that is the main thing: somebody else's format reaches the canvas without adding a single
+concept to the model.
 
-Связь с файлом при этом рвётся — документ становится нашим и сохранится
-как `.md`. Перечитывать и писать обратно в чужой формат мы не умеем и обещать
-не станем: в OPML и FreeMind нет ни позиций, ни типов блоков, ни разметки,
-так что обратная запись тихо теряла бы половину документа.
+The link with the file is broken at that — the document becomes ours and will be saved as a
+`.md`. Reading through again and writing back into somebody else's format is something we
+cannot do and will not promise: in OPML and FreeMind there are no positions, no types of
+block and no markup, so a writing back would quietly lose half the document.
 
-Корень у плана обычно один и служит заголовком — тогда его подпись
-достаётся документу, а дети становятся ветками; иначе вся карта оказалась бы
-одной веткой с единственным узлом. Многострочная подпись FreeMind сводится
-в строку, пустая пропускается вместе с ветвью: пункт без текста в markdown
-неотличим от пустой строки и рвёт список.
+A plan usually has one root and it serves as a heading — then its caption goes to the
+document and the children become the branches; otherwise the whole map would turn out to be
+one branch with a single node. A multi-line caption of FreeMind is reduced to a line, and an
+empty one is skipped together with its branch: an item with no text in markdown is
+indistinguishable from an empty line and tears the list.
 
-**Выгрузка OPML** — в том же меню «Файл». Идут туда только карты: заголовок
-блока становится корнем его ветви, иначе в плане с несколькими картами
-не понять, где кончается одна и начинается другая. Схемы, доски и Гант
-не идут — плана из них не выходит, а выдумывать для них вложенность значило
-бы врать.
+**An export of OPML** is in the same "File" menu. Only maps go there: the heading of a block
+becomes the root of its branch, otherwise in a plan with several maps one could not tell
+where one ends and another begins. Diagrams, boards and a gantt do not go — no plan comes out
+of them, and to invent a nesting for them would be to lie.
 
-## Тесты
+## The tests
 
 ```bash
 npm test
 ```
 
-363 теста на `node --test`, без тест-раннера в зависимостях: импорты в
-исходнике пишутся с расширением `.ts`, поэтому node запускает его напрямую,
-а Vite понимает то же самое.
+363 tests on `node --test`, with no test runner in the dependencies: the imports in the
+source are written with the `.ts` extension, so node runs it directly, and Vite understands
+the same thing.
 
-Типы в тестах проверяются вместе с исходником: `test` стоит в `include`
-у tsconfig. Само по себе это не бесплатно — `node --test` типы только
-срезает, не глядя в них, и тест мог звать функцию не с теми аргументами,
-делая не то, что написано в его названии. Встроенные модули node описаны
-в `test/node.d.ts` ровно в том объёме, в каком их зовут тесты: целый пакет
-типов ради трёх импортов проект не держит.
+The types in the tests are checked together with the source: the `test` stands in the
+`include` of the tsconfig. By itself that is not free — `node --test` only strips the types
+without looking into them, and a test could call a function with the wrong arguments, doing
+something other than what is written in its name. The built-in modules of node are described
+in `test/node.d.ts` in exactly the volume the tests call them in: the project does not keep a
+whole package of types for the sake of three imports.
 
-Проверяется прежде всего **обратимость формата** — что разбор и запись
-обратны друг другу для каждого типа диаграмм. Тут есть тонкость, на которой
-я один раз обжёгся: сверять выход с выходом мало. Кусок, который разбор
-вообще не узнал, сохраняется как есть, и круг всё равно сходится. Поэтому
-почти каждый тест сначала сверяет **разобранное дерево** с исходником
-и только потом гоняет круг.
+What is checked first of all is **the reversibility of the format** — that the parsing and the
+writing are the inverse of each other for every type of diagram. There is a subtlety here
+that I was burnt on once: checking an output against an output is not enough. A piece the
+parsing did not recognise at all is kept as it is, and the circle closes anyway. So almost
+every test first checks the **parsed tree** against the source and only then runs the circle.
 
-Отдельный слой — регрессии на ошибки, найденные при работе: обрыв списка
-на строке-продолжении, столкновение uid у повторной пары узлов, утечка
-узлов-пустышек в файл, потеря пунктирного ребра с подписью, звёздочки
-внутри `код`.
+A separate layer is the regressions on errors found at work: the break of a list on a line of
+continuation, the collision of uids at a repeated pair of nodes, the leaking of dummy nodes
+into the file, the loss of a dashed edge with a caption, asterisks inside `code`.
 
-Раскладки тестируются инвариантами, а не снимками координат: узлы не
-налезают друг на друга, ребёнок правее родителя, слой потомка больше слоя
-предка, карточка лежит внутри своей ячейки, цикл не вешает алгоритм.
-Снимок координат ломался бы от любой правки зазоров и ничего не говорил бы
-о правильности.
+The layouts are tested by invariants rather than by snapshots of coordinates: the nodes do not
+climb over one another, a child is to the right of the parent, the layer of a descendant is
+greater than the layer of an ancestor, a card lies inside its own cell, a cycle does not hang
+the algorithm. A snapshot of coordinates would break at any edit of the gaps and would say
+nothing about correctness.
 
-Так же проверяется и геометрия связей: конец линии обязан лежать **на самом
-контуре** фигуры, а наконечник — смотреть по касательной, которой кривая
-заканчивается. Отдельный тест читает `style.css` и сверяет с ним таблицу
-контуров: `clip-path` и расчёт границы продублированы по необходимости,
-и разойдясь они дают только кривую картинку, которую код сам не заметит.
+The geometry of the links is checked the same way: the end of a line is obliged to lie **on
+the very outline** of the figure, and the arrowhead to look along the tangent the curve ends
+with. A separate test reads `style.css` and checks the table of outlines against it: the
+`clip-path` and the counting of the boundary are duplicated of necessity, and diverging they
+give only a crooked picture the code itself would not notice.
 
-Щипок проверяется тем же способом: разбор жеста вынесен из обработчиков
-событий в чистую функцию, и два пальца — это просто четыре числа до и четыре
-после. Браузер для этого не нужен.
+A pinch is checked by the same means: the parsing of a gesture is taken out of the handlers of
+the events into a pure function, and two fingers are simply four numbers before and four
+after. No browser is needed for that.
 
-### Контраст
+### The contrast
 
-`npm run check` проверяет контрастный контракт: каждая роль, работающая
-текстом, должна давать 4.5:1 против своей бумаги в обеих шкурах, каждый
-значащий знак — 3:1. Проверка читает значения прямо из `style.css`,
-поэтому не может разойтись со стилями.
+`npm run check` checks the contract of contrast: every role working as text must give 4.5:1
+against its own paper in both skins, and every meaningful mark 3:1. The check reads the values
+right out of `style.css`, so it cannot diverge from the styles.
 
-**Рельс слева**
+**The rail on the left**
 
-Полоска значков у левого края отвечает на один вопрос: что сейчас можно
-положить на холст. Сверху — семь типов блоков: карта, схема, дорожки, доска,
-обмен сообщениями, план работ, путь пользователя. Эта группа не меняется
-никогда, и это не мелочь: в кнопку типа целятся не глядя, а она бы ездила
-по вертикали при каждой смене выделения.
+The strip of icons at the left edge answers one question: what can be put on the canvas now. At
+the top are seven types of block: a map, a diagram, lanes, a board, an exchange of messages, a
+plan of work, the path of a user. That group never changes, and that is no small thing: the
+button of a type is aimed at without looking, and it would travel vertically at every change of
+the selection.
 
-Снизу, за разделителем, — элементы выделенного блока, и у каждого рода блока
-они свои: в карте ребёнок, сосед и узел над этим, в схеме шаг и ветка,
-на доске карточка, в Ганте задача, в sequence участник. Чего в этом блоке
-не бывает — того в рельсе нет вовсе: серая кнопка заняла бы то же место
-и потребовала бы объяснения, почему она серая.
+Below, past a separator, are the elements of the selected block, and every kind of block has
+its own: in a map a child, a neighbour and a node above this one, in a diagram a step and a
+branch, on a board a card, in a gantt a task, in a sequence a participant. What does not happen
+in this block is not in the rail at all: a grey button would take the same place and would
+demand an explanation of why it is grey.
 
-Рельс — не инструменты в смысле Whimsical: ни режимов, ни «выбрать и ткнуть
-в холст». Узел у нас строка файла, а не объект, положенный куда попало.
-Добавить в документ можно ровно две вещи — блок и элемент внутри блока, —
-и рельс это ровно они. Кнопка делает то же, что <kbd>Tab</kbd>: род элемента
-выбирает одна общая функция [addKind](src/rail.ts), поэтому рельс физически
-не может предложить карточку там, где <kbd>Tab</kbd> добавляет шаг.
+The rail is not tools in the sense of Whimsical: no modes, no "choose and poke the canvas". A
+node at ours is a line of the file rather than an object put down anywhere. Exactly two things
+can be added to a document — a block and an element inside a block — and the rail is exactly
+them. A button does the same as <kbd>Tab</kbd>: the kind of element is chosen by one common
+function [addKind](src/rail.ts), so the rail physically cannot offer a card where
+<kbd>Tab</kbd> adds a step.
 
-Состав считает [rail.ts](src/rail.ts) — такая же чистая функция от описания
-выделения, как у панели узла, и предел проверяется перебором всех сочетаний
-в тестах.
+The composition is counted by [rail.ts](src/rail.ts) — the same kind of pure function of the
+description of the selection as at the panel of a node, and the limit is checked exhaustively
+in the tests.
 
-**Панель узла**
+**The panel of a node**
 
-Клик по узлу открывает панель над ним. Состав зависит от того, что выделено,
-и никогда не длиннее двенадцати кнопок: жирный, курсив, ⋮ (код и зачёркнутый),
-галочка, ссылка, добавить, удалить и «…».
+A click on a node opens a panel above it. The composition depends on what is selected, and is
+never longer than twelve buttons: bold, italics, a ⋮ (code and struck through), a tick, a link,
+add, delete and a "…".
 
-Свёртки ветки на панели нет, хотя место ей нашлось бы. Минус рядом с плюсом
-читался парой к нему — «добавить и убрать», — а убирал он не узел, а показ
-ветки; у свёрнутого узла значок и вовсе становился вторым таким же плюсом.
-Сворачивает кружок на самом узле: он виден, пока узел выделен, и говорит
-больше кнопки — числом, сколько узлов спрятано. Словом свёртка названа
-в «…» и в ⌘K, клавишей — <kbd>Space</kbd>.
+There is no fold of a branch on the panel, although a place would be found for it. A minus next
+to the plus read as a pair to it — "add and remove" — while what it removed was not the node but
+the showing of the branch; at a folded node the icon became a second plus just like the first.
+The folding is done by the circle on the node itself: it is visible while the node is selected
+and says more than a button — by a number, how many nodes are hidden. In words the fold is
+named in the "…" and in ⌘K, and by a key it is <kbd>Space</kbd>.
 
-То, чего много, прячется в свёртки, а кнопка показывает нынешнее значение:
-у схемы это форма (семь штук) и цвет (одиннадцать), от двух выделенных узлов —
-выравнивание, от трёх в нём же равные зазоры. У Ганта вместо форм четыре
-отметки, у journey — пять оценок настроения. В «…» лежит дублирование,
-а у схемы ещё направление потока и возврат к автоматической раскладке.
+What there is a lot of hides in folds, and a button shows the present value: at a diagram that
+is the shape (seven of them) and the colour (eleven), from two selected nodes the alignment, and
+from three in it too the equal gaps. At a gantt instead of the shapes there are four marks, at a
+journey five scores of the mood. In the "…" lies the duplication, and at a diagram the direction
+of the flow and the return to the automatic layout too.
 
-Пальцу состав другой: начертание уезжает целиком в свёртку, а на его место
-встаёт правка текста — двойной тап работает, но на панели его не видно.
+For a finger the composition is different: the stroke drives off into a fold whole, and in its
+place stands the editing of the text — a double tap works, but on the panel it is not visible.
 
-Состав считает [panel.ts](src/panel.ts) — чистая функция от описания
-выделения, и предел в двенадцать слотов проверяется перебором всех сочетаний
-в тестах, а не на глаз.
+The composition is counted by [panel.ts](src/panel.ts) — a pure function of the description of
+the selection, and the limit of twelve slots is checked by running all the combinations in the
+tests rather than by eye.
 
-**Ссылка на схему**
+**A link to a diagram**
 
-<kbd>⌘L</kbd> кладёт в буфер `[Заголовок](#якорь)` — обычный якорь заголовка,
-который работает в GitHub и Obsidian. Ссылку на отдельный узел карты скопировать
-некуда: у пункта списка якоря в markdown нет, и такая ссылка умерла бы в чужой
-читалке. Зато внутри приложения понимается `#якорь--имя-узла`: щелчок по такой
-ссылке в тексте узла выделяет цель и подвозит камеру, а в чужой читалке она
-просто не найдёт якоря. Та же граница, что у `%% pos`: для mermaid это
-комментарий, для нас — координаты.
+<kbd>⌘L</kbd> puts a `[Heading](#anchor)` into the clipboard — an ordinary anchor of a heading,
+which works in GitHub and Obsidian. There is nowhere to copy a link to a separate node of a map
+to: an item of a list has no anchor in markdown, and such a link would die in somebody else's
+reader. But inside the application `#anchor--the-name-of-a-node` is understood: a click on such
+a link in the text of a node selects the target and brings the camera up, while in somebody
+else's reader it simply will not find the anchor. The same boundary as at `%% pos`: for mermaid
+it is a comment, for us coordinates.
 
-Такая ссылка ещё и **рисуется дугой** к своей цели: точками, тоньше и бледнее
-связи. Это и есть связь между ветками, записанная тем, что markdown уже умеет.
-Своего ребра у неё нет и быть не может — рёбра карты задаёт вложенность
-списка, — поэтому дуга живёт только на экране. Если узлы уже соединены
-деревом, второй линии не будет: она говорила бы о том же самом.
+Such a link is also **drawn as an arc** to its target: dotted, thinner and paler than a link.
+That is the link between branches, written down with what markdown can do already. It has no
+edge of its own and cannot have one — the edges of a map are set by the nesting of the list — so
+an arc lives only on the screen. If the nodes are joined by the tree already, there will be no
+second line: it would speak of the same thing.
 
-**Ссылка на соседний документ**
+**A link to a neighbouring document**
 
-`[текст](Разбор.md)` и вики-ссылка Obsidian `[[Разбор]]` (можно с подписью,
-`[[Разбор|сюда]]`) открывают другой документ библиотеки. Ищется он по
-заголовку, а при промахе — через тот же якорный `slug`: пишут и `Разбор
-запроса`, и `разбор-запроса`, а имеют в виду одно. В чужой читалке та же
-ссылка откроет соседний файл, то есть сделает ровно то же самое.
+`[text](Parsing.md)` and the Obsidian wiki link `[[Parsing]]` (possible with a caption,
+`[[Parsing|here]]`) open another document of the library. It is looked for by its heading, and
+at a miss through that same anchor `slug`: people write both `Parsing a request` and
+`parsing-a-request`, and mean one thing. In somebody else's reader the same link will open the
+neighbouring file, that is, will do exactly the same thing.
 
-Идентификатор библиотеки в файл не пишется: он живёт только в этом браузере
-и не переживает ни выгрузку, ни пересылку. Имя — переживает. В диалоге ссылки
-(кнопка в панели узла) есть «Из библиотеки ▾» со списком документов, так что
-набирать имя руками не нужно; строка списка показывает и само имя файла,
-которое уйдёт в текст. Когда в библиотеке нет других документов, кнопки нет
-вовсе: серая кнопка требовала бы объяснения, почему она серая.
+The identifier of the library is not written into the file: it lives only in this browser and
+outlives neither an export nor a sending. A name does outlive them. In the dialogue of a link
+(the button in the panel of a node) there is a "From the library ▾" with the list of documents,
+so there is no need to type a name by hand; a row of the list shows the name of the file itself
+too, the one that will go into the text. When there are no other documents in the library, there
+is no button at all: a grey button would demand an explanation of why it is grey.
 
-Пробел в имени уезжает в файл как `%20`: `[Идея](Запуск%20проекта.md)`.
-С живым пробелом внутри круглых скобок ссылка перестаёт быть ссылкой — её
-не видят ни наша разметка, ни GitHub, ни Obsidian, — и узел показывал бы
-голый markdown вместо подписи. Обратно имя раскодируется, так что в библиотеке
-ищется «Запуск проекта», а не «Запуск%20проекта».
+A space in a name drives off into the file as a `%20`: `[An idea](Project%20launch.md)`. With a
+live space inside round brackets a link stops being a link — it is seen neither by our markup
+nor by GitHub nor by Obsidian — and the node would show bare markdown instead of a caption.
+Going back, the name is decoded, so in the library "Project launch" is looked for rather than
+"Project%20launch".
 
-**Отклик при прилипании**
+**The response at a snap**
 
-На телефоне узел, прилипший к соседу, отзывается коротким щелчком вибромотора
-(`navigator.vibrate`). Дёргается он по фронту — в момент, когда прилипание
-появилось, иначе телефон гудел бы весь перенос. Строка есть в меню «Вид»,
-но только при пальцевом вводе: на мыши она обещала бы то, чего не будет.
-На iOS `vibrate` не поддерживается, и там это просто ничего не делает.
+On a phone a node snapped to a neighbour responds with a short click of the vibration motor
+(`navigator.vibrate`). It twitches on the front — at the moment the snapping appeared, otherwise
+the phone would hum the whole drag. The row is in the "View" menu, but only with a finger: with a
+mouse it would promise what will not be. On iOS `vibrate` is not supported, and there it simply
+does nothing.
 
-**Правый клик**
+**The right click**
 
-По узлу — копировать, дублировать, удалить; по пустому холсту — те же семь
-типов блоков, что в рельсе. Отдельной поверхности здесь нет: правый клик
-открывает уже собранные списки, поэтому и кода в нём почти нет.
+On a node, copy, duplicate, delete; on an empty canvas, the same seven types of block as in the
+rail. There is no separate surface here: the right click opens lists already assembled, so there
+is almost no code in it.
 
-Вставки в меню нет намеренно: читать буфер без разрешения браузер не даёт,
-а <kbd>⌘V</kbd> работает и так. Копирование, наоборот, работает — нажатие
-на строку меню браузер считает действием человека; если он всё же откажет
-(окно не в фокусе, страница не по https), об этом сообщается, а не теряется
-молча.
+There is no paste in the menu, deliberately: the browser does not let one read the clipboard
+without permission, while <kbd>⌘V</kbd> works anyway. The copying, on the contrary, works — a
+press on a row of a menu the browser counts as an action of a person; if it refuses all the same
+(the window is not in focus, the page is not over https), that is reported rather than lost in
+silence.
 
-**Заголовок схемы**
+**The heading of a diagram**
 
-Имя блока из файла (`## Заголовок`) рисуется над схемой на холсте. Размер
-у подписи экранный, а не мировой: читать её нужнее всего как раз на общем
-плане, где сама схема ужата до штрихов, — так документ из девяти схем
-читается списком разделов.
+The name of a block out of the file (`## Heading`) is drawn above the diagram on the canvas. The
+size of the caption is one of the screen rather than of the world: reading it is needed most of
+all on a general view, where the diagram itself is squeezed down to strokes — that way a document
+of nine diagrams reads as a list of sections.
 
-Экранный размер при этом обязан быть экранным **везде**, включая подъём
-подписи над схемой. Привязка за левый нижний угол (`transform-origin: 0 100%`)
-выглядит тем же самым и верна при масштабе 1, но этот угол лежит на высоту
-подписи ниже точки привязки — и лежит в мировых пикселях. На четырёхкратном
-приближении подпись уезжала на семьдесят пикселей вниз, прямо на верхний узел
-схемы. Поэтому привязка за верхний угол, а подъём — `translateY(-100%)` внутри
-`scale`, то есть уже в экранных: зазор ровно восемь пикселей и при `z = 0.08`,
-и при `z = 4`.
+A size of the screen at that is obliged to be one of the screen **everywhere**, the lifting of
+the caption above the diagram included. An anchoring by the lower left corner
+(`transform-origin: 0 100%`) looks like the same thing and is right at a scale of 1, but that
+corner lies the height of the caption below the point of the anchoring — and lies in pixels of
+the world. At a fourfold zoom the caption drove off seventy pixels down, right onto the upper node
+of the diagram. So the anchoring is by the upper corner, and the lifting is a `translateY(-100%)`
+inside the `scale`, that is, in those of the screen already: the gap is exactly eight pixels both
+at `z = 0.08` and at `z = 4`.
 
-Клик по заголовку открывает меню блока: переименовать (правится прямо
-на месте, и в файле меняется строка `##`), у схемы — раскладка (авто или
-руками) и направление потока, и удалить схему целиком вместе с её
-заголовком. Это те свойства, которые раньше висели в панели узла только
-потому, что другого места не было: панель узла про узел, а это про блок.
+A click on the heading opens the menu of the block: rename (it is edited right in place, and in
+the file the `##` line changes), at a diagram the layout (auto or by hand) and the direction of
+the flow, and delete the diagram whole together with its heading. Those are the properties that
+used to hang in the panel of a node only because there was no other place: the panel of a node is
+about a node, and this is about a block.
 
-Начертание и ссылка — обычная разметка markdown (`**`, `*`, `` ` ``, `~~`,
-`==выделенный==`, `[текст](адрес)`), поэтому остаются в файле и читаются
-везде. Ссылками становятся только `http`, `https`, `mailto` и внутренние
-якоря: файл могли открыть откуда угодно, а текст узла попадает в разметку
-страницы.
+The stroke and a link are ordinary markdown markup (`**`, `*`, `` ` ``, `~~`, `==highlighted==`,
+`[text](address)`), so they stay in the file and are read everywhere. Only `http`, `https`,
+`mailto` and internal anchors become links: the file could have been opened from anywhere, and the
+text of a node gets into the markup of the page.
 
-`<img src="…" width="120" height="80">` — единственный HTML, который мы
-пропускаем, и только ради размеров: картинка из `![alt](url)` меряется,
-когда загрузится, и до тех пор узел стоит размером с пустое место, а с
-размерами встаёт правильным сразу. Берём ровно четыре атрибута — `src`,
-`alt`, `width`, `height`, — и размер только числом; всё прочее в чужом теге
-отбрасывается, иначе это дыра в страницу.
+`<img src="…" width="120" height="80">` is the only HTML we let through, and only for the sake of
+the sizes: a picture out of an `![alt](url)` is measured when it loads, and until then the node
+stands the size of empty space, while with the sizes it stands right at once. We take exactly four
+attributes — `src`, `alt`, `width`, `height` — and the size only as a number; everything else in
+somebody else's tag is thrown away, otherwise it is a hole into the page.
 
-Направление роста дерева и форма связей в панели узла не живут: это не
-свойство узла, а состояние вида — в markdown им негде жить, и помнятся они
-рядом с темой и шкурой. Поэтому они в меню «Вид», где их и ищут.
+The direction of the growth of the tree and the form of the links do not live in the panel of a
+node: that is not a property of a node but a state of the view — in markdown they have nowhere to
+live, and they are remembered next to the theme and the skin. So they are in the "View" menu, where
+they are looked for.
 
-**Многострочный узел и галочки**
+**A multi-line node and ticks**
 
-Узел может занимать несколько строк: <kbd>⇧Enter</kbd> в правке добавляет
-перенос. В файле продолжение пишется вдвинутой строкой — это обычный
-многострочный пункт списка, и он так же читается везде:
+A node may take several lines: <kbd>⇧Enter</kbd> in an edit adds a break. In the file the
+continuation is written as an indented line — that is an ordinary multi-line item of a list, and it
+is read the same way everywhere:
 
 ```md
-- Заметка
-  продолжение пишется вдвинутой строкой
+- A note
+  the continuation is written as an indented line
 ```
 
-Узел можно сделать пунктом списка задач — `- [ ]` и `- [x]`. Клик по
-квадратику переключает состояние, выполненное зачёркивается.
+A node can be made an item of a list of tasks — `- [ ]` and `- [x]`. A click on the little square
+toggles the state, and what is done is struck through.
 
-Списка *внутри* узла нет и не будет: в markdown вложенный список и есть
-дочерние узлы, так что «список внутри узла» и «дети узла» — одна и та же
-запись. У Whimsical они различаются потому, что узел там — блок форматированного
-текста, а у нас узел и пункт списка это одно и то же. Поэтому вместо списка
-внутри — многострочный текст и галочки на самих узлах.
+There is no list *inside* a node and there will not be: in markdown a nested list is the child
+nodes, so "a list inside a node" and "the children of a node" are one and the same record. At
+Whimsical they differ because a node there is a block of formatted text, while at ours a node and
+an item of a list are one and the same. So instead of a list inside there are multi-line text and
+ticks on the nodes themselves.
 
-В подписях схем перенос строки пишется как `<br/>`: это штатный способ
-mermaid, подпись остаётся многострочной и в GitHub.
+In the captions of diagrams a line break is written as a `<br/>`: that is the standard way of
+mermaid, and the caption stays multi-line in GitHub too.
 
-Цвет узла схемы пишется в файл штатной директивой mermaid
-`style n1 fill:#...,stroke:#...`, поэтому раскраска видна и в GitHub.
+The colour of a node of a diagram is written into the file by the standard mermaid directive
+`style n1 fill:#...,stroke:#...`, so the painting is visible in GitHub too.
 
-Жирный и курсив — это обычные `**` и `*` в тексте узла, поэтому они остаются
-разметкой markdown, а не настройкой приложения. Применяются ко всей подписи
-целиком: в Whimsical можно к выделенному куску, но там подпись живёт в своём
-текстовом движке, а здесь это строка файла.
+Bold and italics are ordinary `**` and `*` in the text of a node, so they stay markdown markup
+rather than a setting of the application. They are applied to the whole caption: in Whimsical one
+can do it to a selected piece, but there the caption lives in a text engine of its own, while here
+it is a line of the file.
 
-**Точки по краям**
+**The dots at the edges**
 
-У выделенного узла появляются точки: у карты две — слева и справа, у схемы
-четыре. **Клик по точке создаёт дочерний узел** в эту сторону. В схеме точку
-можно ещё и потянуть — тогда рисуется связь. У листка точки на серединах
-сторон кладут такого же соседа, а на углах у него ещё четыре кружка — это
-ручки размера, и выглядят они иначе намеренно: пустые, без плюса.
+A selected node gets dots: a map has two — on the left and on the right — and a diagram four.
+**A click on a dot creates a child node** in that direction. In a diagram a dot can also be
+pulled — then a link is drawn. At a sheet the dots at the middles of the sides put down an
+identical neighbour, and at its corners it has four more circles — those are the handles of the
+size, and they look different deliberately: empty, with no plus.
 
-**Перетаскивание**
+**The dragging**
 
 | | |
 |---|---|
-| узел карты | перенести ветку: верхняя и нижняя трети цели — стать соседом до/после, середина — стать ребёнком |
-| узел схемы | свободно двигать; первый перенос переводит схему на ручную раскладку |
-| карточка доски | перенести в другую колонку или дорожку; у дорожек меняется исполнитель, а колонку по-прежнему считает раскладка |
-| полоса Ганта | сдвинуть по датам; за правый край — изменить длительность |
-| сообщение sequence | переставить по вертикали: порядок сообщений — это содержание диаграммы |
-| «Авто» в панели узла | вернуть схему к автоматической раскладке |
+| a node of a map | move the branch: the upper and the lower third of the target are to become a neighbour before/after, the middle is to become a child |
+| a node of a diagram | move it freely; the first drag moves the diagram onto a manual layout |
+| a card of a board | move it into another column or lane; at lanes the assignee changes, while the column is counted by the layout as before |
+| a bar of a gantt | shift it by dates; by the right edge, change the duration |
+| a message of a sequence | rearrange it vertically: the order of the messages is the contents of the diagram |
+| the "Auto" in the panel of a node | return the diagram to the automatic layout |
 
-Во время переноса, как в Whimsical: исходный узел гаснет на месте, за курсором
-едет его полупрозрачная копия, а от будущего родителя к ней тянется кусок связи —
-сразу видно, куда узел подключится. Зелёная рамка означает «станет ребёнком»,
-зелёная черта — «встанет между соседями». Ветку нельзя уронить саму в себя.
+During a drag, as in Whimsical: the source node goes out in its place, a translucent copy of it
+travels after the cursor, and from the future parent a piece of a link stretches to it — it is
+visible at once where the node will connect. A green frame means "it will become a child", and a
+green rule "it will stand between neighbours". A branch cannot be dropped into itself.
 
-**Прокрутка у края.** Узел, доведённый до кромки экрана, больше в неё
-не упирается: холст начинает ехать сам, а узел продолжает идти за курсором —
-со всем прилипанием и подсветкой цели, как если бы его вели по середине
-экрана. Полоса у кромки — восемь пикселей (пальцу двенадцать: он сам
-её закрывает), первые 200 мс холст не трогается с места, потом разгоняется
-за те же 200 мс до 25 пикселей за кадр. Задержка нужна затем, что к кромке
-часто заходят мимоходом, а разгон — затем, что включённая рывком прокрутка
-увозит схему прежде, чем человек понял, что она пошла. Числа и поправка
-на частоту кадров взяты у tldraw (разбор — [docs/tldraw-canvas.md](docs/tldraw-canvas.md)),
-и на дисплее 120 Гц холст едет с той же скоростью, а не вдвое быстрее.
-На маленьком экране — медленнее: те же 25 пикселей там заметно дальше.
+**A scrolling at the edge.** A node brought to the brim of the screen no longer butts into it: the
+canvas starts travelling itself, and the node goes on following the cursor — with all the snapping
+and the highlight of the target, as if it were being led through the middle of the screen. The strip
+at the brim is eight pixels (twelve for a finger: it covers it itself), for the first 200 ms the
+canvas does not stir from its place, and then it accelerates over the same 200 ms up to 25 pixels
+per frame. The delay is needed because the brim is often entered in passing, and the acceleration
+because a scrolling switched on with a jerk takes the diagram away before the person has understood
+that it has gone. The numbers and the correction for the frame rate are taken from tldraw (the
+teardown is in [docs/tldraw-canvas.md](docs/tldraw-canvas.md)), and on a 120 Hz display the canvas
+travels at the same speed rather than twice as fast. On a small screen it is slower: the same 25
+pixels there are noticeably farther.
 
-**Прилипание.** Пока схему раскладывает алгоритм, она аккуратна сама по себе;
-первый же перенос руками переводит блок в ручной режим — и дальше узлы встают
-на глаз, то есть почти ровно и потому заметно криво. Поэтому узел, который
-ведут почти вровень с соседом, дотягивается до него сам, а по линии
-выравнивания протягивается пунктир — через всех, кто на ней стоит, иначе
-непонятно, по чему именно выровнялось. Ловятся шесть линий у каждого
-прямоугольника: края и центр по каждой оси. Допуск — семь пикселей ЭКРАНА,
-поэтому прилипание одинаково ощущается и на общем плане, и вблизи.
+**The snapping.** While a diagram is laid out by the algorithm it is tidy by itself; the very first
+drag by hand moves the block into the manual mode — and after that the nodes stand by eye, that is,
+almost even and therefore noticeably crooked. So a node that is led almost level with a neighbour
+reaches it itself, and along the line of the alignment a dashed line is stretched — through everybody
+who stands on it, otherwise it is not clear what exactly it aligned by. Six lines are caught at every
+rectangle: the edges and the centre along each axis. The tolerance is seven pixels of the SCREEN, so
+the snapping feels the same both on a general view and from close up.
 
-**Равные интервалы.** Там, где линии выравнивания нет, считается ритм. Узел,
-который ведут между двумя соседями, встаёт так, чтобы зазоры слева и справа
-сравнялись; узел, у которого соседи только с одной стороны, подхватывает шаг,
-который эта пара уже задала. Под ним протягиваются две планки с числом —
-столько же и столько же. В ритме участвуют только те, кто стоит с узлом
-в одном ряду: расстояние до разъехавшегося поперёк ничего не говорит.
+**Equal intervals.** Where there is no line of alignment, the rhythm is counted. A node that is led
+between two neighbours stands so that the gaps on the left and on the right become equal; a node that
+has neighbours only on one side picks up the step that pair has set already. Underneath it two bars
+with a number are stretched — this much and this much. Only those who stand in the same row with the
+node take part in the rhythm: the distance to one that has parted across says nothing.
 
-По своей оси решает выравнивание: там, где оно нашло линию, ритм молчит —
-иначе два прилипания тянули бы узел каждое в свою сторону.
+Along its own axis the alignment decides: where it has found a line, the rhythm keeps quiet —
+otherwise two snappings would pull the node each its own way.
 
-**Выровнять и разложить.** Когда в схеме выделено два узла и больше, в панели
-появляются шесть выравниваний — по краям и по осям общего габарита, — а от
-трёх узлов ещё и две раскладки с равными зазорами, по горизонтали и вертикали.
-Равняются именно зазоры между габаритами, а не расстояния между центрами:
-у узлов разной ширины равные центры дают разные промежутки, и глаз видит
-кривизну. Крайние остаются на месте, порядок берётся по координате, а не
-по порядку выделения.
+**Align and lay out.** When two nodes and more are selected in a diagram, six alignments appear in the
+panel — by the edges and by the axes of the common bounds — and from three nodes two layouts with equal
+gaps as well, horizontal and vertical. What is levelled is precisely the gaps between the bounds rather
+than the distances between the centres: at nodes of different widths equal centres give different
+intervals, and the eye sees the crookedness. The outermost stay in place, and the order is taken by the
+coordinate rather than by the order of the selection.
 
-Всё это — одно действие в истории на всё выделение и, как перенос мышью,
-переводит схему в ручной режим: кнопка «Авто» возвращает алгоритм.
+All of it is one action in the history for the whole selection and, like a drag with a mouse, moves the
+diagram into the manual mode: the "Auto" button returns the algorithm.
 
-**Сетка.** Кнопка «Сетка» включает прилипание к шагу точек холста — ровно
-к тому шагу, которым они нарисованы: сетка, к которой прилипают не там, где
-видно точки, хуже отсутствия сетки. Идёт она третьим номером, после соседа
-и ритма, и по той же причине: ровно по соседу лучше, чем ровно по сетке,
-а два притяжения разом поставили бы узел на полшага от обоих. Допуск у неё
-меньше объектного — четыре пикселя против семи: точки стоят часто, и с большим
-допуском магнитным становится вообще всё. Своих линий сетка не рисует: точки
-холста и есть эта линия.
+**The grid.** The "Grid" button switches on the snapping to the step of the dots of the canvas — to
+exactly the step they are drawn by: a grid that is snapped to not where the dots are visible is worse
+than no grid at all. It goes third, after the neighbour and the rhythm, and for the same reason: even
+by a neighbour is better than even by a grid, and two pulls at once would put the node half a step from
+both. Its tolerance is smaller than the object one — four pixels against seven: the dots stand often,
+and with a large tolerance absolutely everything becomes magnetic. The grid draws no lines of its own:
+the dots of the canvas are that line.
 
-Шаг — **24**, и он не на глаз: это общий делитель того, что на холсте уже
-есть, — листок 240 = 10 × 24, зазор до соседа 24, шаг кнопок ширины 48,
-пол ширины 48 и потолок 720. Поэтому листок, посаженный на точку, стоит
-на сетке целиком, всеми четырьмя кромками, а не только левой и верхней.
-Прежние 26 не держали ничего, кроме прежнего размера листка, 260.
+The step is **24**, and it is not by eye: it is the common divisor of what is on the canvas already —
+a sheet of 240 = 10 × 24, a gap to a neighbour of 24, a step of the buttons of the width of 48, a floor
+of the width of 48 and a ceiling of 720. So a sheet sat down on a dot stands on the grid whole, with
+all four of its brims, rather than only the left and the top. The former 26 held nothing except the
+former size of a sheet, 260.
 
-Выключена она по умолчанию, потому что схема приезжает из автоматической
-раскладки, где координаты шагу не кратны, — включённая сетка сдвинула бы
-каждый узел при первом же касании. Решение помнится между запусками.
+It is off by default, because a diagram arrives from the automatic layout, where the coordinates are
+not multiples of the step — a grid switched on would shift every node at the very first touch. The
+decision is remembered between launches.
 
-**<kbd>⌥</kbd> — точность.** Во время переноса <kbd>⌥</kbd> снимает прилипание
-целиком, и узел встаёт ровно туда, куда его привели: поставить чуть мимо
-ровного — это именно то, зачем в схему лезут руками. <kbd>⌥</kbd>+стрелки
-сдвигают выделенное на пиксель, <kbd>⌥⇧</kbd>+стрелки — на шаг сетки; серия
-нажатий складывается в один шаг истории. Стрелки без модификатора заняты
-навигацией по дереву и останутся заняты: карта — главный режим, и ходить
-по ней важнее.
+**<kbd>⌥</kbd> is precision.** During a drag <kbd>⌥</kbd> takes the snapping off entirely, and the node
+stands exactly where it was led: to put it a touch off the even is precisely what one goes into a
+diagram by hand for. <kbd>⌥</kbd>+the arrows shift the selected by a pixel, <kbd>⌥⇧</kbd>+the arrows by
+a step of the grid; a series of presses adds up into one step of the history. The arrows with no
+modifier are taken by the navigation over the tree and will stay taken: a map is the main mode, and
+walking over it matters more.
 
-Просто <kbd>⌥</kbd> над выделенным узлом показывает расстояния до соседей —
-теми же планками с числом, которыми показываются равные интервалы при
-переносе. Это одно и то же знание, и выглядеть оно должно одинаково.
+A plain <kbd>⌥</kbd> over a selected node shows the distances to the neighbours — by the same bars with
+a number the equal intervals are shown by at a drag. That is one and the same knowledge, and it ought to
+look the same.
 
-**Точки изгиба связи.** У выделенной связи схемы на каждом участке висит
-бледный кружок: потянуть за него — появится точка маршрута, тянуть её —
-двигать, двойной клик — убрать. Прилипание там то же, что у узлов: точка
-это прямоугольник нулевого размера, и шесть линий прямоугольника работают
-для неё без единой строки особого кода. <kbd>⌥</kbd> так же снимает
-прилипание.
+**The bend points of a link.** At a selected link of a diagram a pale circle hangs on every stretch:
+pull it and a point of the route appears, pull that and it moves, a double click and it is removed. The
+snapping there is the same as at the nodes: a point is a rectangle of zero size, and the six lines of a
+rectangle work for it with not a single line of special code. <kbd>⌥</kbd> takes the snapping off the
+same way.
 
-Кривая остаётся кривой. У Whimsical у связи три формы (`curvy · angular ·
-straight`), но ломаная — это настройка **на связь**, которой в mermaid негде
-жить: ещё одна строка `%%` ради того, что и так читается как изгиб провода.
+The curve stays a curve. At Whimsical a link has three forms (`curvy · angular · straight`), but a
+broken line is a setting **per link**, which has nowhere to live in mermaid: one more `%%` line for the
+sake of what reads as the bend of a wire anyway.
 
-Гнуть связь можно только в ручной раскладке — и первая же протяжка в неё
-переводит, ровно как перенос узла. В автоматической маршрут прокладывает
-алгоритм, обходя слои, и ручная точка там означала бы ровно ничего: ближайший
-пересчёт проложил бы связь заново. Нынешний обход при переходе сохраняется —
-иначе линия ломалась бы на ровном месте.
+Bending a link is possible only in a manual layout — and the very first drag moves it into one, exactly
+like a drag of a node. In the automatic one the route is laid by the algorithm, going round the layers,
+and a manual point there would mean exactly nothing: the nearest recount would lay the link anew. The
+present detour is kept at the passage — otherwise the line would break for no reason.
 
-Точки не привязаны к концам связи: переносите узел — маршрут остаётся на
-месте. Привязка (доля вдоль прямой между концами плюс снос поперёк) честнее
-деформируется, но числа в файле перестают быть пикселями и читаться глазами.
-В ручной раскладке узлы после разводки двигают редко; если начнёт раздражать —
-вернёмся.
+The points are not tied to the ends of a link: move a node and the route stays in place. A tie (a
+fraction along the straight line between the ends plus a drift across) deforms more honestly, but then
+the numbers in the file stop being pixels and being read by eye. In a manual layout the nodes are rarely
+moved after the routing; if it starts to annoy, we will come back to it.
 
-Ручные координаты и маршруты живут в файле как комментарии mermaid:
+The manual coordinates and the routes live in the file as comments of mermaid:
 
 ```
 %% pos check 103 1106
 %% bend start draft 983 1312
 ```
 
-У `%% bend` сначала имена концов, затем пары координат. Когда между одной
-парой узлов связей несколько, со второй добавляется номер — `%% bend a b #2
-…`: без него весь маршрут достался бы первой. Для самого mermaid всё это
-комментарий, поэтому файл по-прежнему рисуется в GitHub и Obsidian — там
-координаты просто игнорируются.
+At a `%% bend` first come the names of the ends, then the pairs of coordinates. When there are several
+links between one pair of nodes, from the second a number is added — `%% bend a b #2 …`: without it the
+whole route would go to the first. For mermaid itself all of that is a comment, so the file is drawn in
+GitHub and Obsidian as before — there the coordinates are simply ignored.
 
-Возврат к автоматической раскладке («Авто» в меню схемы, смена направления
-потока) убирает и позиции, и маршруты: они расставлены вокруг схемы, которой
-после пересчёта не будет.
+A return to the automatic layout (the "Auto" in the menu of a diagram, a change of the direction of the
+flow) removes both the positions and the routes: they are set out around a diagram that will not be
+there after the recount.
 
-**Редактор markdown** (<kbd>⌘</kbd>+<kbd>\</kbd> или «Код .md»)
+**The markdown editor** (<kbd>⌘</kbd>+<kbd>\</kbd> or "Code .md")
 
-Связь двусторонняя. Петли не возникает за счёт двух правил: текст из документа
-не перезаписывается, пока поле в фокусе, а разбор отложен на 220 мс — идёт не на
-каждую букву, а когда печатать перестали.
+The link is two-way. A loop does not arise thanks to two rules: the text out of the document is not
+overwritten while the field is in focus, and the parsing is deferred by 220 ms — it goes not at every
+letter but when one has stopped typing.
 
-При повторном разборе узлы сопоставляются по устойчивому идентификатору: для карты
-это путь по дереву, для схемы — имя узла. Поэтому элементы DOM переиспользуются,
-узлы доезжают на новые места, а свёрнутые ветки и позиция камеры не сбрасываются.
+At a repeated parsing the nodes are matched by a stable identifier: for a map that is the path over the
+tree, for a diagram the name of the node. So the elements of the DOM are reused, the nodes travel to new
+places, and the folded branches and the position of the camera are not reset.
 
-**Выделение**
-
-| | |
-|---|---|
-| <kbd>⇧</kbd>+клик | добавить узел к выделению или убрать из него |
-| <kbd>⇧</kbd>+тянуть фон | рамка выделения |
-| <kbd>⌘A</kbd> | все узлы текущей схемы |
-
-Действия панели — начертание, цвет, форма, галочка, отметки Ганта,
-дублирование, удаление — применяются ко всему выделению **одним шагом
-истории**: по шагу на узел означало бы, что отмена разбирает групповое
-действие по частям.
-
-Перетаскивание тоже групповое: узлы схемы едут общим смещением, полосы Ганта
-сдвигаются на одинаковое число суток, карточки доски ложатся в одну ячейку.
-В карте группой не переносят — там перенос меняет место в дереве, и для
-нескольких веток сразу это означало бы несколько разных ответов на вопрос
-«куда».
-
-**Общее**
+**The selection**
 
 | | |
 |---|---|
-| двойной клик | правка текста |
-| <kbd>⌫</kbd> | удалить узел или связь |
-| <kbd>⌘</kbd>+<kbd>Z</kbd> / <kbd>⌘</kbd>+<kbd>⇧</kbd>+<kbd>Z</kbd> | отменить / вернуть |
-| <kbd>F</kbd> | вписать в экран |
-| <kbd>P</kbd> | показ: блоки документа как слайды |
-| <kbd>.</kbd> | фокус на ветке: свернуть постороннее и вписать свою |
-| <kbd>⇧F</kbd> | вписать выделенное, а без выделения — схему под серединой экрана |
-| <kbd>⌥</kbd>+стрелки | сдвинуть выделенное на пиксель, с <kbd>⇧</kbd> — на шаг сетки (в схеме) |
-| <kbd>⌥</kbd> | расстояния до соседей (в схеме) |
-| <kbd>⌘</kbd>+<kbd>K</kbd> | команды, документы и узлы одним полем |
-| <kbd>⌘</kbd>+<kbd>L</kbd> | ссылка на схему в буфер |
-| <kbd>⌘</kbd>+<kbd>S</kbd> | сохранить |
-| тянуть фон | панорама |
-| <kbd>⌘</kbd>+колесо | зум |
+| <kbd>⇧</kbd>+a click | add a node to the selection or remove it from it |
+| <kbd>⇧</kbd>+dragging the background | the rectangle of a selection |
+| <kbd>⌘A</kbd> | all the nodes of the present diagram |
 
-Отмена работает по снимкам markdown: источник правды — текст файла, поэтому
-откат это повторный разбор. Дороже журнала обратных операций, зато не может
-разойтись с файлом; на документах, которые пишут руками, пересборка занимает
-единицы миллисекунд. Подряд идущие правки одного текста схлопываются в один шаг.
+The actions of the panel — the stroke, the colour, the shape, the tick, the marks of a gantt, the
+duplication, the deletion — are applied to the whole selection **in one step of the history**: a step
+per node would mean that an undo takes a group action apart piece by piece.
 
-## Как устроено
+The dragging is a group one too: the nodes of a diagram travel by a common offset, the bars of a gantt
+shift by an identical number of days, and the cards of a board lie down in one cell. In a map one does
+not drag as a group — there a drag changes the place in the tree, and for several branches at once that
+would mean several different answers to the question "where".
+
+**In common**
+
+| | |
+|---|---|
+| a double click | an edit of the text |
+| <kbd>⌫</kbd> | delete a node or a link |
+| <kbd>⌘</kbd>+<kbd>Z</kbd> / <kbd>⌘</kbd>+<kbd>⇧</kbd>+<kbd>Z</kbd> | undo / redo |
+| <kbd>F</kbd> | fit to the screen |
+| <kbd>P</kbd> | a presentation: the blocks of the document as slides |
+| <kbd>.</kbd> | a focus on a branch: fold the extraneous and fit one's own |
+| <kbd>⇧F</kbd> | fit the selected, and with no selection the diagram under the middle of the screen |
+| <kbd>⌥</kbd>+the arrows | shift the selected by a pixel, with <kbd>⇧</kbd> by a step of the grid (in a diagram) |
+| <kbd>⌥</kbd> | the distances to the neighbours (in a diagram) |
+| <kbd>⌘</kbd>+<kbd>K</kbd> | the commands, the documents and the nodes in one field |
+| <kbd>⌘</kbd>+<kbd>L</kbd> | a link to the diagram into the clipboard |
+| <kbd>⌘</kbd>+<kbd>S</kbd> | save |
+| dragging the background | a pan |
+| <kbd>⌘</kbd>+the wheel | a zoom |
+
+The undo works by snapshots of markdown: the source of truth is the text of the file, so a rollback is a
+repeated parsing. Dearer than a journal of inverse operations, but it cannot diverge from the file; on
+documents that are written by hand a rebuild takes single-digit milliseconds. Edits of one text that go
+in a row collapse into one step.
+
+## How it is arranged
 
 ```
 src/
-├─ types.ts          общая модель: узлы, рёбра, блоки
-├─ md.ts             markdown ↔ модель, в обе стороны
+├─ types.ts          the common model: the nodes, the edges, the blocks
+├─ md.ts             markdown ↔ the model, in both directions
 ├─ layout/
-│  ├─ tidy.ts        дерево: Рейнгольд—Тилфорд, два прохода, O(n)
-│  ├─ layered.ts     граф: Сугияма — циклы, слои, пересечения, координаты
-│  ├─ board.ts       доска: строки × колонки — swimlane, kanban, journey
-│  ├─ sequence.ts    участники, линии жизни, сообщения по строкам
-│  ├─ gantt.ts       даты, секции, шкала времени
-│  ├─ edges.ts       кривые Безье, контуры фигур, порты граней, наконечники
-│  ├─ snap.ts        прилипание к соседям и сетке, интервалы, замер
-│  ├─ deco.ts        украшения блока на место блока: одно смещение на все виды
-│  └─ arrange.ts     выравнивание и равные зазоры: отдаёт смещения
-├─ view.ts           DOM-узлы + SVG-слой рёбер, камера, аниматор, сверка по uid
-├─ minimap.ts        перевод мира в окошко миникарты и обратно
-├─ rect.ts           общий габарит группы прямоугольников
-├─ inline.ts         встроенная разметка в подписи: **жирный**, *курсив*, `код`
-├─ palette.ts        именованные цвета узлов и веток
-├─ gesture.ts        щипок, пороги пальца: арифметика жестов без DOM
-├─ drag.ts           решения перетаскивания: что начинает нажатие, куда ляжет
-├─ menu.ts           одно выпадающее меню на всё приложение
-├─ cmd.ts            реестр команд: одно действие — одна запись
-├─ keys.ts           шорткат как данные: подпись команды и есть привязка
-├─ panel.ts          состав панели над выделением: правило, а не разметка
-├─ rail.ts           состав рельса: типы блоков и элементы текущего
-├─ clip.ts           выделение ⇄ markdown: копирование и вставка
-├─ store.ts          библиотека документов и проектов в localStorage
-├─ prefs.ts          что приложение помнит о человеке: одиннадцать настроек
-├─ library.ts        левая панель: список, проекты, переименование на месте
-├─ export.ts         выгрузка холста в SVG и PNG
-├─ history.ts        отмена по снимкам markdown
-└─ app.ts            ввод, перетаскивание, панель узла, редактор markdown, файл
+│  ├─ tidy.ts        a tree: Reingold—Tilford, two passes, O(n)
+│  ├─ layered.ts     a graph: Sugiyama — the cycles, the layers, the crossings, the coordinates
+│  ├─ board.ts       a board: rows × columns — swimlane, kanban, journey
+│  ├─ sequence.ts    the participants, the lifelines, the messages by rows
+│  ├─ gantt.ts       the dates, the sections, the scale of time
+│  ├─ edges.ts       Bezier curves, the outlines of the figures, the ports of the faces, the arrowheads
+│  ├─ snap.ts        the snapping to the neighbours and the grid, the intervals, the measuring
+│  ├─ deco.ts        the decorations of a block to the place of the block: one offset for all the kinds
+│  └─ arrange.ts     the alignment and the equal gaps: it gives out offsets
+├─ view.ts           the DOM nodes + the SVG layer of the edges, the camera, the animator, the matching by uid
+├─ minimap.ts        the translation of the world into the little window of the minimap and back
+├─ rect.ts           the common bounds of a group of rectangles
+├─ inline.ts         the inline markup in a caption: **bold**, *italics*, `code`
+├─ palette.ts        the named colours of the nodes and the branches
+├─ gesture.ts        the pinch, the thresholds of a finger: the arithmetic of the gestures with no DOM
+├─ drag.ts           the decisions of a drag: what a press begins, where it will land
+├─ menu.ts           one dropdown menu for the whole application
+├─ cmd.ts            the registry of the commands: one action, one record
+├─ keys.ts           a shortcut as data: the caption of a command is the binding
+├─ panel.ts          the composition of the panel above the selection: a rule rather than markup
+├─ rail.ts           the composition of the rail: the types of block and the elements of the present one
+├─ clip.ts           the selection ⇄ markdown: the copying and the pasting
+├─ store.ts          the library of documents and projects in localStorage
+├─ prefs.ts          what the application remembers about the person: eleven settings
+├─ library.ts        the left panel: the list, the projects, the renaming in place
+├─ export.ts         the export of the canvas into SVG and PNG
+├─ history.ts        the undo by snapshots of markdown
+└─ app.ts            the input, the dragging, the panel of a node, the markdown editor, the file
 ```
 
-Пять решений, на которых всё держится:
+Five decisions everything stands on:
 
-**Узлы — это DOM, рёбра — один SVG.** Текст раскладывает браузер: не нужен ни свой
-перенос строк, ни измерение глифов, ни атлас шрифта — самая трудоёмкая часть канвасного
-рендера просто исчезает. Все рёбра живут в одном `<svg>` с общим transform, а не
-в отдельных объектах сцены.
+**The nodes are DOM, the edges one SVG.** The text is laid out by the browser: neither a wrapping of
+lines of our own, nor a measuring of glyphs, nor an atlas of a font is needed — the most laborious part
+of a canvas render simply disappears. All the edges live in one `<svg>` with a common transform rather
+than in separate objects of a scene.
 
-**Камера — один transform.** Содержимое лежит в мировых координатах внутри
-контейнера, к которому применён `translate3d + scale`. Панорама и зум не трогают
-ни узлы, ни рёбра: переписывается одна строка стиля. Поэтому панорама стоит **0.1 мс**
-на кадр независимо от размера схемы.
+**The camera is one transform.** The contents lie in the coordinates of the world inside a container a
+`translate3d + scale` is applied to. The pan and the zoom touch neither the nodes nor the edges: one
+line of a style is rewritten. So a pan costs **0.1 ms** per frame independently of the size of the
+diagram.
 
-**Анимация — интерполяция позиций, не свойств бокса.** Каждый узел хранит цель
-(`x,y`), экранное состояние (`ax,ay`) и снимок на старте (`sx,sy`). Кадр пишет
-`transform` и `opacity` — оба идут мимо пересчёта раскладки. Ширину и высоту
-за кадр никто не трогает. Прерывание анимации новой работает само: снимок берётся
-от текущего экранного состояния.
+**The animation is an interpolation of positions rather than of the properties of a box.** Every node
+keeps a target (`x,y`), a state of the screen (`ax,ay`) and a snapshot at the start (`sx,sy`). A frame
+writes a `transform` and an `opacity` — both go past a recount of the layout. Nobody touches the width
+and the height in a frame. The interruption of an animation by a new one works by itself: the snapshot
+is taken from the present state of the screen.
 
-**Своя раскладка вместо elkjs.** Для дерева — 106 строк, для графа — 338.
-ELK весит около мегабайта и решает те же задачи лучше на патологических графах,
-но на схемах, написанных руками, разницы не видно.
+**A layout of our own instead of elkjs.** For a tree it is 106 lines, for a graph 338. ELK weighs about
+a megabyte and solves the same problems better on pathological graphs, but on diagrams written by hand
+the difference is not visible.
 
-**Связь цепляется за грань, а не за луч из центра.** Сторону выбирает
-преобладающее направление к соседу, точка берётся на настоящем контуре фигуры
-(у ромба это вершина, у параллелограмма — срезанный бок), и линия отходит
-от грани перпендикулярно. Наконечник ставится по касательной, которой кривая
-на самом деле заканчивается. Луч из центра, который стоял тут раньше, у низкого
-широкого узла выходил через низ — стрелка втыкалась в угол по касательной,
-хотя сосед был сбоку. Несколько связей на одной грани разводятся по ней,
-иначе их концы и наконечники ложатся друг на друга.
+**A link catches a face rather than a ray out of the centre.** The side is chosen by the prevailing
+direction to the neighbour, the point is taken on the real outline of the figure (at a rhombus that is a
+vertex, at a parallelogram a cut side), and the line goes off the face perpendicularly. The arrowhead is
+put along the tangent the curve actually ends with. The ray out of the centre that stood here before
+came out through the bottom at a low wide node — the arrow stuck into the corner along the tangent,
+although the neighbour was at the side. Several links on one face are parted along it, otherwise their
+ends and arrowheads lie over one another.
 
-Там, где две линии всё-таки пересекаются, нижняя прерывается: у каждой связи
-есть свой штрих бумагой поперёк, который лежит в разметке прямо перед ней.
-Он закрашивает то, что нарисовано раньше, а сама связь ложится поверх —
-поэтому разрыв всегда совпадает с тем, какая линия идёт верхом. Без него на
-схеме в два десятка шагов непонятно, какая ветка куда уходит, а перепутанная
-ветка — это уже не косметика, а другой смысл. Пока схема едет, разрывов нет:
-проверка пересечений попарная, а главное — посчитанный на лету штрих лёг бы
-не на ту линию, по которой его считали. На последнем кадре они появляются
-разом.
+Where two lines do cross all the same, the lower one is broken: every link has a stroke of paper of its
+own across it, which lies in the markup right before it. It paints over what is drawn earlier, and the
+link itself lies on top — so the break always coincides with which line goes over. Without it, on a
+diagram of a couple of dozen steps it is not clear which branch goes where, and a confused branch is no
+longer cosmetics but another meaning. While a diagram travels there are no breaks: the check of the
+crossings is pairwise, and the main thing is that a stroke counted on the fly would land on the wrong
+line it was counted by. On the last frame they appear all at once.
 
-**Кадр не ходит по дереву.** Списки видимых узлов и связей кадру нужны
-по нескольку раз — интерполяция, трансформы, порты, геометрия, — а меняются
-они только вместе с составом видимого: свёрнули ветку, переразобрали файл,
-добавили узел. Все три пути идут через `relayout`, а он начинается с `syncDom`,
-который по тем же видимым узлам и ходит. Он и сбрасывает кэш; другого способа
-изменить состав нет, поэтому список в кадре всегда свежий и ни разу
-не собирается заново.
+**A frame does not walk the tree.** The lists of the visible nodes and links are needed by a frame
+several times over — the interpolation, the transforms, the ports, the geometry — while they change only
+together with the composition of what is visible: a branch was folded, the file was parsed again, a node
+was added. All three paths go through `relayout`, and it begins with `syncDom`, which walks those same
+visible nodes. It also throws the cache away; there is no other way of changing the composition, so the
+list in a frame is always fresh and is not gathered anew once.
 
-**Жест решает одно, делает другое.** Нажатие на узле ничего не начинает:
-оно запоминает кандидата. Жест заводится первым движением, ушедшим дальше
-порога, и чем он будет — решает [drag.ts](src/drag.ts) по виду блока и месту
-хвата: стикер двигается целым листом, карточка доски меняет ячейку, полоса
-Ганта едет по времени, а за правый край растягивается, узел карты меняет
-родителя, узел схемы едет куда положили, корню карты менять нечего.
-Порядок правил тут содержательный: дорожки спрашиваются раньше схемы, иначе
-карточка дорожки поехала бы координатой, а правый край — только у Ганта,
-иначе любой узел схемы, схваченный за край, начал бы растягиваться.
+**A gesture decides one thing and does another.** A press on a node begins nothing: it remembers a
+candidate. A gesture is started by the first movement that has gone past the threshold, and what it will
+be is decided by [drag.ts](src/drag.ts) by the kind of block and the place of the grip: a sticky moves as
+a whole sheet, a card of a board changes its cell, a bar of a gantt travels by time and by the right edge
+is stretched, a node of a map changes its parent, a node of a diagram travels where it was put, and the
+root of a map has nothing to change. The order of the rules here is substantive: the lanes are asked
+before the diagram, otherwise a card of a lane would travel by coordinate, and the right edge is only at
+a gantt, otherwise any node of a diagram grabbed by the edge would start stretching.
 
-Решения эти — числа: порог переноса, трети узла (верхняя и нижняя — «стать
-соседом», середина — «стать ребёнком»), ячейка под точкой, место в ячейке
-по серединам соседей, сутки вместо пикселей. Поэтому они проверяются числами.
-Исполнение осталось в `app.ts`: ему нужны и DOM, и камера, и документ —
-шестнадцать видов перетаскивания плоской чередой `if (drag.kind === …)`.
+Those decisions are numbers: the threshold of a drag, the thirds of a node (the upper and the lower are
+"become a neighbour", the middle is "become a child"), the cell under a point, the place in a cell by the
+middles of the neighbours, the days instead of the pixels. So they are checked by numbers. The execution
+stayed in `app.ts`: it needs the DOM, the camera and the document — sixteen kinds of drag in a flat row
+of `if (drag.kind === …)`.
 
-**Украшение знает точки, а не строку.** Линии жизни, полосы секций, шкала
-Ганта, кривая настроения — всё это раскладка считает от нуля, в координатах
-своего блока, а на холсте блоки стоят друг под другом. Поэтому перед
-отрисовкой украшения сдвигаются на место блока, и сдвиг этот —
-[deco.ts](src/layout/deco.ts), единственное место, где перечислены все виды
-сразу. Кривая настроения долго была исключением: она хранилась готовой
-строкой `d` и ехала не числами, а трансформом при отрисовке. Два механизма
-для одного — и ни одного теста. Теперь она хранит точки, как все, а строку
-собирает вид. Заодно выяснилось, зачем обе управляющие точки сегмента стоят
-на одной вертикали: так кривая в каждой точке горизонтальна и не выгибается
-за соседей — «3, 5, 3» не поднимается выше пятёрки.
+**A decoration knows the points rather than the string.** The lifelines, the bars of the sections, the
+scale of a gantt, the curve of the mood — all of that is counted by the layout from zero, in the
+coordinates of its own block, while on the canvas the blocks stand one under another. So before the
+drawing the decorations are shifted to the place of the block, and that shift is
+[deco.ts](src/layout/deco.ts), the only place where all the kinds are listed at once. The curve of the
+mood was an exception for a long time: it was kept as a ready `d` string and travelled not by numbers but
+by a transform at the drawing. Two mechanisms for one, and not a single test. Now it keeps the points like
+everybody, and the string is assembled by the view. Along the way it came to light why both control points
+of a segment stand on one vertical: that way the curve is horizontal at every point and does not bow past
+its neighbours — a "3, 5, 3" does not rise above the five.
 
-**Молчать нельзя, кричать нельзя.** Переполненная квота `localStorage`
-не должна ронять холст: библиотека доживает сеанс в памяти. Но и молчать
-о ней нельзя — человек правит документ, который больше не сохраняется,
-и узнаёт об этом, закрыв вкладку. Сообщение идёт на переход, один раз:
-на каждую запись оно сыпалось бы раз в секунду, потому что пишут по таймеру
-после каждой правки. Наладилось и сорвалось опять — скажут заново. Отдельно
-первый запуск: хранилище поднимается раньше панели и уже пишет в себя пример,
-показать сообщение ещё некуда, — поэтому приложение сначала спрашивает
-`store.live`, а потом подписывается на `onStuck`.
+**One must not keep quiet, one must not shout.** An overflowing quota of `localStorage` must not drop the
+canvas: the library lives out the session in memory. But one must not keep quiet about it either — a
+person edits a document that is no longer saved, and learns about it having closed the tab. The message
+goes on the transition, once: at every write it would pour once a second, because the writing is by a
+timer after every edit. If it came right and broke again, they will be told anew. The first launch is
+separate: the store comes up before the panel and is writing the example into itself already, and there is
+nowhere yet to show a message — so the application first asks `store.live` and then subscribes to
+`onStuck`.
 
-**Панель сама знает, где кончается холст.** Панели — верхняя, выделения,
-рельс, подсказка — лежат не в холсте, а рядом с ним, детьми `#app`, во всю
-ширину окна. Так сделано нарочно: холст ездит камерой, а панели стоят на
-месте. Платят за это тем, что про сузившийся холст — открытую библиотеку
-слева (`--lib`), открытый редактор markdown справа (`--pane`) — каждая
-обязана знать сама. Забывшая уходит под чужую панель: не наполовину,
-а целиком, потому что у редактора `z-index` больше. Миникарта — исключение
-обратного рода: она ребёнок холста и поэтому не знает о панелях ничего,
-и правильно делает.
+**A panel knows itself where the canvas ends.** The panels — the top one, the one of the selection, the
+rail, the hint — lie not in the canvas but next to it, as children of `#app`, across the whole width of
+the window. That is done deliberately: the canvas travels by the camera, while the panels stand in place.
+What is paid for it is that about a narrowed canvas — an open library on the left (`--lib`), an open
+markdown editor on the right (`--pane`) — each is obliged to know itself. One that has forgotten goes under
+somebody else's panel: not halfway but wholly, because the editor has a greater `z-index`. The minimap is
+an exception of the reverse kind: it is a child of the canvas and therefore knows nothing about the panels,
+and it does right.
 
-## Скорость
+## The speed
 
-Замерено на Apple M2, production-сборка, Chrome. Метрика — синхронная работа JS
-на кадр; бюджет для 60 fps — 16.7 мс.
+Measured on an Apple M2, a production build, Chrome. The metric is the synchronous work of the JS per
+frame; the budget for 60 fps is 16.7 ms.
 
-| | Узлов | Разбор .md | Полная пересборка | Панорама | Кадр анимации |
+| | Nodes | The parsing of the .md | A full rebuild | A pan | A frame of an animation |
 |---|---:|---:|---:|---:|---:|
-| Карта | 340 | 1.1 мс | 10 мс | 0.1 мс | 0.8 мс |
-| Карта | 3 900 | 5.4 мс | 96 мс | **0.1 мс** | **6.1 мс** |
-| Схема | 300 | 1.6 мс | 18 мс | 0.1 мс | — |
-| Схема | 900 | 3.3 мс | 42 мс | 0.1 мс | — |
+| A map | 340 | 1.1 ms | 10 ms | 0.1 ms | 0.8 ms |
+| A map | 3,900 | 5.4 ms | 96 ms | **0.1 ms** | **6.1 ms** |
+| A diagram | 300 | 1.6 ms | 18 ms | 0.1 ms | — |
+| A diagram | 900 | 3.3 ms | 42 ms | 0.1 ms | — |
 
-Полная пересборка — это построение DOM, замер текста, раскладка и первая отрисовка;
-она случается при загрузке файла, а не при работе. Правка узла пересчитывает ту же
-схему, но без пересоздания элементов.
+A full rebuild is the building of the DOM, the measuring of the text, the layout and the first drawing; it
+happens at the loading of a file rather than at work. An edit of a node recomputes the same diagram, but
+with no re-creating of the elements.
 
-**Чёткость при увеличении.** Слой холста закрепляется (`will-change: transform`)
-только пока меняется масштаб, и отпускается через 180 мс после остановки.
-Закреплённый слой браузер растрирует один раз и дальше растягивает готовую
-картинку — на приближении вчетверо граница шириной в пиксель размазывалась
-в шесть, а стрелки шли ступеньками. Отпускать слой бесплатно: при зуме
-восьмидесяти узлов до четырёхкратного кадры остаются по 16.7 мс и на самом
-откреплении ни один не проседает. Панорамы это не касается вовсе — от сдвига
-растр не меняется, и слой не трогается.
+**The sharpness at a zoom.** The layer of the canvas is pinned (`will-change: transform`) only while the
+scale is changing, and is let go 180 ms after it stops. A pinned layer the browser rasterises once and
+after that stretches the ready picture — at a fourfold zoom a boundary a pixel wide was smeared into six,
+and the arrows went in steps. Letting the layer go is free: at a zoom of eighty nodes up to fourfold the
+frames stay at 16.7 ms and not one sags at the unpinning itself. It does not concern a pan at all — from a
+shift the raster does not change, and the layer is not touched.
 
-Для сравнения, [замеры tldraw](docs/tldraw-evaluation.md) на том же стенде:
-1 000 узлов с 999 стрелками — 4.7 мс на кадр панорамы и 1.06 МБ gzip.
+For comparison, the [measurements of tldraw](docs/tldraw-evaluation.md) on the same bench: 1,000 nodes
+with 999 arrows — 4.7 ms per frame of a pan and 1.06 MB gzip.
 
-## Чего пока нет
+## What there is not yet
 
-- **цвет узла карты** — в markdown его негде хранить без своего синтаксиса;
-  у схем цвет есть, у карты выводится из ветки и глубины
-- из сеточной группы сделаны swimlane, kanban и journey; heatmap и матрица
-  доступа, quadrant и unit-grid — другая форма, каждому нужен свой небольшой
-  раскладчик
-- в gantt при сохранении `after id` превращается в явную дату
-- `subgraph`, `loop`/`alt` в sequence, стили и классы mermaid
-- подсветка синтаксиса в редакторе markdown
-- совместное редактирование
+- **the colour of a node of a map** — in markdown there is nowhere to keep it without a syntax of our own;
+  diagrams have a colour, and at a map it is derived from the branch and the depth
+- out of the grid group the swimlane, the kanban and the journey are made; a heatmap and a matrix of
+  access, a quadrant and a unit grid are another form, and each needs a small layouter of its own
+- in a gantt at the saving an `after id` turns into an explicit date
+- a `subgraph`, a `loop`/`alt` in a sequence, the styles and the classes of mermaid
+- the highlighting of the syntax in the markdown editor
+- collaborative editing
 
-## Показ
+## The presentation
 
-<kbd>P</kbd> — и документ становится докладом. Слайды для этого не нужны:
-слайды у нас уже есть, это блоки документа. Показ прячет панели, рельс,
-подсказку и миникарту, уводит камеру на границы блока и ходит по ним
-стрелками; <kbd>Space</kbd> и <kbd>PageDown</kbd> вперёд, <kbd>Home</kbd>
-и <kbd>End</kbd> к краям, нажатие по правой половине экрана листает вперёд,
-по левой назад — иначе с телефона показ не пролистать, клавиш там нет.
+<kbd>P</kbd> — and the document becomes a talk. No slides are needed for that: the slides are there
+already, they are the blocks of the document. The presentation hides the panels, the rail, the hint and the
+minimap, takes the camera to the bounds of a block and walks over them with the arrows; <kbd>Space</kbd>
+and <kbd>PageDown</kbd> go forward, <kbd>Home</kbd> and <kbd>End</kbd> to the edges, and a press on the
+right half of the screen turns forward and on the left back — otherwise a presentation could not be turned
+from a phone, where there are no keys.
 
-В модель от этого добавляется одно число — номер текущего блока, — и живёт
-оно, только пока показывают: показу нечего писать в файл. Камера на выходе
-возвращается туда, где была: доклад не должен менять вид документа.
+To the model one number is added by it — the number of the present block — and it lives only while one is
+presenting: a presentation has nothing to write into the file. The camera at the exit comes back where it
+was: a talk must not change the look of a document.
 
-Полный экран запрашивается, но если браузер его не дал, показ просто
-остаётся в окне. Выход — <kbd>Esc</kbd>; в полноэкранном режиме эту клавишу
-браузер забирает себе, поэтому выход ловится ещё и по `fullscreenchange`,
-иначе человек вышел бы из полного экрана и остался без интерфейса.
+A full screen is asked for, but if the browser did not give one, the presentation simply stays in the
+window. The exit is <kbd>Esc</kbd>; in the full-screen mode the browser takes that key for itself, so the
+exit is caught by a `fullscreenchange` too, otherwise a person would come out of the full screen and be
+left with no interface.
 
-## Что дальше
+## What is next
 
-Короткий ответ: **из планов самого проекта открыт один пункт** — разбор mermaid
-для `stateDiagram-v2`, `erDiagram` и `classDiagram`. Сейчас понимаем
-`sequenceDiagram` и flowchart; эти три — готовый синтаксис, который люди уже
-пишут, и он ложится на наш граф. Остальное ниже — чем планы были и чем
-кончились; сверено с кодом 3 декабря 2026 года, в каждом документе отметка
-наверху.
+The short answer: **out of the plans of the project itself one item is open** — the parsing of mermaid for
+`stateDiagram-v2`, `erDiagram` and `classDiagram`. Right now we understand `sequenceDiagram` and the
+flowchart; those three are a ready syntax people write already, and it lies down on our graph. The rest
+below is what the plans were and what they came to; checked against the code on 3 December 2026, with a
+mark at the top of every document.
 
-Снаружи к этому добавился короткий список из [разбора чужого канваса](docs/tldraw-canvas.md)
-— приёмы tldraw, прочитанные по исходникам v5.7.0; это спутник
-годовалой [оценки их SDK](docs/tldraw-evaluation.md), но про своё, а не про их.
-Взято всё: нормализация колеса, прокрутка холста при перетаскивании за кромку
-экрана, зажим размера канваса и пауза перед отрисовкой при выгрузке PNG,
-отдельный порог протяжки по кнопкам под палец.
+From outside, a short list out of [the teardown of somebody else's canvas](docs/tldraw-canvas.md) was added
+to that — the devices of tldraw, read by the sources of v5.7.0; it is a companion of the year-old
+[evaluation of their SDK](docs/tldraw-evaluation.md), but about our own rather than about theirs.
+Everything was taken: the normalising of the wheel, the scrolling of the canvas at a drag past the brim of
+the screen, the clamping of the size of the canvas and the pause before the drawing at an export of a PNG,
+a separate threshold of a drag on the buttons for a finger.
 
-Три разбора Whimsical: [как устроен его канвас](docs/whimsical-teardown.md),
-[что делает каждая кнопка панели узла](docs/node-toolbar.md) и
-[что осталось взять](docs/whimsical-gaps.md) — возможности холста, которых
-у нас не было, с оценкой каждой. Взято всё: таблица и блок кода как виды
-блока, вставка родителя, ссылка и переход по ней, презентация, миникарта, «вписать
-выделенное», ⌘K, сетка с выравниванием и распределением, равные зазоры
-и замер, сворачивание веток, отклик при прилипании, выбор шкуры при выгрузке,
-PNG в буфер, внешние картинки строкой `data:`. Сверх списка — OPML. Из свежего,
-2026 года, — разрывы на пересечениях связей, прилипание с направляющими,
-поиск и буфер обмена.
+Three teardowns of Whimsical: [how its canvas is arranged](docs/whimsical-teardown.md),
+[what every button of the panel of a node does](docs/node-toolbar.md) and
+[what is left to take](docs/whimsical-gaps.md) — the capabilities of a canvas we did not have, with an
+estimate of each. Everything was taken: a table and a block of code as kinds of block, the insertion of a
+parent, a link and a passage by it, a presentation, the minimap, "fit the selected", ⌘K, the grid with the
+alignment and the distribution, the equal gaps and the measuring, the folding of branches, the response at
+a snap, the choice of a skin at an export, a PNG into the clipboard, outside pictures as a `data:` string.
+Over the list there is OPML. Out of the fresh, of 2026, there are the breaks at the crossings of links, the
+snapping with guides, the search and the clipboard.
 
-[docs/plan-canvas.md](docs/plan-canvas.md) сделан целиком — миникарта, ⌘K, геометрия ручного режима, мелочи карты и точки
-изгиба связи; там же по каждому пункту записано, что уточнилось на деле.
+[docs/plan-canvas.md](docs/plan-canvas.md) is done whole — the minimap, ⌘K, the geometry of the manual
+mode, the small things of a map and the bend points of a link; there too, for every item, what got more
+precise in practice is written down.
 
-Отдельный проект по самой карте — [docs/plan-mindmap.md](docs/plan-mindmap.md)
-— тоже пройден: цвет ветки с наследованием, тип связи, дуги между ветками,
-ссылка на документ, видимое сворачивание, правка текста на месте и две
-найденные ошибки — подсветка цели при переносе и клик по галочке. Там же
-разбор чужих трекеров: у markmap четыре открытые заявки из тридцати пяти —
-об одном и том же, «соединить два произвольных узла».
+A separate plan about the map itself — [docs/plan-mindmap.md](docs/plan-mindmap.md) — is passed too: the
+colour of a branch with inheritance, the kind of link, the arcs between branches, a link to a document, a
+visible folding, the editing of the text in place and two errors that were found — the highlight of a
+target at a drag and the click on a tick. There too is a teardown of other people's trackers: at markmap
+four open issues out of thirty-five are about one and the same thing, "connect two arbitrary nodes".
 
-[docs/toolbars.md](docs/toolbars.md) — разгрузка панелей — тоже пройден
-целиком. Панель узла успела дорасти до тридцати восьми кнопок в одну строку;
-в документе разобрано, как те же возможности разложены по поверхностям
-у Whimsical, и по этому разбору сделаны общий реестр команд, меню «Файл»
-и «Вид», свёртки в панели выделения, заголовки и меню блока, правый клик,
-⌘K и рельс слева. Замерено после: верхняя панель — семь кнопок и сводка
-в 705 px при окне 1024, панель узла — от семи до одиннадцати кнопок,
-220–464 px; прокрутка не нужна ни той, ни другой.
+[docs/toolbars.md](docs/toolbars.md) — the unloading of the panels — is passed whole too. The panel of a
+node had managed to grow to thirty-eight buttons in one row; in the document it is taken apart how the same
+capabilities are laid out across the surfaces at Whimsical, and by that teardown the common registry of
+commands, the "File" and "View" menus, the folds in the panel of the selection, the headings and the menu
+of a block, the right click, ⌘K and the rail on the left were made. Measured afterwards: the top panel is
+seven buttons and the summary in 705 px at a window of 1024, and the panel of a node is from seven to
+eleven buttons, 220–464 px; neither of them needs scrolling.
 
-Ещё три разбора закрыты так же. [docs/plan-sticky.md](docs/plan-sticky.md) —
-стикеры: все семь пунктов, и главное решение проекта, «одна новая запись
-на всю возможность», выдержано. [docs/markmap.md](docs/markmap.md) — что
-взять у ближайшего по замыслу проекта: заметки точкой на узле, форма
-магического комментария, тема `classic`, предупреждения разбора, frontmatter
-как необязательное переопределение вида, `==выделенный==` и `<img>`
-с размерами — взято всё шесть.
-[docs/diagram-types.md](docs/diagram-types.md) — оформление по семантическим
-токенам и сетка строк и столбцов сделаны; оттуда же и единственный открытый
-пункт, те самые три диалекта mermaid.
+Three more teardowns are closed the same way. [docs/plan-sticky.md](docs/plan-sticky.md) — the stickies:
+all seven items, and the main decision of the plan, "one new record for the whole capability", is held.
+[docs/markmap.md](docs/markmap.md) — what to take from the project closest in intent: the notes as a dot on
+a node, the form of the magic comment, the `classic` theme, the warnings of the parsing, the frontmatter as
+an optional override of the look, the `==highlighted==` and the `<img>` with sizes — all six were taken.
+[docs/diagram-types.md](docs/diagram-types.md) — the styling by semantic tokens and the grid of rows and
+columns are done; and from there too comes the single open item, those very three dialects of mermaid.
 
-Последний — [docs/plan-refactor.md](docs/plan-refactor.md): разбор всего кода
-на 3 декабря 2026 года, девять пунктов порядка работ и мелочи после них.
-Пройден весь; незакрытым осталось только то, что в нём же названо не стоящим
-правки. Тестов от него стало 363 вместо 117. Там же записана ошибка самого
-плана: один из пунктов был написан по чтению кода, а не по замеру, и оказался
-выдумкой — настоящую ошибку в том же месте нашли, только померив.
+The last is [docs/plan-refactor.md](docs/plan-refactor.md): a teardown of all the code as of 3 December
+2026, nine items of the order of the work and the small things after them. It is passed whole; what stayed
+unclosed is only what is named in it as not worth an edit. The tests from it became 363 instead of 117.
+There too an error of the plan itself is written down: one of the items was written by a reading of the
+code rather than by a measurement, and turned out to be an invention — the real error in that same place
+was found only by measuring.
 
-Осталось то, что к формату отношения не имеет: вайрфреймы, иконки, фрихенд,
-комментарии и совместная работа — это уже другой продукт.
+What is left is what has nothing to do with the format: wireframes, icons, freehand, comments and
+collaborative work — that is another product already.
 
-## История решения
+## The history of the decision
 
-Проект начинался с разбора канваса Whimsical и оценки готовых SDK:
+The project began with a teardown of the canvas of Whimsical and an evaluation of the ready SDKs:
 
-- [docs/whimsical-teardown.md](docs/whimsical-teardown.md) — как устроен Whimsical:
-  тайловый Canvas 2D, собственный набор draw-ops, калибровка под устройство;
-- [docs/plan.md](docs/plan.md) — план своего движка такого же класса;
-- [docs/tldraw-evaluation.md](docs/tldraw-evaluation.md) — замеры tldraw на прототипе.
+- [docs/whimsical-teardown.md](docs/whimsical-teardown.md) — how Whimsical is arranged: a tiled Canvas 2D,
+  a set of draw ops of its own, a calibration for the device;
+- [docs/plan.md](docs/plan.md) — a plan of an engine of the same class of our own;
+- [docs/tldraw-evaluation.md](docs/tldraw-evaluation.md) — measurements of tldraw on a prototype.
 
-Обе ветки оказались не нужны: требования — markdown как источник, кривые рёбра,
-анимации, минимум зависимостей — описывают задачу на порядок уже, чем клон Whimsical.
-Тайловый рендер нужен от десятков тысяч объектов, а схема, которую пишут руками
-в .md, столько не содержит.
+Both branches turned out not to be needed: the requirements — markdown as the source, curved edges,
+animations, a minimum of dependencies — describe a task an order of magnitude narrower than a clone of
+Whimsical. A tiled render is needed from tens of thousands of objects, and a diagram that is written by
+hand in a .md does not contain that many.
