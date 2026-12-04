@@ -1,25 +1,25 @@
-# Стикер Whimsical: разбор и план «сделать так же»
+# The sticky of Whimsical: a teardown and a plan to "do the same"
 
-Померено 4 декабря 2026 на живой доске в настоящем браузере (Kimi WebBridge,
-сессия пользователя), а не по документации и не по скриншотам. Числа сняты
-четырьмя способами: из ответов их собственного API, из пикселей их канваса,
-из DOM-слоя, которым они правят текст, и — во втором заходе (разделы 6–10) —
-из их собственного кода: `app.main`, `objects`, `pages` с их CDN. Где вывод
-не померен, это сказано.
+Measured on 4 December 2026 on a live board in a real browser (Kimi WebBridge,
+the user's session) rather than by the documentation and not by screenshots. The
+numbers were taken in four ways: out of the answers of their own API, out of the
+pixels of their canvas, out of the DOM layer they edit the text with, and — on the
+second pass (sections 6–10) — out of their own code: `app.main`, `objects`,
+`pages` from their CDN. Where a conclusion is not measured, that is said.
 
-Их код не переносится: ниже — модель, числа и поведение. То же правило, что
-в [tldraw-canvas.md](tldraw-canvas.md). Исходных карт у бандлов нет
-(`mapmaker.whimsical.net` снаружи не разрешается), так что имена переменных
-ниже — минифицированные, и приведены только чтобы число можно было найти
-заново.
+Their code is not carried over: below are the model, the numbers and the
+behaviour. The same rule as in [tldraw-canvas.md](tldraw-canvas.md). The bundles
+have no source maps (`mapmaker.whimsical.net` is not resolved from outside), so
+the names of the variables below are the minified ones, and are given only so that
+a number can be found again.
 
 ---
 
-## 1. Что такое стикер в их модели
+## 1. What a sticky is in their model
 
-Стикер у них зовётся **`simple-note`**. Вот его запись целиком — из ответа
-`POST /api/items.sync`, формат `transit+json` (ClojureScript), расшифровано
-по их же кешу ключей:
+A sticky at theirs is called a **`simple-note`**. Here is its record whole — out
+of the answer of `POST /api/items.sync`, the format `transit+json`
+(ClojureScript), decoded by their own cache of keys:
 
 ```clojure
 :simple-note {:style {:color :yellow
@@ -31,45 +31,46 @@
               :autosize true}
 ```
 
-Что из этого следует:
+What follows from this:
 
-- **цвет — имя, а не значение** (`:yellow`, `:green`, `:purple`), значение
-  подбирает тема;
-- **кегль — тоже имя уровня** (`:l1`), а не пиксели;
-- **два разных автоподбора**: `:autosize-text?` — подгонять кегль под
-  коробку, `:autosize` — подгонять коробку под текст. Это разные флаги;
-- `:marks` — множество (реакции, штампы);
-- `:show-author?` — показывать аватар и имя внутри листка.
+- **the colour is a name rather than a value** (`:yellow`, `:green`, `:purple`),
+  and the value is picked by the theme;
+- **the size of the type is also the name of a level** (`:l1`) rather than pixels;
+- **two different automatic fittings**: `:autosize-text?` is fitting the type to
+  the box, `:autosize` is fitting the box to the text. Those are different flags;
+- `:marks` is a set (reactions, stamps);
+- `:show-author?` is showing the avatar and the name inside the sheet.
 
-Эта запись лежит в поле `default-style` **у папки и у каждой доски**: они
-помнят последний использованный стиль стикера для каждого файла отдельно,
-и новый стикер наследует его. На разных досках того же пользователя там
-стоят разные цвета (`:yellow`, `:green`) и одинаковые 240×240.
+This record lies in the field `default-style` **at a folder and at every board**:
+they remember the last used style of a sticky for each file separately, and a new
+sticky inherits it. On different boards of the same user different colours stand
+there (`:yellow`, `:green`) and an identical 240×240.
 
 ---
 
-## 2. Как нарисовано
+## 2. How it is drawn
 
-Доска — **один `<canvas>` с контекстом `2d`** (3556×2334 при DPR 2, то есть
-1778×1167 CSS). Никаких тайлов в DOM, никакого WebGL: проверено вызовом
-`getContext("2d")` и чтением пикселей.
+A board is **one `<canvas>` with a `2d` context** (3556×2334 at a DPR of 2, that
+is, 1778×1167 CSS). No tiles in the DOM, no WebGL: checked by a call of
+`getContext("2d")` and a reading of the pixels.
 
-Замеры по пикселям канваса, масштаб 100 %, тёмная тема:
+The measurements by the pixels of the canvas, a scale of 100 %, the dark theme:
 
-| что | значение |
+| what | the value |
 |---|---|
-| размер по умолчанию | **240 × 240 CSS px** (480 × 480 device) |
-| заливка | сплошная, `#5a367d` |
-| рамка | `#6b4a8a` — на один device-px, то есть полпикселя CSS, и **светлее заливки** |
-| скругление | **нет**: угол срезан на 2 device-px, это сглаживание, а не радиус |
-| тень | один device-px `#26243a` **только снизу**; справа тени нет |
-| шрифт | их собственный Dinsical (переменный), моно — Monsical |
+| the default size | **240 × 240 CSS px** (480 × 480 device) |
+| the fill | solid, `#5a367d` |
+| the border | `#6b4a8a` — of one device px, that is, half a pixel of CSS, and **lighter than the fill** |
+| the rounding | **none**: the corner is cut by 2 device px, which is antialiasing rather than a radius |
+| the shadow | one device px of `#26243a` **only underneath**; on the right there is no shadow |
+| the font | their own Dinsical (variable), the mono one Monsical |
 
-Палитра — 11 имён, и у каждого **своё значение для тёмной и для светлой
-темы**, заданное в `oklch`, а не выведенное формулой. Значения тёмной темы
-(`--us-bg-theme-<имя>-strong`), переведённые в sRGB их же канвасом:
+The palette is 11 names, and each has **a value of its own for the dark and for
+the light theme**, set in `oklch` rather than derived by a formula. The values of
+the dark theme (`--us-bg-theme-<name>-strong`), converted into sRGB by their own
+canvas:
 
-| имя | hex | oklch |
+| the name | hex | oklch |
 |---|---|---|
 | purple | `#8013d9` | `oklch(50% .2557 301)` |
 | violet | `#5539e8` | `oklch(50% .245 280)` |
@@ -83,22 +84,24 @@
 | brown | `#706147` | `oklch(50% .0433 81)` |
 | gray | `#475767` | `oklch(45% .032666 248)` |
 
-Главное в этой таблице — не цвета, а **светлота**: у девяти имён из одиннадцати
-`L = 50 %`, и только жёлтый с оранжевым подняты до 70 и 60. То есть цвета
-держат одинаковую светлоту, а исключения сделаны там, где тон иначе не читается.
-Белый текст поверх любого из них даёт один и тот же контраст.
+The main thing in this table is not the colours but **the lightness**: nine names
+out of eleven have `L = 50 %`, and only the yellow and the orange are raised to 70
+and 60. That is, the colours keep an identical lightness, and the exceptions are
+made where the hue would not read otherwise. White text over any of them gives one
+and the same contrast.
 
-Замеренная заливка листка (`#5a367d`) **не совпадает ни с одним токеном
-из таблицы**: у канваса свой набор значений, темнее интерфейсного. Проверено
-поиском по их CSS и по двум их JS-пакетам (5,5 МБ и 2,8 МБ) — литерала там
-нет, значит значение собирается в рантайме. Докапываться не стали.
+The measured fill of a sheet (`#5a367d`) **matches no token out of the table**: the
+canvas has a set of values of its own, darker than the one of the interface.
+Checked by a search over their CSS and over two of their JS packages (5.5 MB and
+2.8 MB) — the literal is not there, so the value is assembled at runtime. We did
+not dig further.
 
 ---
 
-## 3. Как правят текст
+## 3. How the text is edited
 
-Самое полезное наблюдение: **текст правят не на канвасе**. В момент правки
-над канвасом появляется обычный DOM-элемент:
+The most useful observation: **the text is not edited on the canvas**. At the
+moment of an edit an ordinary DOM element appears over the canvas:
 
 ```
 <div contenteditable="true">   box: [850, 616, 240, 240]
@@ -107,23 +110,24 @@
                                padding: 15px 15px 189px
 ```
 
-Он стоит **точно по рамке листка** и имеет те же 240×240. Поля — 15 px
-сверху и по бокам; нижнее поле вычислено так, чтобы редактируемая область
-закрывала весь листок (240 − 15 − 36 = 189 при одной строке), то есть клик
-в любое место листка ставит каретку. Оба числа потом нашлись в их коде
-(раздел 10): 15 — это доля размера `w × 0,06`, а 36 — отдельная константа
-нижнего поля. Текст прижат **влево вверх**, белым.
+It stands **exactly by the border of the sheet** and has the same 240×240. The
+padding is 15 px at the top and at the sides; the bottom padding is computed so
+that the editable area covers the whole sheet (240 − 15 − 36 = 189 at one line),
+that is, a click anywhere on the sheet puts the caret in. Both numbers were later
+found in their code (section 10): 15 is a fraction of the size, `w × 0.06`, and 36
+is a separate constant of the bottom padding. The text is pressed **to the upper
+left**, in white.
 
-Это ровно та гибридная схема, к которой приходят все канвас-редакторы:
-рисовать самому, а править отдать браузеру.
+That is exactly the hybrid scheme every canvas editor arrives at: draw yourself,
+and give the editing to the browser.
 
 ---
 
-## 4. Автоподбор кегля — измеренная лестница
+## 4. The automatic fitting of the type — a measured ladder
 
-Набирал текст в листок и мерил после каждой вставки:
+I typed text into a sheet and measured after every paste:
 
-| символов | кегль / интерлиньяж | строк влезает | размер листка |
+| characters | the type / the leading | lines that fit | the size of the sheet |
 |---:|---|---:|---|
 | 6 | 27 / 36 | 1 | 240 × 240 |
 | 84 | 21 / 28 | 5 | 240 × 240 |
@@ -131,354 +135,364 @@
 | 584 | 13 / 16 | — | 240 × **355** |
 | 876 | 13 / 16 | — | 240 × **499** |
 
-Правило читается без догадок:
+The rule reads with no guesswork:
 
-1. ширина не меняется **никогда** — только высота;
-2. кегль спускается по лестнице, пока обёрнутый текст не влезет в коробку;
-3. на `13 / 16` лестница кончается — это пол;
-4. дальше **растёт сама коробка**, вниз, а кегль остаётся на полу.
+1. the width **never** changes — only the height;
+2. the type goes down the ladder until the wrapped text fits the box;
+3. at `13 / 16` the ladder ends — that is the floor;
+4. after that **the box itself grows**, downwards, and the type stays on the floor.
 
-Промежуточные ступени между 27 и 13 я не ловил: шаг вставки был слишком
-крупный. Померены три — 27/36, 21/28, 13/16; отношение интерлиньяжа к кеглю
-держится около 1,33.
+The intermediate steps between 27 and 13 I did not catch: the step of the paste was
+too large. Three are measured — 27/36, 21/28, 13/16; the ratio of the leading to
+the type holds at about 1.33.
 
-Во втором заходе лестница нашлась в их коде целиком — это общая шкала кегля
-всей доски, а не что-то стикерное (таблица `HSe` в `pages`, и та же шкала
-словами в их же встроенной справке «Font Sizes»):
+On the second pass the ladder was found in their code whole — it is the common
+scale of type of the whole board rather than anything of the sticky (the table
+`HSe` in `pages`, and the same scale in words in their own built-in help, "Font
+Sizes"):
 
-| уровень | `xs` | `s` | `m` | `l0` | `l1` | `l2` | `l3` | `l4` |
+| the level | `xs` | `s` | `m` | `l0` | `l1` | `l2` | `l3` | `l4` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| кегль | 13 | 15 | 18 | 21 | **27** | 36 | 60 | 90 |
-| интерлиньяж | 16 | 20 | 24 | 28 | **36** | 48 | — | — |
+| the type | 13 | 15 | 18 | 21 | **27** | 36 | 60 | 90 |
+| the leading | 16 | 20 | 24 | 28 | **36** | 48 | — | — |
 
-Интерлиньяж — это `4/3` кегля, округлённые до кратного четырём. По умолчанию
-на доске стоит `m` = 18; стикер начинает с `l1` = 27 и спускается. Ступень
-`18 / 24` между 21 и 13 в моих замерах не попалась, но в шкале она есть, и
-пропускать её нет причины.
-
----
-
-## 5. Управление и состав панели
-
-- **Создание**: иконка «Sticky note» в левом рельсе или клавиша **N**,
-  затем клик по холсту — листок появляется на месте клика и сразу в правке.
-- **Выделение**: тонкая рамка, **квадратные ручки по углам** и **круглые
-  точки по серединам сторон**.
-- **Панель над листком** слева направо: − `Auto` + (кегль), **B**, *I*,
-  ещё-про-текст (там же зачёркивание), список, настройки списка, ссылка,
-  `@`-упоминание, цвет, «показывать автора», дубликат, комментарий, «…».
-- **Автор**: когда включён, внизу листка рисуется аватар и имя — внутри
-  листка, не рядом.
-- Браузерное контекстное меню на листке в правке даёт, помимо обычного,
-  **«Copy as Markdown»**.
-
-Синий «+» на кромке выделенного листка, который виден на присланном
-скриншоте, во втором заходе пойман и измерен — раздел 9.
+The leading is `4/3` of the type, rounded to a multiple of four. By default the
+board has `m` = 18; a sticky begins with `l1` = 27 and goes down. The step
+`18 / 24` between 21 and 13 did not turn up in my measurements, but it is in the
+scale, and there is no reason to skip it.
 
 ---
 
-## 6. Три состояния листка и что в них видно
+## 5. The controls and the composition of the panel
 
-Снято пиксельным замером: курсор ставится через `Input.dispatchMouseEvent`,
-снимок режется и каждая кромка читается по цвету. Листок — 240 × 240,
-масштаб 1.
+- **Creating**: the "Sticky note" icon in the left rail or the key **N**, then a
+  click on the canvas — the sheet appears at the place of the click and at once in
+  an edit.
+- **Selecting**: a thin border, **square handles at the corners** and **round dots
+  at the middles of the sides**.
+- **The panel above the sheet** from left to right: − `Auto` + (the type), **B**,
+  *I*, more-about-text (the strikethrough is there too), a list, the settings of
+  the list, a link, an `@` mention, the colour, "show the author", a duplicate, a
+  comment, a "…".
+- **The author**: when it is on, an avatar and a name are drawn at the bottom of
+  the sheet — inside the sheet rather than beside it.
+- The browser's context menu on a sheet in an edit gives, besides the usual,
+  **"Copy as Markdown"**.
 
-| | что рисуется |
+The blue "+" at the brim of a selected sheet, which is visible on the screenshot
+that was sent, was caught and measured on the second pass — section 9.
+
+---
+
+## 6. The three states of a sheet and what is visible in them
+
+Taken by a pixel measurement: the cursor is put through
+`Input.dispatchMouseEvent`, the snapshot is cut up and every brim is read by its
+colour. The sheet is 240 × 240, the scale 1.
+
+| | what is drawn |
 |---|---|
-| покой | только заливка, ни рамки, ни ручек |
-| **наведение** | рамка **1 px** цвета `#84A1DD` снаружи заливки — и больше **ничего** |
-| **выделение** | та же рамка, **квадратные ручки по четырём углам** и **круглые точки по серединам сторон**, над листком — панель |
-| **правка текста** | рамка и точки на месте, **угловых ручек нет**, в пустом листке — подсказка «Add text» |
+| at rest | only the fill, neither a border nor handles |
+| **a hover** | a border of **1 px** of the colour `#84A1DD` outside the fill — and **nothing** more |
+| **a selection** | the same border, **square handles at the four corners** and **round dots at the middles of the sides**, and above the sheet a panel |
+| **an edit of the text** | the border and the dots are in place, **there are no corner handles**, and in an empty sheet there is the hint "Add text" |
 
-Переходы, которые стоит знать, потому что они не очевидны:
+The transitions worth knowing, because they are not obvious:
 
-- один щелчок по невыделенному листку — выделить;
-- ещё один щелчок по уже выделенному — **правка текста** (а не «снять
-  выделение»);
-- `Escape` из правки — не «вернуться к выделению», а **снять выделение
-  совсем**. Из-за этого `Escape`+`Backspace` листок не удаляет: удалять надо
-  выделенный, одним `Backspace`;
-- во время протяжки рамка, ручки и панель **прячутся**. Сам листок едет
-  как есть: ни призрака, ни полупрозрачности, ни тени.
+- one click on an unselected sheet selects it;
+- another click on an already selected one is **an edit of the text** (rather than
+  "deselect");
+- `Escape` out of an edit is not "return to the selection" but **deselect
+  altogether**. Because of that `Escape`+`Backspace` does not delete the sheet:
+  one has to delete a selected one, with a single `Backspace`;
+- during a drag the border, the handles and the panel **hide**. The sheet itself
+  travels as it is: no ghost, no translucency, no shadow.
 
 ---
 
-## 7. Перемещение: сетка 12 и прилипание к объектам
+## 7. The moving: a grid of 12 and snapping to objects
 
-**Сетка.** Фон размечен точками через **12 px**, каждая вторая крупнее —
-то есть крупный шаг 24. Перетаскиваемый листок садится на эту сетку: в серии
-замеров он вставал на позиции, отличающиеся ровно на 12. Вся их геометрия
-на эту двенадцатку и нанизана: 240 = 20 × 12, зазор между соседями 24 = 2 × 12.
+**The grid.** The background is marked out with dots every **12 px**, every second
+one larger — that is, the large step is 24. A dragged sheet sits down on that grid:
+in a series of measurements it landed on positions differing by exactly 12. The
+whole of their geometry is strung on that twelve: 240 = 20 × 12, and the gap
+between neighbours 24 = 2 × 12.
 
-**Прилипание к объектам.** Когда кромка едущего листка подходит к кромке
-чужого объекта, он притягивается к ней, и по совпавшим кромкам рисуются
-направляющие: линия **1 px** цвета `#9E6067` (приглушённый красный), от
-левого края одного объекта до правого края другого. Совпали и верх, и низ —
-рисуются обе линии.
+**Snapping to objects.** When the brim of a travelling sheet comes up to the brim
+of somebody else's object, it is pulled to it, and guides are drawn along the brims
+that coincided: a line of **1 px** of the colour `#9E6067` (a muted red), from the
+left edge of one object to the right edge of the other. If both the top and the
+bottom coincided, both lines are drawn.
 
-Допуск я мерил ступенчатой протяжкой: на 11 px прилипание ещё срабатывает,
-на 12–13 уже нет, и листок садится на сетку. Значит **порог около 10–11 px**;
-точнее сказать честно не могу — протяжка синтетическая, и систематическая
-ошибка в пиксель здесь есть.
+The tolerance I measured by a stepped drag: at 11 px the snapping still fires, at
+12–13 it no longer does and the sheet sits down on the grid. So **the threshold is
+about 10–11 px**; I cannot honestly say more precisely — the drag is synthetic, and
+a systematic error of a pixel is there.
 
-В интерфейсе у них это два независимых переключателя: **«Snap to grid»**
-и **«Snap to objects»** (строки есть в `app.main`). Прилипание к объектам
-имеет приоритет: оно уводит с сетки.
+In the interface they have this as two independent toggles: **"Snap to grid"** and
+**"Snap to objects"** (the strings are in `app.main`). Snapping to objects has
+priority: it takes one off the grid.
 
-**У нас всё это уже есть** — [`src/layout/snap.ts`](../src/layout/snap.ts),
-шесть линий на прямоугольник, метки равных зазоров, `Alt` выключает. Разница
-только в числах и в том, как это выглядит:
+**We have all of this already** — [`src/layout/snap.ts`](../src/layout/snap.ts),
+six lines per rectangle, the markers of equal gaps, and `Alt` switches it off. The
+difference is only in the numbers and in how it looks:
 
-| | Whimsical | у нас |
+| | Whimsical | at ours |
 |---|---:|---:|
-| шаг сетки | **12** (крупная точка каждая вторая, 24) | **24** — шаг 8 ([view.ts:61](../src/view.ts:61)) |
-| допуск до объекта | **≈ 10** | 7 ([app.ts:1295](../src/app.ts:1295)) |
-| допуск до сетки | не мерен | 4 ([app.ts:1334](../src/app.ts:1334)) |
-| направляющая | сплошная 1 px, приглушённый красный | пунктир `4 4`, цвет акцента ([style.css:276](../src/style.css:276)) |
-| метка зазора | не видел | есть, `.mm-space` |
-| переключатели | два: сетка и объекты | один: сетка |
+| the step of the grid | **12** (a large dot every second one, 24) | **24** — step 8 ([view.ts:61](../src/view.ts:61)) |
+| the tolerance to an object | **≈ 10** | 7 ([app.ts:1295](../src/app.ts:1295)) |
+| the tolerance to the grid | not measured | 4 ([app.ts:1334](../src/app.ts:1334)) |
+| a guide | solid 1 px, a muted red | dashed `4 4`, the colour of the accent ([style.css:276](../src/style.css:276)) |
+| the marker of a gap | did not see one | there is one, `.mm-space` |
+| the toggles | two: the grid and the objects | one: the grid |
 
-Интересна не разница в допуске, а **двенадцать**. У них 240 = 20 × 12,
-зазор 24 = 2 × 12, крупная точка каждые 24 — одно число держит всю доску.
-У нас такое же чутьё уже сработало, но вокруг другого числа: 260 = 10 × 26.
-Со стикером 240 оно сходиться перестало — этим и кончается план, шагом 8:
-шаг сетки стал 24, и на него разом встали размер листка, зазор до соседа
-и шаг кнопок ширины.
-
----
-
-## 8. Размер: только углы, свободные пропорции, пол 48 — **сделано**
-
-- Размер меняют **только четыре угловые ручки**. Точки по серединам сторон —
-  не ресайз, это «+» из раздела 9.
-- Пропорции **не фиксируются**: потянул угол на `+100, +40` — получил
-  336 × 276. Квадратность стикера — это только значение по умолчанию.
-- Противоположный угол стоит на месте.
-- **Пол — ровно 48 × 48.** Тянул угол далеко за противоположный: коробка
-  встала на 48 × 48 и дальше не пошла, верхний левый угол не сдвинулся.
-  В их коде это ровно то же число: для стикера метод «минимальный размер»
-  возвращает `{w 48, h 48}` (`Qjt=48` в `objects`).
-
-Что происходит с текстом при ручном размере, я не мерил: листок в этом
-заходе был пустой. Из раздела 4 следует, что кегль должен пересчитаться под
-новую коробку, но это вывод, а не замер. **У нас он теперь замерен:** лист
-с текстом, сжатый углом до 48 × 48, набирается кеглем 15 вместо 27 —
-подбор считает по новой коробке, потому что считает по `h=`, а его ручка
-и переписывает (шаг 9 плана).
+What is interesting is not the difference in the tolerance but **the twelve**. At
+theirs 240 = 20 × 12, the gap 24 = 2 × 12, a large dot every 24 — one number holds
+the whole board. The same instinct had fired at ours already, but around a
+different number: 260 = 10 × 26. With a sticky of 240 it stopped adding up — and
+that is what the plan ends with, step 8: the step of the grid became 24, and the
+size of a sheet, the gap to a neighbour and the step of the buttons of the width
+all stood on it at once.
 
 ---
 
-## 9. «+» на кромке: соседний листок — **сделано**
+## 8. The size: the corners only, free proportions, a floor of 48 — **done**
 
-Это и есть ответ на вопрос «как рядом строятся такие же».
+- The size is changed by **the four corner handles only**. The dots at the middles
+  of the sides are not a resize, they are the "+" out of section 9.
+- The proportions **are not fixed**: I pulled a corner by `+100, +40` and got
+  336 × 276. The squareness of a sticky is only a default value.
+- The opposite corner stays in place.
+- **The floor is exactly 48 × 48.** I pulled a corner far past the opposite one:
+  the box stood at 48 × 48 and went no further, and the upper left corner did not
+  move. In their code it is exactly the same number: for a sticky the method
+  "minimum size" returns `{w 48, h 48}` (`Qjt=48` in `objects`).
 
-1. У выделенного листка середина каждой стороны — маленькая круглая точка.
-2. **При наведении на точку** она разрастается в синий кружок **⌀ 24**
-   с тёмным «+» внутри, и одновременно на холсте появляется **предпросмотр
-   будущего листка** — в полную силу, той же заливки и того же размера, на
-   своём будущем месте. Увёл курсор — предпросмотр исчез. Это не призрак
-   и не полупрозрачная подсказка: он выглядит как настоящий объект, и первое
-   время я принял его за уже созданный.
-3. **Щелчок по «+»** создаёт листок: тот же цвет, тот же размер
-   240 × 240, **зазор 24**, выровнен по оси. Связи между листками не
-   появляется — это не дерево, а плоская доска.
-4. Новый листок сразу **в правке текста**, с подсказкой «Add text».
-
-Их код говорит об этом же и добавляет то, чего на пустой доске не увидеть
-(`app.main`, функции вокруг `E6n`):
-
-- зазор — та самая константа `kpt = 24`, объявленная рядом со строкой
-  `Sticky note` и размером по умолчанию `iH = 240`;
-- направление — `left` / `right` / `up` / `down`;
-- **если место занято, кандидат сдвигается ещё на шаг и проверяется снова**,
-  и так до 45 попыток. То есть «+» никогда не кладёт листок поверх чужого.
-
-Клавиатурного «создать соседа» у стикера нет: `Cmd+Enter` («Add sibling
-node») и `Shift+Tab` — это команды *mindmap*-узлов, другого типа объекта.
-Для стикера остаётся `Cmd+D` — дубликат.
+What happens to the text at a manual size I did not measure: the sheet on this pass
+was empty. From section 4 it follows that the type ought to be recomputed for the
+new box, but that is a conclusion rather than a measurement. **At ours it is now
+measured:** a sheet with text, squeezed by a corner down to 48 × 48, is set in a
+type of 15 instead of 27 — the fitting counts by the new box, because it counts by
+the `h=` that its own handle rewrites (step 9 of the plan).
 
 ---
 
-## 10. Числа, которые нашлись прямо в их коде
+## 9. The "+" at the brim: a neighbouring sheet — **done**
 
-Всё из публичных бандлов `whimsical.com/s/app/assets/*.js`. Имена
-минифицированы, приведены как адрес, а не как код к переносу.
+This is the answer to the question "how do identical ones get built next door".
 
-| что | у них | где |
+1. At a selected sheet the middle of every side is a small round dot.
+2. **On a hover over the dot** it grows into a blue circle of **⌀ 24** with a dark
+   "+" inside, and at the same time **a preview of the future sheet** appears on the
+   canvas — at full strength, of the same fill and the same size, in its own future
+   place. Take the cursor away and the preview vanishes. It is not a ghost and not a
+   translucent hint: it looks like a real object, and for a while I took it for one
+   already created.
+3. **A click on the "+"** creates a sheet: the same colour, the same size of
+   240 × 240, **a gap of 24**, aligned on the axis. No link between the sheets
+   appears — this is not a tree but a flat board.
+4. The new sheet is at once **in an edit of the text**, with the hint "Add text".
+
+Their code says the same and adds what cannot be seen on an empty board (`app.main`,
+the functions around `E6n`):
+
+- the gap is that very constant `kpt = 24`, declared next to the string
+  `Sticky note` and the default size `iH = 240`;
+- the direction is `left` / `right` / `up` / `down`;
+- **if the place is taken, the candidate is shifted one more step and checked
+  again**, and so on for up to 45 attempts. That is, the "+" never puts a sheet
+  over somebody else's.
+
+A sticky has no keyboard "create a neighbour": `Cmd+Enter` ("Add sibling node") and
+`Shift+Tab` are the commands of *mindmap* nodes, a different type of object. For a
+sticky what is left is `Cmd+D` — a duplicate.
+
+---
+
+## 10. The numbers that were found right in their code
+
+All out of the public bundles `whimsical.com/s/app/assets/*.js`. The names are
+minified, and are given as an address rather than as code to carry over.
+
+| what | at theirs | where |
 |---|---|---|
-| размер по умолчанию | **240** | `iH` рядом со строкой `Sticky note` |
-| зазор до соседа | **24** | `kpt` там же |
-| минимальный размер | **48 × 48** | метод «min size» для стикера |
-| поля | **`clamp(w × 0,06, 4, 20)`** | `Wjt=.06, Gjt=4, Kjt=20` |
-| нижнее поле с автором | **36** | `qjt`, вместо обычного |
-| ширина обёртки текста | `240 − 2 × поля` | `Xjt` |
-| шкала кегля | 13·15·18·21·27·36·60·90·126·180·360·675 | таблица `bZ` |
-| интерлиньяж | `4/3` кегля, кратно 4 | таблица `HSe` |
+| the default size | **240** | `iH` next to the string `Sticky note` |
+| the gap to a neighbour | **24** | `kpt` there too |
+| the minimum size | **48 × 48** | the "min size" method for a sticky |
+| the padding | **`clamp(w × 0.06, 4, 20)`** | `Wjt=.06, Gjt=4, Kjt=20` |
+| the bottom padding with an author | **36** | `qjt`, instead of the usual one |
+| the width of the text wrapping | `240 − 2 × the padding` | `Xjt` |
+| the scale of the type | 13·15·18·21·27·36·60·90·126·180·360·675 | the table `bZ` |
+| the leading | `4/3` of the type, a multiple of 4 | the table `HSe` |
 
-Самое полезное здесь — **поля не константа, а доля размера**: 6 % ширины,
-не меньше 4 и не больше 20. На 240 это 14–15 px (округление в минифицированном
-виде не читается; померено ≈ 15), на минимальных 48 — 4, на всём, что шире
-≈ 333 — 20. Листок при уменьшении не «съедается полями», а при увеличении
-не расползается.
+The most useful thing here is that **the padding is not a constant but a fraction of
+the size**: 6 % of the width, no less than 4 and no more than 20. At 240 that is
+14–15 px (the rounding is not readable in the minified form; measured at ≈ 15), at
+the minimum 48 it is 4, and at everything wider than ≈ 333 it is 20. A sheet is not
+"eaten up by its padding" as it shrinks, and does not sprawl as it grows.
 
-**Палитра у них трёхслойная.** Их собственная справка описывает это прямо:
-каждое имя цвета даёт `Base Fill` (насыщенная заливка — ею залит стикер),
-`Outline Fill` (светлый фон для контурного режима) и `Outline Stroke`
-(рамка). Наш `tint()` — это их второй и третий слои; первого, сплошного,
-у нас нет вовсе. Вот почему их стикер выглядит иначе, чем наш, при похожих
-тонах.
+**Their palette is three-layered.** Their own help describes this directly: every
+name of a colour gives a `Base Fill` (a saturated fill — a sticky is filled with
+it), an `Outline Fill` (a light background for the outline mode) and an `Outline
+Stroke` (the border). Our `tint()` is their second and third layers; of the first,
+the solid one, we have none at all. That is why their sticky looks different from
+ours at similar hues.
 
-**Формат текста в листке** — hiccup с ограниченным набором блоков:
-`:p`, `:h1`–`:h3`, `:ul`, `:ol`, `:checklist` (с `:checked?`), отступы
-через `:indent`; внутри блоков `[:b] [:i] [:s] [:code] [:highlight]
-[:a {:href}] [:soft-return]`. Блоков `:code`, `:divider`, `:togglelist`,
-`:embed` в листке нет — они только в документах. Набор ровно того размера,
-который наш markdown и так умеет.
-
----
-
-### Как это мерилось, чтобы не повторять ошибку
-
-Доска рисуется только во вкладке на переднем плане. Пока вкладка была
-фоновой, `requestAnimationFrame` душился, и снимки показывали кадры, отставшие
-от курсора: первая серия замеров прилипания дала бессмысленные числа
-(«прилипло на 4, не прилипло на 16»). Лечится `Page.bringToFront` плюс
-`Emulation.setFocusEmulationEnabled` перед серией; после этого позиции
-сходятся с точностью до пикселя. Это то же правило, что у нас записано
-про замеры на живом холсте.
+**The format of the text in a sheet** is hiccup with a limited set of blocks:
+`:p`, `:h1`–`:h3`, `:ul`, `:ol`, `:checklist` (with `:checked?`), indents through
+`:indent`; inside the blocks `[:b] [:i] [:s] [:code] [:highlight] [:a {:href}]
+[:soft-return]`. The blocks `:code`, `:divider`, `:togglelist`, `:embed` are not in
+a sheet — they are only in documents. A set of exactly the size our markdown can
+do anyway.
 
 ---
 
-## 11. Как сделано у нас
+### How this was measured, so as not to repeat the mistake
 
-| | Whimsical | у нас |
+A board is drawn only in a tab in the foreground. While the tab was in the
+background, `requestAnimationFrame` was throttled, and the snapshots showed frames
+lagging behind the cursor: the first series of measurements of the snapping gave
+senseless numbers ("it snapped at 4, it did not snap at 16"). It is cured by
+`Page.bringToFront` plus `Emulation.setFocusEmulationEnabled` before a series; after
+that the positions agree to within a pixel. That is the same rule as the one we have
+written down about measurements on a live canvas.
+
+---
+
+## 11. How it is done at ours
+
+| | Whimsical | at ours |
 |---|---|---|
-| где живёт | запись в их документе | цитата с меткой `<!-- mm: kind=sticky … -->` ([md.ts:1294](../src/md.ts:1294)) |
-| размер | 240 × 240 по умолчанию, угол тянет свободно, пол 48 × 48 | `w=` и `h=`, по умолчанию 240 × 240, пол 48 × 48, потолок высоты 1600; угол тянет так же свободно (шаг 9), ширину двигают ещё и кнопки ±48 |
-| заливка | сплошная, белый текст | сплошная, светлые чернила `#f5f5f5`; тон приведён к 4,5 против них ([palette.ts](../src/palette.ts)) |
-| палитра | 11 имён, oklch, по теме | 10 имён, hex, один набор на обе шкуры — и это померено, см. шаг 2 |
-| углы | прямые | прямые |
-| поля | доля ширины: 6 %, не меньше 4 и не больше 20 | та же доля, `clamp` прямо в стилях — считает браузер |
-| кегль | шкала 13·15·18·21·27·36…, стикер начинает с 27 и спускается | та же шкала; с коробкой (`h=`) подбирается сам от 27 вниз до 13, без коробки — 13; заголовки отличаются весом |
-| переполнение | растёт вниз | растёт вниз шагами строки до 1600; встроенный документ — до 400, остальное во всплывающем окне |
-| правка | `contenteditable` поверх канваса | `contenteditable` на самом узле — мы и так в DOM |
-| панель | 14 кнопок | `правка · − Авто + · цвет · уже · шире · дубликат · удалить` ([panel.ts:42](../src/panel.ts:42)) |
-| создание | рельс или `N`, затем клик по холсту | рельс или `N` — листок сразу под курсором, без режима и второго клика |
-| сосед | «+» на кромке: тот же цвет и размер, зазор 24, до 45 попыток найти место, показ будущего листа при наведении | то же, и «занято» считается с зазором — ряд из нажатий остаётся ровным; показ при наведении есть, мышью (шаг 10) |
-| автор, реакции, комментарии | есть | нет и не планируется |
+| where it lives | a record in their document | a quote with the marker `<!-- mm: kind=sticky … -->` ([md.ts:1294](../src/md.ts:1294)) |
+| the size | 240 × 240 by default, a corner pulls freely, a floor of 48 × 48 | `w=` and `h=`, by default 240 × 240, a floor of 48 × 48, a ceiling of the height of 1600; a corner pulls just as freely (step 9), and the width is moved by ±48 buttons too |
+| the fill | solid, white text | solid, light ink `#f5f5f5`; the hue is brought to 4.5 against theirs ([palette.ts](../src/palette.ts)) |
+| the palette | 11 names, oklch, by the theme | 10 names, hex, one set for both skins — and that is measured, see step 2 |
+| the corners | square | square |
+| the padding | a fraction of the width: 6 %, no less than 4 and no more than 20 | the same fraction, a `clamp` right in the styles — the browser counts it |
+| the type | the scale 13·15·18·21·27·36…, a sticky begins with 27 and goes down | the same scale; with a box (`h=`) it is fitted by itself from 27 down to 13, with no box it is 13; the headings differ by their weight |
+| the overflow | grows downwards | grows downwards in steps of a line up to 1600; an embedded document up to 400, the rest in a popup window |
+| the editing | a `contenteditable` over the canvas | a `contenteditable` on the node itself — we are in the DOM anyway |
+| the panel | 14 buttons | `edit · − Auto + · colour · narrower · wider · duplicate · delete` ([panel.ts:42](../src/panel.ts:42)) |
+| the creating | the rail or an `N`, then a click on the canvas | the rail or an `N` — the sheet is at once under the cursor, with no mode and no second click |
+| a neighbour | a "+" at the brim: the same colour and size, a gap of 24, up to 45 attempts to find a place, a showing of the future sheet on a hover | the same, and "taken" is counted with the gap — a row of presses stays even; the showing on a hover is there, with a mouse (step 10) |
+| the author, the reactions, the comments | there are | there are not, and none is planned |
 
-Два вывода из этой таблицы. Первый: **правку текста мы уже делаем тем же
-способом**, что они, и дешевле, потому что узел и так DOM. Второй: всё
-остальное различие — это не архитектура, а числа и стили, то есть работа
-обозримая.
+Two conclusions out of this table. The first: **we already do the editing of the
+text the same way** they do, and more cheaply, because a node is DOM anyway. The
+second: all the rest of the difference is not architecture but numbers and styles,
+that is, work one can take in at a glance.
 
 ---
 
-## 12. План: как сделать похоже
+## 12. The plan: how to make it similar
 
-Порядок выбран так, чтобы каждый шаг был виден на экране сам по себе
-и не ломал формат.
+The order is chosen so that every step is visible on the screen by itself and
+breaks no format.
 
-### Шаг 1. Формат: высота и уровень кегля — **сделано**
+### Step 1. The format: the height and the level of the type — **done**
 
-В метке два новых свойства, оба необязательные:
+Two new properties in the marker, both optional:
 
 ```
 > <!-- mm: kind=sticky color=plum at=1240,-320 w=240 h=240 size=21 -->
 ```
 
-- `h=` — высота в пикселях. Зажимается теми же пределами, которыми высоту
-  останавливает раскладка (48…1600, у встроенного документа 48…400): запись,
-  которую раскладка тут же урежет, была бы
-  неправдой в файле. Это **нижняя граница**, а не точный размер: текст,
-  который в неё не влез, лист раздвигает, как и раньше. Точный размер
-  появится вместе с автоподбором (шаг 3) — пока расти вверх ему нечем.
-- `size=` — кегль **числом пикселей**, только ступень шкалы:
-  `13 · 15 · 18 · 21 · 27 · 36`. Слово `auto` принимается и значит то же
-  самое, что отсутствие записи.
+- `h=` is the height in pixels. It is clamped by the same limits the layout stops
+  the height with (48…1600, at an embedded document 48…400): a record the layout
+  would trim at once would be an untruth in the file. It is **a lower boundary**
+  rather than an exact size: text that did not fit it pushes the sheet apart, as
+  before. An exact size will appear together with the automatic fitting (step 3) —
+  for now it has nothing to grow upwards with.
+- `size=` is the type as **a number of pixels**, and only a step of the scale:
+  `13 · 15 · 18 · 21 · 27 · 36`. The word `auto` is accepted and means the same as
+  the absence of a record.
 
-Писать кегль числом, а не именем ступени (`l1`, `l2`), решено на месте:
-рядом стоят `w=240 h=240`, тоже пиксели, и `size=21` читается без таблицы.
-Имена ступеней остались в [`STICKY_SIZES`](../src/layout/sticky.ts) — там же,
-где интерлиньяж к каждой.
+Writing the type as a number rather than as the name of a step (`l1`, `l2`) was
+decided on the spot: next to it stand `w=240 h=240`, also pixels, and `size=21`
+reads with no table. The names of the steps stayed in
+[`STICKY_SIZES`](../src/layout/sticky.ts) — in the same place as the leading for
+each.
 
-Подобранный автоматом кегль **в файл не попадает**: он вычисляется из текста
-и коробки. В файле только то, что выбрал человек. Это то же правило, по
-которому мы не пишем в файл раскладку.
+A type fitted automatically **does not get into the file**: it is computed out of
+the text and the box. In the file there is only what the person chose. That is the
+same rule by which we do not write the layout into the file.
 
-Сделано: шкала и `stickySize` в `layout/sticky.ts`, разбор и запись
-в `md.ts`, `height`/`size` в `types.ts`, переменные `--sh`/`--sfs`/`--slh`
-в `view.ts` и `style.css`. Тестов в `test/sticky.test.ts` стало 17.
+Done: the scale and `stickySize` in `layout/sticky.ts`, the parsing and the writing
+in `md.ts`, `height`/`size` in `types.ts`, the variables `--sh`/`--sfs`/`--slh` in
+`view.ts` and `style.css`. The tests in `test/sticky.test.ts` became 17.
 
-### Шаг 2. Квадрат по умолчанию и сплошная заливка — **сделано**
+### Step 2. A square by default and a solid fill — **done**
 
-- новый стикер — **240 × 240**, а не 260 по ширине и сколько выйдет по высоте;
-- `Swatch` получает третье поле — `ink`, и палитра задаётся **по шкурам**:
-  сплошная заливка и чернила, которые на ней читаются;
-- `border-radius: 0` для `[data-kind="sticky"]`, тень — одна линия снизу;
-- нижний предел размера — **48 × 48**, как у них, вместо сегодняшнего
+- a new sticky is **240 × 240** rather than 260 in width and whatever comes out in
+  height;
+- `Swatch` gets a third field — `ink`, and the palette is set **by the skins**: a
+  solid fill and ink that reads on it;
+- `border-radius: 0` for `[data-kind="sticky"]`, and the shadow is one line
+  underneath;
+- the lower limit of the size is **48 × 48**, as at theirs, instead of the present
   `STICKY_W.min = 120`.
 
-Цена честная и её надо назвать: `scripts/check-contrast.mjs` сейчас проверяет
-`--sticky-ink` против смеси тона с бумагой ([строка 78](../scripts/check-contrast.mjs:78)).
-После перехода на сплошную заливку проверку надо переписать на пару
-«заливка ↔ чернила» для каждого из десяти цветов в обеих шкурах. Это не
-довесок, а то, ради чего проверка существует: десять новых пар — десять
-новых способов получить нечитаемый текст.
+The price is honest and has to be named: `scripts/check-contrast.mjs` right now
+checks `--sticky-ink` against a mixture of the hue with the paper
+([line 78](../scripts/check-contrast.mjs:78)). After the move to a solid fill the
+check has to be rewritten onto the pair "the fill ↔ the ink" for each of the ten
+colours in both skins. That is not an add-on but the very thing the check exists
+for: ten new pairs are ten new ways of getting unreadable text.
 
-**Сделано, и в двух местах не так, как написано выше.**
+**Done, and in two places not as it is written above.**
 
-Первое: палитра **не** задаётся по шкурам. План говорил «по шкурам» с их
-примера, но числа сказали иначе. У них набор зависит от темы (светлая
-60 % светлоты, тёмная 50 %) потому, что их тёмный холст почти чёрный
-и лист в полную светлоту на нём светится. Наш тёмный холст — `#2d3142`,
-заметно светлее, и считать надо было от него:
+The first: the palette is **not** set by the skins. The plan said "by the skins"
+after their example, but the numbers said otherwise. At theirs the set depends on
+the theme (the light one 60 % lightness, the dark one 50 %) because their dark
+canvas is almost black and a sheet at full lightness glows on it. Our dark canvas
+is `#2d3142`, noticeably lighter, and the counting had to be done from it:
 
-| бумага | против букв | против светлого холста | против тёмного |
+| the paper | against the letters | against the light canvas | against the dark one |
 |---|---|---|---|
-| взятая на 4,5 против букв (сделано) | 4,5 | 4,5 | 2,6 |
-| затемнённая «как у них» | 7,0 | 7,0 | 1,7 |
-| осветлённая до пастели | 2,6 | 2,6 | 4,5 |
+| taken at 4.5 against the letters (done) | 4.5 | 4.5 | 2.6 |
+| darkened "as at theirs" | 7.0 | 7.0 | 1.7 |
+| lightened to a pastel | 2.6 | 2.6 | 4.5 |
 
-Второй строки не хотим: лист тонет в тёмном холсте. Третьей не хотим
-тоже: на ней не держится буква. Первая проходит везде — значит, набор
-один на обе шкуры, и чернила светлые в обеих.
+The second row we do not want: the sheet drowns in the dark canvas. The third we do
+not want either: a letter does not hold on it. The first passes everywhere — so the
+set is one for both skins, and the ink is light in both.
 
-Как получена бумага: тон умножается на долю, при которой контраст
-с чернилами **ровно 4,5**. Доля своя у каждого тона — мустард темнеет
-(0,74), слейт светлеет (1,08), — и выходит семейство, где все десять
-бумаг одинаково держат букву и различаются только тоном. Это тот же
-приём, что у них: `oklch` с одной светлотой на всю тему и разной
-насыщенностью, только посчитанный в sRGB. Доля ищется делением отрезка
-и сверху упирается в 255; если упёрлась — бумага осталась темнее нужной,
-то есть контраст только выше порога. Поэтому порог держится для любого
-цвета, а не только для наших десяти: `color=#ffffff` станет серым.
+How the paper was got: the hue is multiplied by the fraction at which the contrast
+with the ink is **exactly 4.5**. The fraction is its own for every hue — the mustard
+darkens (0.74), the slate lightens (1.08) — and what comes out is a family where all
+ten papers hold a letter equally and differ only in their hue. That is the same
+device as at theirs: `oklch` with one lightness for the whole theme and a different
+saturation, only counted in sRGB. The fraction is looked for by a bisection of the
+interval and butts into 255 from above; if it has butted in, the paper stayed darker
+than needed, that is, the contrast is only above the threshold. So the threshold
+holds for any colour rather than only for our ten: `color=#ffffff` will become grey.
 
-Второе: третье поле появилось не в `Swatch`, а отдельным типом
-`Paper extends Swatch`. У цвета узла схемы чернил нет — там текст лежит
-на бумаге холста, а не на заливке, и необязательное поле «только для
-стикера» в общем типе было бы ложью о половине его применений.
+The second: the third field appeared not in `Swatch` but as a separate type
+`Paper extends Swatch`. The colour of a node of a diagram has no ink — there the
+text lies on the paper of the canvas rather than on a fill, and an optional field
+"only for a sticky" in the common type would be a lie about half of its uses.
 
-Нашлось по дороге: ссылка внутри листка брала цвет у холста (`--link`)
-и на сплошной бумаге давала **1,4** в светлой шкуре и **1,8** в тёмной —
-то есть была нечитаема. Теперь ссылка внутри стикера берёт цвет бумаги,
-а отличает её подчёркивание, которое и так было. Подложка `код` и ограды
-кода — полупрозрачный чёрный, не зависящий от шкуры.
+Found along the way: a link inside a sheet took its colour from the canvas
+(`--link`) and on a solid paper gave **1.4** in the light skin and **1.8** in the
+dark — that is, it was unreadable. Now a link inside a sticky takes the colour of
+the paper, and what tells it apart is the underline, which was there anyway. The
+backing of `code` and the fences of code are a translucent black not depending on
+the skin.
 
-Сделано: `Paper`, `STICKY_INK`, `STICKY_CONTRAST` и расчёт бумаги
-в [`palette.ts`](../src/palette.ts); `--sfill`/`--sink` в `view.ts`;
-прямые углы, тень одной линией и `--sticky-shade`/`--sticky-code`
-в `style.css`; `STICKY_W = { min: 48, def: 240, max: 720 }` в `md.ts`;
-`w=240 h=240` в шаблоне нового стикера. Проверка контраста переписана
-на пару «бумага ↔ чернила» и зовёт ту самую `stickySwatch`, которой
-красит листки приложение. Тестов стало 376.
+Done: `Paper`, `STICKY_INK`, `STICKY_CONTRAST` and the counting of the paper in
+[`palette.ts`](../src/palette.ts); `--sfill`/`--sink` in `view.ts`; the square
+corners, the shadow of one line and `--sticky-shade`/`--sticky-code` in `style.css`;
+`STICKY_W = { min: 48, def: 240, max: 720 }` in `md.ts`; `w=240 h=240` in the
+template of a new sticky. The check of the contrast is rewritten onto the pair "the
+paper ↔ the ink" and calls that very `stickySwatch` the application paints the
+sheets with. The tests became 376.
 
-### Шаг 3. Автоподбор кегля — **сделано**
+### Step 3. The automatic fitting of the type — **done**
 
-Новый модуль `src/layout/fit.ts` — чистая арифметика, как `gesture.ts`:
+A new module `src/layout/fit.ts` — pure arithmetic, like `gesture.ts`:
 
 ```ts
-/** Лестница кеглей стикера: кегль и интерлиньяж. */
+/** The ladder of the types of a sticky: the type and the leading. */
 export const STEPS = [
 	{ fs: 27, lh: 36 },
 	{ fs: 21, lh: 28 },
@@ -487,480 +501,499 @@ export const STEPS = [
 ]
 ```
 
-Первая, вторая и четвёртая ступени померены у них; третья — наша, вставлена
-по тому же отношению 1,33, потому что шаг с 21 сразу на 13 на глаз слишком
-велик. Это надо пометить в коде комментарием, а не выдавать за замер.
+The first, the second and the fourth steps are measured at theirs; the third is
+ours, inserted by the same ratio of 1.33, because a step from 21 straight to 13 is
+too large to the eye. That has to be marked in the code by a comment rather than
+passed off as a measurement.
 
-Функция выбирает **наибольшую ступень, при которой обёрнутый текст влезает
-в коробку**. Обёртку считает не она: сколько строк займёт текст, знает только
-браузер, и у нас для этого уже есть замер в `view`. Значит, `fit.ts` получает
-замерщика параметром — и остаётся проверяемым числами без браузера, а `view`
-остаётся единственным местом, которое трогает DOM.
+The function chooses **the largest step at which the wrapped text fits the box**.
+The wrapping is not counted by it: how many lines the text will take is known only
+by the browser, and we have a measurement in `view` for that already. So `fit.ts`
+gets the measurer as a parameter — and stays checkable by numbers with no browser,
+while `view` stays the only place that touches the DOM.
 
-**Сделано, и своя лестница не понадобилась.** Шаг 1 принёс из их кода всю
-шкалу целиком, поэтому `fit.ts` не заводит `STEPS`, а берёт ступени из
-`STICKY_SIZES`: 27 · 21 · 18 · 15 · 13. Придуманная ступень 17/22 из плана
-выше не нужна — на её месте стоит померенная 18/24, а между 21 и 13 есть
-ещё и 15/20.
+**Done, and a ladder of our own was not needed.** Step 1 brought the whole scale out
+of their code, so `fit.ts` does not start a `STEPS` but takes the steps out of
+`STICKY_SIZES`: 27 · 21 · 18 · 15 · 13. The invented step 17/22 out of the plan
+above is not needed — in its place stands the measured 18/24, and between 21 and 13
+there is a 15/20 too.
 
-Потолок подбора — 27, а не 36: у них новый листок набран `l1`, и оттуда
-спускается. Крупнее — только рукой, записью `size=`.
+The ceiling of the fitting is 27 rather than 36: at theirs a new sheet is set in
+`l1`, and it goes down from there. Larger is only by hand, by a record `size=`.
 
-Подбор включается, только если у листка **есть коробка** (`h=`) и кегль
-не выбран рукой. Без коробки подбирать не из чего: высота такого листка
-и так по тексту, любая ступень «влезет», и лист из одного слова набрался бы
-заголовком. Новый стикер коробку получает всегда (шаг 2), так что правило
-касается только листков, написанных руками без `h=`.
+The fitting switches on only if the sheet **has a box** (`h=`) and the type is not
+chosen by hand. With no box there is nothing to fit out of: the height of such a
+sheet is by its text anyway, any step "will fit", and a sheet of one word would be
+set as a heading. A new sticky always gets a box (step 2), so the rule concerns only
+sheets written by hand with no `h=`.
 
-Перебор идёт сверху вниз, а не делением отрезка: ступеней пять, первая же
-подошедшая прекращает поиск, и короткому тексту хватает одного замера —
-деление отрезка стоило бы трёх всегда. Пол не меряется вовсе: не подошла
-ни одна ступень над ним — значит, он.
+The run goes from the top down rather than by a bisection: there are five steps, the
+first one that suits ends the search, and a short text is enough with one
+measurement — a bisection would cost three always. The floor is not measured at all:
+if not one step above it suited, then it is the one.
 
-Проверка на живом холсте по их же таблице из раздела 4, та же коробка
+A check on a live canvas by their own table out of section 4, the same box of
 240 × 240:
 
-| символов | у них | у нас |
+| characters | at theirs | at ours |
 |---:|---|---|
 | 6 | 27 / 36, 240 × 240 | **27 / 36**, 240 × 240 |
 | 84 | 21 / 28, 240 × 240 | **21 / 28**, 240 × 240 |
 | 296 | 13 / 16, 240 × 240 | **13 / 16**, 240 × 240 |
 | 584 | 13 / 16, 240 × 355 | 13 / 16, 240 × **344** |
-| 876 | 13 / 16, 240 × 499 | 13 / 16, 240 × **504** (после шага 4) |
+| 876 | 13 / 16, 240 × 499 | 13 / 16, 240 × **504** (after step 4) |
 
-Три первые строки сошлись знак в знак. Четвёртая расходится на 11 пикселей,
-пятая на 5 — это наши поля 12 против их 14 и другое начертание, а не другое
-правило. (Пятая строка померена уже после шага 4: до него коробка упиралась
-в потолок 400 и текст обрезался.)
+The first three rows agreed to the character. The fourth diverges by 11 pixels, the
+fifth by 5 — that is our padding of 12 against their 14 and a different typeface
+rather than a different rule. (The fifth row was measured after step 4 already:
+before it the box butted into the ceiling of 400 and the text was cut off.)
 
-**Правка.** Кегль пересчитывается при выходе из правки, а не на каждую
-букву: перекладывать холст на каждое нажатие значило бы двигать узел
-под курсором. Но пока правят, листок не должен прятать набранное — высоту
-узлам выставляет замер инлайном, а у листка поверх этого `overflow: hidden`,
-и вдвоём они обрезали бы текст прямо под пальцами. Поэтому в правке высоту
-держит сам текст, а коробка из файла остаётся нижней границей; по выходе
-кегль спускается на подошедшую ступень.
+**The editing.** The type is recomputed at the exit from an edit rather than at
+every letter: to relay the canvas at every press would mean moving the node under
+the cursor. But while one is editing, the sheet must not hide what is typed — the
+height is set on the nodes by the measurement inline, and at a sheet there is an
+`overflow: hidden` on top of that, and together they would cut the text off right
+under one's fingers. So in an edit the height is held by the text itself, and the box
+out of the file stays a lower boundary; at the exit the type goes down to the step
+that suits.
 
-**Найдено по дороге, и это чинилось отдельно.** Правка дописывала в файл
-подписи кнопок. Внутри узла, кроме текста, лежат настоящие элементы —
-кружок сворачивания у родителя карты и «показать целиком» у листка, — оба
-помечены `contenteditable=false`, и править их нельзя. Но текст в модель
-забирался через `el.textContent`, а он берёт и их: CSS, который прячет
-«показать целиком», на `textContent` не влияет никак. Померено на живом
-холсте: правка родителя карты давала `"Корень другой−"`, правка листка —
-`"Новый текст листкапоказать целиком"`. Теперь текст собирается в обход
-всего, что помечено «нельзя править», — по тому же правилу, по которому
-эти элементы и помечены. Ошибка не из этого шага и не из двух предыдущих:
-`endEdit` читал `textContent` и до них, — но наткнуться на неё удалось
-именно здесь, когда листок стал коробкой с обрезом.
+**Found along the way, and that was fixed separately.** An edit appended the captions
+of the buttons into the file. Inside a node, besides the text, lie real elements —
+the circle of the folding at a parent of a map and the "show it whole" at a sheet —
+and both are marked `contenteditable=false` and must not be edited. But the text was
+taken into the model through `el.textContent`, and that takes them too: the CSS that
+hides the "show it whole" does not affect `textContent` in any way. Measured on a
+live canvas: an edit of a parent of a map gave `"Another root−"`, an edit of a sheet
+`"The new text of a sheetshow it whole"`. Now the text is gathered bypassing
+everything marked "must not be edited" — by the same rule those elements are marked
+by. The error is not out of this step and not out of the two previous ones:
+`endEdit` read `textContent` before them too — but running into it happened exactly
+here, when a sheet became a box with a cut-off.
 
-Сделано: [`src/layout/fit.ts`](../src/layout/fit.ts) (чистая арифметика,
-замерщик параметром), `fitStickies` в `view.ts` между сбросом размеров
-и замером, правило правки в `style.css`, `editedText` в `app.ts`,
-[`test/fit.test.ts`](../test/fit.test.ts) на поддельном замерщике. Тестов
-стало 381; правка проверена на холсте — тестов на неё нет, потому что
-тестов с DOM в проекте нет вовсе.
+Done: [`src/layout/fit.ts`](../src/layout/fit.ts) (pure arithmetic, the measurer as
+a parameter), `fitStickies` in `view.ts` between the reset of the sizes and the
+measurement, the rule of the editing in `style.css`, `editedText` in `app.ts`,
+[`test/fit.test.ts`](../test/fit.test.ts) on a fake measurer. The tests became 381;
+the editing was checked on the canvas — there are no tests for it, because there are
+no tests with a DOM in the project at all.
 
-### Шаг 4. Рост вниз после пола — **сделано**
+### Step 4. The growth downwards past the floor — **done**
 
-Когда и на `13 / 16` текст не влез, высота растёт — по их правилу, шагами
-строки. Это заменяет сегодняшний обрыв на 400 и всплывающее окно; предел
-всё равно нужен, но его роль меняется: не «обрезать», а «дальше не растём».
-Предлагаю оставить 400 × 4 = 1600 как потолок и сказать об этом в
+When the text has not fitted even at `13 / 16`, the height grows — by their rule, in
+steps of a line. That replaces the present cut-off at 400 and the popup window; a
+limit is needed anyway, but its role changes: not "cut off" but "we grow no
+further". I propose leaving 400 × 4 = 1600 as the ceiling and saying so in
 `STICKY_MAX_H`.
 
-**Сделано, и шагами строки оказался не код, а арифметика.** Высота листка —
-это поля плюс целое число строк, другой она и быть не может: ничего
-округлять не пришлось, рост сам идёт по 16 пикселей. Померено на холсте
-при 13 / 16 и коробке 240 × 240:
+**Done, and the steps of a line turned out to be not code but arithmetic.** The
+height of a sheet is the padding plus a whole number of lines, and it cannot be
+anything else: nothing had to be rounded, and the growth goes by 16 pixels by itself.
+Measured on the canvas at 13 / 16 and a box of 240 × 240:
 
-| знаков | высота | это поля + строк |
+| characters | the height | that is the padding + lines |
 |---:|---:|---|
-| 300 | 240 | коробка, текст в неё влез |
+| 300 | 240 | the box, the text fitted it |
 | 400 | 248 | 24 + 14 × 16 |
 | 500 | 296 | 24 + 17 × 16 |
-| 700 | 408 | 24 + 24 × 16 — прежний потолок пройден |
+| 700 | 408 | 24 + 24 × 16 — the former ceiling is passed |
 | 1200 | 664 | 24 + 40 × 16 |
-| 3000 | 1600 | потолок, дальше во всплывающем окне |
+| 3000 | 1600 | the ceiling, further on in a popup window |
 
-**Потолков стало два, и это не оплошность.** 1600 — для текста самого
-листка; для листка со встроенным документом остались прежние 400
-(`STICKY_EMBED_MAX_H`). Встроенный документ — не текст листка, а его
-предпросмотр: он живёт в своём файле, открывается по нажатию и бывает
-на сотню строк. Ровно этим предел и был оправдан с самого начала —
-«один стикер накрыл бы собой всю доску», — и для предпросмотра это
-рассуждение никуда не делось, а для собственного текста оно отпало:
-текст листка больше негде прочесть. Проверено на холсте: встроенный
-документ в 60 строк встаёт на 400 с обрезом, при содержимом в 2024
-пикселя.
+**There came to be two ceilings, and that is not an oversight.** 1600 is for the
+text of the sheet itself; for a sheet with an embedded document the former 400 stayed
+(`STICKY_EMBED_MAX_H`). An embedded document is not the text of the sheet but its
+preview: it lives in a file of its own, opens at a press and is sometimes a hundred
+lines long. That is exactly what the limit was justified by from the very beginning —
+"one sticky would cover the whole board" — and for a preview that reasoning has not
+gone anywhere, while for its own text it fell away: there is nowhere else to read the
+text of a sheet. Checked on the canvas: an embedded document of 60 lines stands at
+400 with a cut-off, with contents of 2024 pixels.
 
-Потолок зависит от `embed=`, а порядок записей в метке свободный, поэтому
-высота зажимается **после** разбора всей метки, а не в ветке `h=`:
-`h=900 embed=yes` и `embed=yes h=900` обязаны значить одно и то же.
+The ceiling depends on `embed=`, and the order of the records in a marker is free, so
+the height is clamped **after** the parsing of the whole marker rather than in the
+`h=` branch: `h=900 embed=yes` and `embed=yes h=900` are obliged to mean one and the
+same thing.
 
-Сделано: `STICKY_MAX_H` = 1600 и `STICKY_EMBED_MAX_H` = 400
-в [`layout/sticky.ts`](../src/layout/sticky.ts), `STICKY_H.embed`
-и `clampH(n, embed)` в `md.ts`. Тестов стало 382.
+Done: `STICKY_MAX_H` = 1600 and `STICKY_EMBED_MAX_H` = 400 in
+[`layout/sticky.ts`](../src/layout/sticky.ts), `STICKY_H.embed` and
+`clampH(n, embed)` in `md.ts`. The tests became 382.
 
-### Шаг 5. Управление — **сделано**
+### Step 5. The controls — **done**
 
-- клавиша **N** и клик по холсту — создать стикер на месте клика сразу
-  в правке (у нас уже есть и рельс, и правка на месте: это связывание);
-- панель стикера получает **шаг кегля** (− `Auto` +) и **дубликат**;
-- `уже`/`шире` остаются, но меняют ширину шагом 48 от 240, а не 40 от 260
-  (48 — чтобы шаг ложился на сетку из шага 8; если сетку не трогать, то 40).
+- the key **N** and a click on the canvas — create a sticky at the place of the
+  click, at once in an edit (we have both the rail and the editing in place already:
+  this is a binding);
+- the panel of a sticky gets **a step of the type** (− `Auto` +) and **a duplicate**;
+- `narrower`/`wider` stay, but change the width by a step of 48 from 240 rather than
+  40 from 260 (48 so that the step lands on the grid out of step 8; if the grid is
+  left alone, then 40).
 
-**Клика по холсту не будет, и это не упрощение.** «Клавиша, потом клик» —
-это режим: между нажатием и щелчком приложение живёт в состоянии «сейчас
-поставим листок». Рейку инструментов мы однажды уже отвергли именно за
-режимы (шапка [`rail.ts`](../src/rail.ts)), и заводить их обратно ради
-одного типа блока нечестно. Клавише режим и не нужен: курсор на холсте
-и так известен, листок рождается под ним одним нажатием. Второй щелчок
-в их схеме нужен потому, что инструмент выбирают **мышью в рельсе** —
-курсор в этот момент не над холстом, и месту взяться неоткуда.
+**There will be no click on the canvas, and that is not a simplification.** "A key,
+then a click" is a mode: between the press and the click the application lives in the
+state of "we are about to put a sheet down". We once rejected a rail of tools
+precisely for its modes (the header of [`rail.ts`](../src/rail.ts)), and to start
+them up again for the sake of one type of block would be dishonest. A key needs no
+mode: the cursor on the canvas is known anyway, and the sheet is born under it at one
+press. The second click in their scheme is needed because the tool is chosen **with
+the mouse in the rail** — at that moment the cursor is not over the canvas, and there
+is nowhere for the place to come from.
 
-Листок ложится **серединой под курсор**: углом лист 240 × 240 уехал бы
-вправо вниз мимо того места, на которое смотрят. Померено на холсте —
-середина нового листка совпадает с мировой точкой под курсором знак
-в знак (271, 333 при курсоре в 400, 300 и зуме 0,71). С включённой
-сеткой место округляется до её шага, как при протяжке: `at=338,390` —
-это 13 × 26 и 15 × 26 (шаг сетки тогда был 26; его сменил шаг 8). Мышь после загрузки ни разу не двигали — листок
-встаёт в середину холста (замер: середина листка 681, 800 = середина
-холста в мировых).
+The sheet lands **with its middle under the cursor**: by a corner a sheet of
+240 × 240 would drive off to the right and down, past the place one is looking at.
+Measured on the canvas — the middle of a new sheet coincides with the point of the
+world under the cursor to the character (271, 333 at a cursor of 400, 300 and a zoom
+of 0.71). With the grid on the place is rounded to its step, as at a drag:
+`at=338,390` is 13 × 26 and 15 × 26 (the step of the grid then was 26; it was changed
+by step 8). If the mouse has not been moved once since the loading, the sheet stands
+in the middle of the canvas (the measurement: the middle of the sheet 681, 800 = the
+middle of the canvas in the units of the world).
 
-**Кегль — шаг, а не меню со шкалой.** Три слота `− Авто +`, как у них.
-Шагается от того кегля, который **на экране**: его мог поставить `size=`,
-а мог подобрать автоподбор, и «на ступень крупнее» значит крупнее
-видимого. Кнопка посередине показывает нынешний кегль и нажатием
-возвращает подбор. Прогон на холсте:
+**The type is a step rather than a menu with a scale.** Three slots `− Auto +`, as at
+theirs. It steps from the type that is **on the screen**: it could have been put by a
+`size=` and it could have been fitted by the automatic fitting, and "a step larger"
+means larger than what is visible. The button in the middle shows the present type
+and at a press returns the fitting. A run on the canvas:
 
-| нажатие | `size=` в файле | кегль на экране |
+| the press | the `size=` in the file | the type on the screen |
 |---|---|---|
-| — | нет | 27 (подбор) |
+| — | none | 27 (the fitting) |
 | − | 21 | 21 |
 | − − | 15 | 15 |
 | + | 18 | 18 |
-| `Авто` | нет | 27 (подбор снова) |
+| `Auto` | none | 27 (the fitting again) |
 | + | 36 | 36 |
-| + + | 36 | 36 — шкала кончилась, кнопка не портит |
+| + + | 36 | 36 — the scale has ended, the button does not spoil it |
 
-**Ширина шагом 48 ложится на пол ровно.** Прогон: 240 → `шире` 288 →
-`уже` 240 → 192 → 144 → 96 → **48**. Прежние 40 на пол не попадали
-вовсе: 80 упиралось в 48 зажимом, то есть кнопка нажималась, а число
-приходило не её. Подряд нажатые кнопки — и ширины, и кегля — сливаются
-в один шаг истории: три нажатия, один `⌘Z`, и ширина снова 240.
+**A width in steps of 48 lands on the floor exactly.** The run: 240 → `wider` 288 →
+`narrower` 240 → 192 → 144 → 96 → **48**. The former 40 did not land on the floor at
+all: 80 butted into the 48 of the clamp, that is, the button was pressed but the
+number that arrived was not its own. Buttons pressed in a row — both of the width and
+of the type — merge into one step of the history: three presses, one `⌘Z`, and the
+width is 240 again.
 
-**Дубликат — копия блока, а не узла.** У листка узел один и он же весь
-блок; копия пишется разметкой и отодвигается на их зазор 24 по обеим
-осям (замер: `at` 151,213 → 175,237, цвет, размер, кегль и текст те же).
-Заодно починился `⌘D`: он был привязан к «дублировать» с условием
-«есть выделение», а на листке не делал ничего.
+**A duplicate is a copy of the block rather than of the node.** A sheet has one node
+and it is the whole block; the copy is written as markup and moved aside by their gap
+of 24 along both axes (the measurement: `at` 151,213 → 175,237, and the colour, the
+size, the type and the text the same). Along the way `⌘D` got fixed: it was tied to
+"duplicate" with the condition "there is a selection", and on a sheet it did nothing.
 
-**Два изъяна, найденных этой проверкой, — не из шага 5, но чинить
-пришлось здесь.**
+**Two defects found by this check are not out of step 5, but they had to be fixed
+here.**
 
-1. **Правка текста не доезжала до диска.** `endEdit` клал новый текст
-   в модель и на этом заканчивался: ни `syncTextFromDoc`, ни `touch`.
-   Текст жил только в памяти — до следующей правки чего угодно ещё,
-   которая запускала запись. Замер: правка зафиксирована, в модели она
-   есть, в `localStorage` через полторы секунды прежний текст, панель
-   `.md` показывает тоже прежний. После правки: диск и панель меняются
-   сразу.
-2. **Удаление листка оставляло огрызок.** `⌫` на листке (и корзина
-   в панели) удаляли **узел**, а блок оставался: в файле `> <!-- mm:
-   kind=sticky … -->` с пустым телом, на холсте — пустая бумага, выделить
-   которую уже нечем. Теперь листок и блок кода уходят целиком — тем же
-   путём, что «удалить схему» из меню заголовка: перезаписью файла без
-   них (`serializeDoc(doc, drop)` научился списку, потому что выделить
-   и удалить можно несколько разом). Замер: шесть `⌫` подряд, блоков
-   с 11 до 5, пустых цитат в файле ноль.
+1. **An edit of the text did not reach the disk.** `endEdit` put the new text into
+   the model and ended at that: no `syncTextFromDoc`, no `touch`. The text lived only
+   in the memory — until the next edit of anything else at all, which started the
+   writing. The measurement: the edit is committed, it is in the model, in
+   `localStorage` a second and a half later the former text, and the `.md` panel
+   shows the former one too. After the fix: the disk and the panel change at once.
+2. **A deletion of a sheet left a stump.** A `⌫` on a sheet (and the bin in the
+   panel) deleted the **node**, and the block stayed: in the file a
+   `> <!-- mm: kind=sticky … -->` with an empty body, and on the canvas an empty
+   paper there is already nothing to select it with. Now a sheet and a block of code
+   go away whole — by the same path as "delete the diagram" out of the menu of a
+   heading: by a rewriting of the file without them (`serializeDoc(doc, drop)` was
+   taught a list, because selecting and deleting several at once is possible). The
+   measurement: six `⌫` in a row, the blocks from 11 down to 5, and zero empty quotes
+   in the file.
 
-Сделано: `stepSize` и `STICKY_GAP` в [`layout/sticky.ts`](../src/layout/sticky.ts),
-`STICKY_W.step` в `md.ts`, состав панели в [`panel.ts`](../src/panel.ts),
-`newSticky`, `stickyFont`, `dropBlocks` и команда `N` в `app.ts`,
-`view.stickyFontSize` — кегль, которым листок набран сейчас. Тестов
-стало 389, и один из них новый по роду: он сверяет состав панели
-с отрисовкой в `app.ts`. Так нашлась потеря — `dup` в составе был,
-а ветки для него в отрисовке не было, и на месте кнопки рисовалась
-пустота.
+Done: `stepSize` and `STICKY_GAP` in [`layout/sticky.ts`](../src/layout/sticky.ts),
+`STICKY_W.step` in `md.ts`, the composition of the panel in
+[`panel.ts`](../src/panel.ts), `newSticky`, `stickyFont`, `dropBlocks` and the command
+`N` in `app.ts`, `view.stickyFontSize` — the type a sheet is set in now. The tests
+became 389, and one of them is new in kind: it checks the composition of the panel
+against the drawing in `app.ts`. That is how a loss was found — the `dup` was in the
+composition, while there was no branch for it in the drawing, and in the place of the
+button emptiness was drawn.
 
-### Шаг 6. Мелочи, которые делают сходство — **сделано**
+### Step 6. The small things that make the likeness — **done**
 
-Прямые углы (шаг 2), прижатие текста влево вверх (уже так), белый текст
-на сплошном (шаг 2), тень одной линией снизу. Поля — **не 12/14 и не 15,
-а доля размера**: `clamp(round(w × 0.06), 4, 20)`, как в разделе 10. Это
-одна строка в раскладке и переменная `--sticky-pad`, которую ставит
-`layoutSticky`; взамен листок любого размера выглядит соразмерно.
+The square corners (step 2), the pressing of the text to the upper left (it is so
+already), the white text on the solid (step 2), the shadow as one line underneath.
+The padding is **neither 12/14 nor 15 but a fraction of the size**:
+`clamp(round(w × 0.06), 4, 20)`, as in section 10. That is one line in the layout and
+the variable `--sticky-pad`, which `layoutSticky` sets; in exchange a sheet of any
+size looks proportionate.
 
-**Из списка оставались только поля.** Прямые углы и светлые чернила
-на сплошном пришли с шагом 2, тень одной линией снизу — оттуда же,
-а текст прижат влево вверх с самого начала: это абзац, а не подпись.
+**Of the list only the padding was left.** The square corners and the light ink on
+the solid came with step 2, the shadow as one line underneath out of there too, and
+the text has been pressed to the upper left from the very beginning: it is a
+paragraph rather than a caption.
 
-**Раскладка тут ни при чём, и ставить переменную ей нельзя.** Поле —
-функция от ширины, а ширина уже лежит в стилях переменной `--sw`;
-`clamp` в CSS — это ровно «не меньше и не больше», и считает его браузер,
-как он же считает перенос слов. Главное даже не это, а порядок:
-`layoutSticky` работает **после** замера, а поле входит в замер — лист
-меряется вместе с ним, и кегль подбирается по той коробке, что остаётся
-тексту. Поле, выставленное раскладкой, опоздало бы на проход.
+**The layout has nothing to do with it, and the variable must not be set by it.** The
+padding is a function of the width, and the width lies in the styles already in the
+variable `--sw`; a `clamp` in CSS is exactly "no less and no more", and the browser
+counts it, as it counts the wrapping of words. The main thing is not even that but
+the order: `layoutSticky` works **after** the measurement, while the padding enters
+the measurement — a sheet is measured together with it, and the type is fitted by the
+box that is left to the text. A padding set by the layout would be one pass late.
 
-**Доля не округляется.** В их коде видны три числа — `.06`, `4`, `20`, —
-а округления не видно; на 240 доля даёт 14,4 пикселя, и замер на их доске
-(«≈ 15») с этим сходится: пиксель туда — это округление устройства, а не
-правило. Выдумывать своё `round` ради ровного числа значило бы записать
-в код то, чего не меряли.
+**The fraction is not rounded.** In their code three numbers are visible — `.06`, `4`,
+`20` — and no rounding is visible; at 240 the fraction gives 14.4 pixels, and the
+measurement on their board ("≈ 15") agrees with that: a pixel either way is the
+rounding of the device rather than a rule. To invent a `round` of our own for the sake
+of an even number would mean writing into the code what was not measured.
 
-Померено на холсте, поле и остающаяся тексту коробка:
+Measured on the canvas, the padding and the box left to the text:
 
-| ширина | поле | коробка текста |
+| the width | the padding | the box of the text |
 |---:|---:|---|
-| 48 (пол) | **4** | 40 — слово помещается, ради этого пол и 48 |
-| 96 | 5,76 | 84,48 |
-| 240 | **14,4** | 211,2 |
-| 333 | 19,98 | 293,04 — потолок ещё не наступил |
-| 334 | **20** | 294 — наступил, ровно там, где обещал раздел 10 |
+| 48 (the floor) | **4** | 40 — a word fits, and that is what the floor of 48 is for |
+| 96 | 5.76 | 84.48 |
+| 240 | **14.4** | 211.2 |
+| 333 | 19.98 | 293.04 — the ceiling has not come yet |
+| 334 | **20** | 294 — it has, exactly where section 10 promised |
 | 720 | 20 | 680 |
 
-**Подбор кегля от смены полей не сбился** — три точных совпадения с их
-доской держатся: 5 знаков → 27, 83 → 21, 296 → 13. Числа роста из шага 4
-сдвинулись ровно на разницу полей и остались той же арифметикой:
-400 знаков дают теперь 253 = 28,8 + 14 × 16 (было 248 = 24 + 14 × 16).
+**The fitting of the type was not knocked off by the change of the padding** — the
+three exact coincidences with their board hold: 5 characters → 27, 83 → 21, 296 → 13.
+The numbers of the growth out of step 4 shifted by exactly the difference of the
+padding and stayed the same arithmetic: 400 characters now give 253 = 28.8 + 14 × 16
+(it was 248 = 24 + 14 × 16).
 
-Подпись «показать целиком» берёт то же поле вбок: она обязана стоять
-по той кромке, что текст над ней, — проверено на обрезанном листке,
-14,4 у листка и 14,4 у подписи.
+The caption "show it whole" takes the same padding sideways: it is obliged to stand by
+the same brim as the text above it — checked on a cut-off sheet, 14.4 at the sheet and
+14.4 at the caption.
 
-Сделано: `--sticky-pad` в [`style.css`](../src/style.css), тестов 390.
+Done: `--sticky-pad` in [`style.css`](../src/style.css), 390 tests.
 
-### Шаг 7. Соседний листок по «+» — **сделано**
+### Step 7. A neighbouring sheet by the "+" — **done**
 
-Середины сторон выделенного стикера становятся точками; щелчок создаёт
-такой же листок: тот же цвет, тот же размер, зазор **24**, по той же оси,
-сразу в правке. Если место занято — шагать дальше по 24, пока
-не освободится.
+The middles of the sides of a selected sticky become dots; a click creates an
+identical sheet: the same colour, the same size, a gap of **24**, along the same axis,
+at once in an edit. If the place is taken, step on by 24 until it is free.
 
-Предпросмотр при наведении (раздел 9) оставлен за скобками, как
-и предлагалось: он стоит ещё одного прохода раскладки, а «+» без него
-полон. Кружок ⌀ 24 с «+» тоже их: у нас точка одного размера — 14
-пикселей с площадью нажатия вокруг, — и разрастаться ей незачем.
+The preview on a hover (section 9) is left out of the brackets, as was proposed: it
+costs one more pass of the layout, and the "+" is complete without it. The circle of
+⌀ 24 with a "+" is theirs too: at ours a dot is of one size — 14 pixels with an area
+of pressing around it — and it has no reason to grow.
 
-**Зон попадания делать не пришлось.** Точки на серединах сторон у нас
-уже есть: тот же слой ручек, которым карта заводит ребёнка, а схема —
-следующий шаг. Листку он был выключен, и всё различие в том, что у листка
-точка значит другое: не связь, а лист рядом. Поэтому протяжка от неё
-ничего не рисует — доска плоская (замер: протяжка на 120 пикселей,
-блоков по-прежнему один, связей ноль).
+**Zones of hitting did not have to be made.** The dots at the middles of the sides are
+there at ours already: the same layer of handles a map starts a child with and a
+diagram the next step. At a sheet it was switched off, and all the difference is that
+at a sheet a dot means something else: not a link but a sheet next door. So a drag
+from it draws nothing — the board is flat (the measurement: a drag of 120 pixels, the
+blocks are still one, the links zero).
 
-**«Такой же лист» — это цвет, ширина и кегль исходного, а высота — та,
-которую видно.** Первые три лежат в файле, и новый лист получает их как
-есть. Высота особая: её мог задать не человек, а текст, — и всё же
-в новый лист она идёт числом, потому что обещан **тот же размер**, а виден
-именно он. Ровно так же выбирает высоту клавиша `N`, когда пишет новому
-листку квадрат 240. Не переносится только тело: ни слова, ни метка
-`embed` — у соседа в теле не ссылка на документ, а слова, которые тут
-же и правят, и они сразу выделены.
+**"An identical sheet" is the colour, the width and the type of the source, and the
+height is the one that is visible.** The first three lie in the file, and the new sheet
+gets them as they are. The height is special: it could have been set not by a person
+but by the text — and still it goes into the new sheet as a number, because **the same
+size** is promised, and that is exactly the one that is visible. Exactly that is how
+the key `N` chooses the height when it writes a square of 240 for a new sheet. What is
+not carried over is only the body: not a word, not the `embed` marker — a neighbour has
+in its body not a link to a document but words that are edited right there, and they
+are selected at once.
 
-Четыре стороны от листка 240 × 240 в начале координат:
+The four sides from a sheet of 240 × 240 at the origin:
 
-| сторона | `at` нового | что проверено |
+| the side | the `at` of the new one | what was checked |
 |---|---|---|
-| вправо | `264,0` | 240 + 24 |
-| влево | `-264,0` | лист кладут за **его** ширину |
-| вниз | `0,264` | |
-| вверх | `0,-264` | за его же высоту: снизу остаётся ровно зазор |
+| to the right | `264,0` | 240 + 24 |
+| to the left | `-264,0` | a sheet is put down by **its own** width |
+| downwards | `0,264` | |
+| upwards | `0,-264` | by its own height: underneath exactly the gap is left |
 
-**Зазор — ровно 24, и это замерено на экране, а не выведено из `at`.**
-Между кромками соседей 48 экранных пикселей при зуме 2, то есть 24
-мировых; верх и низ у обоих совпадают знак в знак.
+**The gap is exactly 24, and that is measured on the screen rather than derived from
+the `at`.** Between the brims of the neighbours there are 48 pixels of the screen at a
+zoom of 2, that is, 24 of the world; the tops and the bottoms of both coincide to the
+character.
 
-**Вытянутый текстом лист отодвигает соседа от видимой кромки.** Листок
-`h=240`, который текст растянул до 605:
+**A sheet stretched by its text moves a neighbour away from the visible brim.** A sheet
+with `h=240` that the text stretched to 605:
 
-| сторона | `at` нового | `h=` у нового | зазор на экране |
+| the side | the `at` of the new one | the `h=` of the new one | the gap on the screen |
 |---|---|---|---|
-| вниз | `0,629` | 605 | 24,01 |
-| вверх | `0,-629` | 605 | 24,01 |
+| downwards | `0,629` | 605 | 24.01 |
+| upwards | `0,-629` | 605 | 24.01 |
 
-Сотая — это зум 1,874, а не ошибка правила: 629 = 605 + 24.
+The hundredth is the zoom of 1.874 rather than an error of the rule: 629 = 605 + 24.
 
-**Занято — это и «ближе, чем зазор».** Их код говорит только «не кладёт
-поверх чужого»; этого мало — лист, вставший кромка в кромку, выглядит
-ошибкой, а не соседством. Выбор наш, и он же держит ряд ровным. Прогон:
-«+» вправо три раза подряд **от одного и того же** листка —
+**"Taken" is also "closer than the gap".** Their code says only "it does not put one
+over somebody else's"; that is not enough — a sheet standing brim to brim looks like an
+error rather than like neighbourhood. The choice is ours, and it is also what keeps the
+row even. The run: a "+" to the right three times in a row **from one and the same**
+sheet —
 
-| нажатие | `at` нового |
+| the press | the `at` of the new one |
 |---|---|
-| первое | `264,0` |
-| второе | `528,0` |
-| третье | `792,0` |
+| the first | `264,0` |
+| the second | `528,0` |
+| the third | `792,0` |
 
-— то есть каждый следующий встаёт ровно через «ширина плюс зазор»
-за последним, а не вплотную к нему. Шаг поиска при этом сам зазор, 24,
-а не ширина листка: искать надо ближайшее свободное **место**, а не
-ближайшую свободную клетку. Попыток, как у них, сорок пять; если заняты
-все, листок встаёт на последнее проверенное место — нажатие без ответа
-было бы хуже.
+— that is, every next one stands exactly "the width plus the gap" past the last rather
+than right up against it. The step of the search at that is the gap itself, 24, rather
+than the width of a sheet: what has to be looked for is the nearest free **place**
+rather than the nearest free cell. The attempts, as at theirs, are forty-five; if all
+are taken, the sheet stands at the last place checked — a press with no answer would be
+worse.
 
-**Точка держит экранный размер.** Матрица зумов, между сменой камеры
-и замером — пауза:
+**A dot keeps the size of the screen.** A matrix of zooms, with a pause between a change
+of the camera and the measurement:
 
-| зум | точка на экране | отклонение от середины кромки | вынос в мировых |
+| the zoom | the dot on the screen | the deviation from the middle of the brim | the stand-off in the units of the world |
 |---|---|---|---|
-| 0,3 | 14 | 0 | 57,3 |
+| 0.3 | 14 | 0 | 57.3 |
 | 1 | 14 | 0 | 20 |
 | 2 | 14 | 0 | 12 |
 | 4 | 14 | 0 | 8 |
 
-Вынос считается `FOLD_OUT + HANDLE_GAP / z` и потому в мировых разный,
-а на экране — тот же; это не от шага 7, так ведут себя все ручки.
-Щелчок по «+» при зуме 0,3 создаёт соседа там же, в `264,0`, и камера
-с места не трогается: соседа не показывают заново, его кладут рядом.
+The stand-off is counted as `FOLD_OUT + HANDLE_GAP / z` and is therefore different in
+the units of the world, while on the screen it is the same; that is not out of step 7,
+all the handles behave so. A click on the "+" at a zoom of 0.3 creates a neighbour in
+the same place, at `264,0`, and the camera does not stir: a neighbour is not shown
+anew, it is put down next door.
 
-**Изъян, найденный этой проверкой, — не из шага 7, но чинить пришлось
-здесь.** Замер в `view.measure` прибавлял к ширине **любого** узла
-пиксель: `offsetWidth` целочислен и усекает дробь, и без запаса текст
-обрезался бы на перенос. Листку этот запас не нужен — его ширину задаёт
-`--sw` и держит `max-width`, то есть она не меряется, а объявлена. Зато
-лишний пиксель сдвигал кромку, а на кромке листка стоит слишком многое:
-первый же прогон ряда дал `552` вместо `528` — поиск отъехал на целый
-шаг, потому что сосед мерился на пиксель шире, чем нарисован. Теперь
-листок меряется ровно; заодно встали симметрично и сами точки — до этого
-правая стояла на пиксель дальше левой.
+**The defect found by this check is not out of step 7, but it had to be fixed here.**
+The measurement in `view.measure` added a pixel to the width of **any** node:
+`offsetWidth` is integral and truncates the fraction, and with no margin the text would
+be cut off onto a wrap. A sheet does not need that margin — its width is set by `--sw`
+and held by `max-width`, that is, it is not measured but declared. But the superfluous
+pixel shifted the brim, and too much stands on the brim of a sheet: the very first run
+of a row gave `552` instead of `528` — the search drove off by a whole step, because a
+neighbour was measured a pixel wider than it is drawn. Now a sheet is measured exactly;
+along the way the dots themselves stood symmetrically too — before that the right one
+stood a pixel farther than the left.
 
-Сделано: `STICKY_TRIES`, `StickySide` и `stickySpot` в
-[`layout/sticky.ts`](../src/layout/sticky.ts) — поиск места чистой
-арифметикой, без холста; `newStickyBeside` в `app.ts`; ручки листку
-в `syncSelection` и `view.showHandles`. Тестов стало 395.
+Done: `STICKY_TRIES`, `StickySide` and `stickySpot` in
+[`layout/sticky.ts`](../src/layout/sticky.ts) — the search for a place by pure
+arithmetic, with no canvas; `newStickyBeside` in `app.ts`; the handles for a sheet in
+`syncSelection` and `view.showHandles`. The tests became 395.
 
-### Шаг 8. Сетка: 26 → 24 — **сделано**
+### Step 8. The grid: 26 → 24 — **done**
 
-Прилипание и направляющие у нас есть и сделаны не хуже (раздел 7); строить
-было нечего. Трогать стоило одно число.
+The snapping and the guides we have and they are made no worse (section 7); there was
+nothing to build. One number was worth touching.
 
-Шаг сетки был 26, и он ни с чем не был связан: стикер 260 на него попадал,
-а 240, 24 и ±48 из шага 5 — нет. Стало **24** (крупная точка каждые 48 или
-мелкая каждые 12, как у них), и на сетку встали разом: размер стикера 240,
-зазор до соседа 24, шаг кнопок «уже / шире» 48, пол ширины 48 и потолок 720.
+The step of the grid was 26, and it was tied to nothing: a sticky of 260 landed on it,
+while the 240, the 24 and the ±48 out of step 5 did not. It became **24** (a large dot
+every 48 or a small one every 12, as at theirs), and on the grid there stood at once:
+the size of a sticky of 240, the gap to a neighbour of 24, the step of the buttons
+"narrower / wider" of 48, the floor of the width of 48 and the ceiling of 720.
 
-**Одна строка в [`view.ts:61`](../src/view.ts:61)** — и всё, что от неё
-зависит, поехало вместе: точки на фоне, прилипание, шаг `⌥⇧`+стрелки
-и округление места для нового листка. Это не удача, а то, как в коде
-записано: число объявлено один раз, и прилипание берёт его оттуда же,
-откуда рисуются точки.
+**One line in [`view.ts:61`](../src/view.ts:61)** — and everything that depends on it
+travelled along: the dots in the background, the snapping, the step of ⌥⇧+an arrow and
+the rounding of the place for a new sheet. That is not luck but how it is written down
+in the code: the number is declared once, and the snapping takes it from the same place
+the dots are drawn from.
 
-Померено на холсте при зуме 2:
+Measured on the canvas at a zoom of 2:
 
-| что | замер |
+| what | the measurement |
 |---|---|
-| точки на фоне | `background-size: 48px` = 24 мировых; сдвиг на полшага (171 при камере 195) — точка стоит в середине клетки |
-| прилипание | мимо точки на 1 и на 2 — листок садится на `48,24`; мимо на 3 — остаётся где поставили |
-| допуск | 4 экранных пикселя, то есть 2 мировых на этом зуме — тот же, что был |
-| `N` при включённой сетке | `at=48,-168` — обе кратны 24 |
-| `⌥⇧`+стрелка | сосед уехал с 123 на 99, 75, 51 — ровно по 24 за нажатие |
+| the dots in the background | `background-size: 48px` = 24 of the world; a shift of half a step (171 at a camera of 195) — the dot stands in the middle of the cell |
+| the snapping | past a dot by 1 and by 2 — the sheet sits down at `48,24`; past it by 3 — it stays where it was put |
+| the tolerance | 4 pixels of the screen, that is, 2 of the world at this zoom — the same as it was |
+| an `N` with the grid on | `at=48,-168` — both are multiples of 24 |
+| ⌥⇧+an arrow | the neighbour drove off from 123 to 99, 75, 51 — by exactly 24 per press |
 
-**И главное — то, ради чего шаг затевался.** Листок, посаженный на точку,
-стоит на сетке целиком, всеми четырьмя кромками: `at=48,24`, правая 288,
-нижняя 264. Сосед, созданный «плюсом», встаёт на `312,24` — правая 552,
-нижняя 264. На прежних 26 на сетку не ложилась ни одна из этих кромок,
-кроме левой и верхней.
+**And the main thing is what the step was begun for.** A sheet sat down on a dot stands
+on the grid whole, with all four of its brims: `at=48,24`, the right one 288, the bottom
+one 264. A neighbour created by the plus stands at `312,24` — the right one 552, the
+bottom one 264. At the former 26 not one of these brims landed on the grid except the
+left and the top.
 
-**Чужие файлы шаг не переписывает.** Прежние `at=`, отмеренные по 26,
-остаются как есть: сетка — магнит, а не решётка, и число меняет только то,
-куда притянет следующая протяжка. Проверено заодно: документ, на котором
-шли все замеры шагов 7 и 8, вернулся из них байт в байт — пять листков
-с зазором 40 так и стоят с зазором 40.
+**The step does not rewrite other people's files.** The former `at=`, measured out by
+26, stay as they are: the grid is a magnet rather than a lattice, and the number changes
+only where the next drag will pull. Checked along the way: the document all the
+measurements of steps 7 and 8 went on came back from them byte for byte — five sheets
+with a gap of 40 still stand with a gap of 40.
 
-Допуск 7 против их 10 так и оставлен: он выбран под нашу сетку, и менять
-его вслепую — это менять ощущение переноса ради чужого числа.
+The tolerance of 7 against their 10 was left as it was: it is chosen for our grid, and to
+change it blindly is to change the feel of a drag for the sake of somebody else's number.
 
-Сделано: `GRID = 24` в [`view.ts`](../src/view.ts) с объяснением, откуда
-число; тесты прилипания переведены на настоящий шаг — прежние 26 стояли
-в них как данные и после смены читались бы загадкой; в `sticky.test.ts`
-появился тест, который сводит числа вместе: шаг сетки читается из `view.ts`
-текстом (импортировать нельзя — он тянет DOM) и сверяется с зазором
-до соседа, полом, потолком, умолчанием и шагом ширины. Тестов стало 396.
+Done: `GRID = 24` in [`view.ts`](../src/view.ts) with an explanation of where the number
+comes from; the tests of the snapping are moved onto the real step — the former 26 stood
+in them as data and after the change would read as a riddle; a test appeared in
+`sticky.test.ts` that brings the numbers together: the step of the grid is read out of
+`view.ts` as text (importing is impossible — it drags in the DOM) and is checked against
+the gap to a neighbour, the floor, the ceiling, the default and the step of the width.
+The tests became 396.
 
-### Шаг 9. Размер за угол — **сделано**
+### Step 9. The size by a corner — **done**
 
-Размер листка менялся только кнопками панели, шагом 48 по ширине, а высота
-была следствием текста. Углов, за которые тянут, не было вовсе — при том,
-что у них это основной способ (раздел 8).
+The size of a sheet was changed only by the buttons of the panel, in steps of 48 in
+width, and the height was a consequence of the text. There were no corners to pull at
+all — for all that at theirs it is the main way (section 8).
 
-Правило вынесено в `sizeByCorner` ([layout/sticky.ts](../src/layout/sticky.ts))
-и целиком повторяет замеры: тянут один угол, противоположный стоит,
-пропорции свободны, пол 48 × 48, потолки — те же, которыми формат ограничивает
-`w=` и `h=` (720, 1600, у встроенного документа 400). Округляется **сторона**,
-а не точка: подвижный край считается от неподвижного, иначе дробь от зума
-сдвигала бы и ту кромку, которой человек не касался.
+The rule is taken out into `sizeByCorner`
+([layout/sticky.ts](../src/layout/sticky.ts)) and wholly repeats the measurements: one
+corner is pulled, the opposite one stands, the proportions are free, the floor is
+48 × 48, and the ceilings are the same ones the format limits `w=` and `h=` with (720,
+1600, at an embedded document 400). What is rounded is **the side** rather than the
+point: the moving edge is counted from the immovable one, otherwise a fraction of the
+zoom would shift the brim the person did not touch too.
 
-Ручки — четыре кружка на углах выделенного листка, `.mm-grip`
-в [style.css](../src/style.css): пустые, в обводке, меньше «плюса» и с курсором
-по оси угла. Пустые намеренно — «плюс» занят созданием соседа по серединам
-сторон (раздел 9), и две разные кнопки на одном листе обязаны выглядеть
-по-разному. Порога протяжки у ручки нет: кнопка это ручка размера или ничего,
-и клик без движения даёт тот же размер, что был, то есть ничего не меняет.
+The handles are four circles at the corners of a selected sheet, `.mm-grip` in
+[style.css](../src/style.css): empty, in an outline, smaller than the "plus" and with a
+cursor along the axis of the corner. Empty deliberately — the "plus" is taken by the
+creating of a neighbour at the middles of the sides (section 9), and two different
+buttons on one sheet are obliged to look different. A handle has no threshold of a drag:
+a button is either a handle of the size or nothing, and a click with no movement gives
+the same size as there was, that is, changes nothing.
 
-Померено на живом холсте (лист 240 × 240 на `at=0,0`, зум 2):
+Measured on a live canvas (a sheet of 240 × 240 at `at=0,0`, a zoom of 2):
 
-| что делали | что вышло |
+| what was done | what came out |
 |---|---|
-| правый нижний угол на `+100, +40` | 340 × 280, `at` не сдвинулся |
-| его же далеко влево-вверх | 48 × 48, `at` не сдвинулся, кегль 27 → 15 |
-| левый верхний на `−200, −100` | `at=-200,-100`, 248 × 148, правый нижний угол остался в `48,48` |
-| в файле после растяжки | `at=-200,-100 w=248 h=148` — ровно то, что видно |
-| сетка включена, угол на `+25, +15` | 264 × 264: угол встал на точку шага 24 |
-| то же с <kbd>⌥</kbd> | 289 × 279 — ровно под курсором |
+| the lower right corner by `+100, +40` | 340 × 280, the `at` did not shift |
+| the same one far to the upper left | 48 × 48, the `at` did not shift, the type 27 → 15 |
+| the upper left one by `−200, −100` | `at=-200,-100`, 248 × 148, the lower right corner stayed at `48,48` |
+| in the file after the stretching | `at=-200,-100 w=248 h=148` — exactly what is visible |
+| the grid on, the corner by `+25, +15` | 264 × 264: the corner stood on a dot of the step of 24 |
+| the same with <kbd>⌥</kbd> | 289 × 279 — exactly under the cursor |
 
-Четыре теста в `sticky.test.ts`: четыре угла, пол, потолки (включая
-встроенный документ) и дробь зума. Тестов стало 413.
+Four tests in `sticky.test.ts`: the four corners, the floor, the ceilings (the embedded
+document included) and the fraction of the zoom. The tests became 413.
 
-### Шаг 10. Предпросмотр соседа при наведении — **сделано**
+### Step 10. The preview of a neighbour on a hover — **done**
 
-Последнее, чего не хватало разделу 9: пока курсор на «плюсе», будущий лист
-виден на холсте. У них это не призрак и не полупрозрачная подсказка — лист
-в полную силу на своём будущем месте, и первое время его принимаешь
-за уже созданный.
+The last thing section 9 lacked: while the cursor is on the plus, the future sheet is
+visible on the canvas. At theirs it is not a ghost and not a translucent hint — a sheet
+at full strength in its own future place, and for a while one takes it for one already
+created.
 
-Показывается тот же `.mm-node[data-kind="sticky"]`, и вид ему достаётся
-не похожими значениями, а теми же самыми: `--sfill`, `--sink`, `--sfs`
-и `--slh` читаются с элемента исходного листка, где их оставили `syncDom`
-и подбор кегля. Разойтись предпросмотру с настоящим листом нечем — свойства
-одни. Место тоже одно: `nextSheet` в `app.ts` зовут и показ, и создание,
-а `stickySpot` зовётся ровно из неё одной — это закреплено тестом, который
-читает `app.ts` текстом и считает вызовы.
+What is shown is the same `.mm-node[data-kind="sticky"]`, and its look comes to it not
+by similar values but by the very same ones: `--sfill`, `--sink`, `--sfs` and `--slh`
+are read off the element of the source sheet, where `syncDom` and the fitting of the
+type left them. The preview has nothing to diverge from the real sheet with — the
+properties are one. The place is one too: `nextSheet` in `app.ts` is called by both the
+showing and the creating, and `stickySpot` is called from exactly that one function —
+which is fixed by a test that reads `app.ts` as text and counts the calls.
 
-Показ нужен именно потому, что место соседа считается не по прямой от
-кромки: занятое оно обходит шагами до 45 раз, и без показа нажатие кладёт
-лист не туда, куда смотрят. Проверено на двух листках, где правое место
-занято:
+The showing is needed precisely because the place of a neighbour is counted not along a
+straight line from the brim: a taken one it goes round in steps up to 45 times, and with
+no showing a press puts a sheet not where one is looking. Checked on two sheets where the
+place on the right is taken:
 
-| что делали | что вышло |
+| what was done | what came out |
 |---|---|
-| навели на «+» справа (место занято соседом) | показ в `528,0` — перешагнул занятое `264,0` |
-| навели на «+» снизу (место свободно) | показ в `0,264`, 240 × 240 |
-| нажали по тому же «+» | создан лист `at=0,264 w=240 h=240` — ровно там, где показ |
-| заливка и кегль показа | `rgb(102,117,91)` и 27 px — ровно те же, что у исходного |
-| увели курсор | показ исчез; документ за всё время — те же два блока |
+| hovered over the "+" on the right (the place taken by a neighbour) | the showing at `528,0` — it stepped over the taken `264,0` |
+| hovered over the "+" below (the place is free) | the showing at `0,264`, 240 × 240 |
+| pressed that same "+" | a sheet created at `at=0,264 w=240 h=240` — exactly where the showing was |
+| the fill and the type of the showing | `rgb(102,117,91)` and 27 px — exactly the same as at the source |
+| took the cursor away | the showing vanished; the document all the while was the same two blocks |
 
-Пальцем показа нет: у касания наведения не бывает, и мигать листом
-за мгновение до настоящего незачем. Отличие от них одно и намеренное:
-у показа нет тени. Тень у листка означает «лежит сверху», а этот ещё
-нигде не лежит — и это единственное, чем он отличается от настоящего.
+With a finger there is no showing: a touch has no hover, and there is no point in
+flashing a sheet an instant before the real one. The difference from theirs is one and
+it is deliberate: the showing has no shadow. A shadow at a sheet means "it lies on top",
+and this one lies nowhere yet — and that is the only thing it differs from a real one by.
 
-Этим план кончается: десять шагов — восемь исходных и два дописанных
-по разделам 8 и 9.
+With this the plan ends: ten steps — eight original ones and two added by sections 8
+and 9.
 
 ---
 
-## Чего не берём
+## What we are not taking
 
-- **Автор на листке** — у нас нет учётных записей, и имя брать неоткуда.
-- **Комментарии, упоминания, реакции** (`:marks`) — это совместная работа,
-  а она в проекте вынесена за скобки с самого начала.
-- **Канвас 2d для рисования содержимого** — у нас DOM, и в случае стикера
-  это прямая выгода: правку текста, перенос слов и разметку внутри листка
-  браузер делает сам. Их схема «рисуем сами, правим в DOM» — это то, к чему
-  они пришли от канваса; нам от неё нужна только вторая половина, и она есть.
-- **oklch в палитре** — красиво и правильно, но у нас палитра в hex и
-  проверка контраста разбирает hex. Переписывать обе ради тона не стоит;
-  держать равную светлоту можно и подбором значений.
+- **The author on a sheet** — we have no accounts, and there is nowhere to take a name
+  from.
+- **The comments, the mentions, the reactions** (`:marks`) — that is collaborative work,
+  and it has been left out of the brackets in the project from the very beginning.
+- **A 2d canvas for drawing the contents** — we have the DOM, and in the case of a
+  sticky that is a direct benefit: the editing of the text, the wrapping of words and the
+  markup inside a sheet are done by the browser itself. Their scheme of "we draw
+  ourselves, we edit in the DOM" is what they arrived at from the canvas; of it we need
+  only the second half, and it is there.
+- **oklch in the palette** — beautiful and right, but our palette is in hex and the check
+  of the contrast parses hex. Rewriting both for the sake of a hue is not worth it;
+  keeping an equal lightness is possible by a fitting of the values too.
