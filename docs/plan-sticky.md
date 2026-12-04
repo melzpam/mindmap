@@ -1,433 +1,431 @@
-# Стикеры: проект — СДЕЛАНО
+# Stickies: the project — DONE
 
-> **Все семь пунктов закрыты** — это видно в сводке ниже, где у каждого стоит
-> своя отметка, в том числе два «сделано, иначе». В коде стикер — вид
-> в `BlockKind`, его предлагает рельс, и цвет его чернил на тёплой заливке
-> живёт отдельным токеном `--sticky-ink`. «Порядок работ» в конце оставлен
-> как запись о том, почему делали именно в таком порядке.
+> **All seven items are closed** — that is visible in the summary below, where each one
+> carries its own mark, two "done, differently" among them. In the code a sticky is a kind
+> in `BlockKind`, the rail offers it, and the colour of its ink on a warm fill lives in a
+> token of its own, `--sticky-ink`. "The order of the work" at the end is left as a record
+> of why it was done in exactly that order.
 
-Просьба: стикеры, как на доске. Раскладывать по холсту, разного цвета,
-текст внутри — markdown; иногда не текст на месте, а целый соседний
-документ.
+The request: stickies, as on a board. To be laid around the canvas, in different colours,
+the text inside being markdown; sometimes not text in place but a whole neighbouring
+document.
 
-Как и в [plan-canvas.md](plan-canvas.md) и [plan-mindmap.md](plan-mindmap.md),
-здесь не список желаний, а проект: что показал образец, что есть сейчас,
-куда это ложится в написанный код, какое решение принято и чем оплачено.
+As in [plan-canvas.md](plan-canvas.md) and [plan-mindmap.md](plan-mindmap.md), this is not
+a list of wishes but a project: what the sample showed, what is there now, where it fits
+the code that is written, what decision was taken and what it was paid for with.
 
-Главный вопрос прежний: **где это живёт в markdown**. У стикера три свойства,
-которых нет ни у одного существующего объекта, — свободное место на холсте,
-сплошной цвет и тело из нескольких абзацев. Два из трёх надо куда-то класть
-в файл, и от того, куда именно, зависит вся остальная работа.
+The main question is the same as before: **where does this live in markdown**. A sticky
+has three properties that no existing object has — a free place on the canvas, a solid
+colour and a body of several paragraphs. Two of the three have to be put somewhere in the
+file, and all the rest of the work depends on exactly where.
 
-## Сводка
+## The summary
 
-| | Что это | В файл | Новый код | Оценка |
+| | What it is | Into the file | New code | Estimate |
 |---|---|---|---|---|
-| 1. Форма записи | цитата с меткой `kind=sticky` | **да, новая запись** | `md.ts` | **сделано** |
-| 2. Свободное место | `at=x,y` вместо столбца блоков | **да, тот же ключ** | `view.ts` | **сделано** |
-| 3. Цвет | десять тонов палитры | **да, тот же ключ** | `palette.ts`, `style.css`, проверка контраста | **сделано, иначе** |
-| 4. Тело — настоящий markdown | заголовки и вложенные списки внутри | нет | `inline.ts` | **сделано** |
-| 5. Документ внутри стикера | цитата из одной ссылки + `embed` | **да, тот же ключ** | `app.ts` | **сделано** |
-| 6. Рельс, панель, ⌘K | добавить и перекрасить | нет | `rail.ts`, `panel.ts`, `app.ts` | **сделано, с ценой** |
-| 7. Размер и переполнение | `w=`, обрез по высоте | **да, тот же ключ** | `layout/sticky.ts` | **сделано, иначе** |
+| 1. The form of the record | a quote with a `kind=sticky` marker | **yes, a new record** | `md.ts` | **done** |
+| 2. A free place | `at=x,y` instead of the column of blocks | **yes, the same key** | `view.ts` | **done** |
+| 3. The colour | ten tones of the palette | **yes, the same key** | `palette.ts`, `style.css`, the contrast check | **done, differently** |
+| 4. The body as real markdown | headings and nested lists inside | no | `inline.ts` | **done** |
+| 5. A document inside a sticky | a quote of a single link + `embed` | **yes, the same key** | `app.ts` | **done** |
+| 6. The rail, the panel, ⌘K | add and repaint | no | `rail.ts`, `panel.ts`, `app.ts` | **done, at a price** |
+| 7. The size and the overflow | `w=`, a cut by height | **yes, the same key** | `layout/sticky.ts` | **done, differently** |
 
-Итого около четырёх с половиной дней. Четыре из семи пунктов пишут в файл
-один и тот же комментарий — это и есть главное решение проекта: **одна новая
-запись на всю возможность**.
-
----
-
-## Что показал образец
-
-На присланной доске видно семь вещей, и их стоит разделить на те, что
-ложатся на наш формат, и те, что не ложатся вовсе.
-
-**Ложится.** Сплошная заливка цветом, а не бледная карточка: стикер читается
-как стикер именно потому, что тон взят в полную силу. Тело — не строка,
-а небольшой документ: заголовок, нумерованный список, вложенный
-нумерованный список второго уровня. Свободное место: четыре стикера стоят
-рядком вверху, карта — внизу, между ними пустота, которую никто не
-сворачивает. Рельс слева — колонка образцов цвета, и выбор цвета там же, где
-выбор объекта. Пустой стикер (сиреневый квадрат слева) — это тот, который
-сейчас ставят: пустой он тоже имеет размер.
-
-**Не ложится.** Подпись автора с аватаркой на каждом стикере — это след
-совместной работы; в markdown ей негде лежать, и выдумывать для неё запись
-значило бы врать про то, чего в продукте нет. Разные размеры стикеров на
-глаз — у нас размер считается, а не рисуется мышью по углу; это решаемо
-(пункт 7), но заметно дороже, чем кажется.
-
-## Что есть сейчас
-
-Три куска уже написанного кода делают больше половины работы.
-
-**Блок кода** — это одноузловой блок: `parseCode` собирает тело дословно,
-`layoutCode` ставит один узел с отступом, `view.ts` пишет текст через
-`textContent`. Стикер устроен ровно так же, с точностью до оформления
-и раскладки тела. Значит, новый тип блока — не новая машинерия, а восьмая
-строка в том же `if`.
-
-**Магический комментарий** `<!-- mm: ключ=значение -->` уже разбирается
-у пунктов списка (`MARK` в `md.ts`): принимает `color=`, ругается на
-неизвестный ключ и на запись без `=`. Стикеру он даёт место для всех
-его свойств и бесплатно даёт замечания разбора при опечатке.
-
-**Палитра** — десять приглушённых тонов с именами (`sage`, `blue`, `mustard`,
-`rust`, `slate`, `teal`, `plum`, `olive`, `clay`, `steel`). Своего набора
-цветов стикеру не нужно: тот же словарь, та же запись в файле, та же
-обратная развёртка `colorFromFill`.
-
-Чего нет совсем: свободного места на холсте (блоки идут столбцом, `ox/oy`
-назначает раскладка), сплошной заливки (всюду 20-процентный тон на бумаге)
-и блочного markdown в теле объекта (сейчас рендерится строчный: жирное,
-код, ссылки, перенос строки).
+About four and a half days in all. Four of the seven items write one and the same comment
+into the file — and that is the main decision of the project: **one new record for the
+whole capability**.
 
 ---
 
-## 1. Где стикер живёт в markdown
+## What the sample showed
 
-Три варианта, и выбор между ними определяет всё остальное.
+Seven things are visible on the board that was sent, and they are worth dividing into
+those that fit our format and those that do not fit at all.
 
-**А. Цитата с меткой.**
+**It fits.** A solid fill with colour rather than a pale card: a sticky reads as a sticky
+precisely because the tone is taken at full strength. The body is not a line but a small
+document: a heading, a numbered list, a nested numbered list of the second level. A free
+place: four stickies stand in a row at the top, the map below, and between them an
+emptiness that nobody collapses. The rail on the left is a column of colour swatches, and
+the choice of colour is in the same place as the choice of object. An empty sticky (the
+lilac square on the left) is the one that is being placed right now: empty, it has a size
+too.
+
+**It does not fit.** The signature of the author with an avatar on every sticky is a trace
+of shared work; in markdown it has nowhere to lie, and to invent a record for it would be
+to lie about what is not in the product. Different sizes of stickies by eye — for us a
+size is counted rather than drawn with a mouse by a corner; that is solvable (item 7) but
+noticeably dearer than it looks.
+
+## What is there now
+
+Three pieces of code that are already written do more than half the work.
+
+**The code block** is a one-node block: `parseCode` gathers the body word for word,
+`layoutCode` puts one node with an indent, and `view.ts` writes the text through
+`textContent`. A sticky is built exactly the same way, up to the styling and the layout of
+the body. So a new kind of block is not new machinery but an eighth line in the same `if`.
+
+**The magic comment** `<!-- mm: key=value -->` is already parsed at the items of a list
+(`MARK` in `md.ts`): it takes `color=` and complains about an unknown key and about a
+record with no `=`. For a sticky it gives a place for all of its properties and gives the
+remarks of the parsing on a typo for free.
+
+**The palette** is ten muted tones with names (`sage`, `blue`, `mustard`, `rust`, `slate`,
+`teal`, `plum`, `olive`, `clay`, `steel`). A sticky needs no set of colours of its own:
+the same dictionary, the same record in the file, the same reverse unfolding
+`colorFromFill`.
+
+What there is none of at all: a free place on the canvas (the blocks go in a column,
+`ox/oy` are assigned by the layout), a solid fill (everywhere there is a 20-per-cent tone
+on paper) and block markdown in the body of an object (at the moment the inline kind is
+rendered: bold, code, links, a line break).
+
+---
+
+## 1. Where a sticky lives in markdown
+
+Three variants, and the choice between them determines everything else.
+
+**A. A quote with a marker.**
 
 ```markdown
 > <!-- mm: kind=sticky color=plum at=1240,-320 -->
-> ### Маркетинг
+> ### Marketing
 > 1. ASO, SEO
-> 2. Seeding ТикТок, Инста, Utube
+> 2. Seeding on TikTok, Insta, Utube
 > 3. Affiliate
 ```
 
-Цитата рендерится везде — на GitHub, в Obsidian, в любом просмотрщике —
-и выглядит там ровно тем, чем является: куском текста, вынесенным из потока.
-Комментарий в рендере невидим. Границы стикера видны глазом: цитата кончается
-первой строкой без `>`. Вложенные списки внутри цитаты — обычный markdown,
-ничего придумывать не надо.
+A quote is rendered everywhere — on GitHub, in Obsidian, in any viewer — and looks there
+exactly like what it is: a piece of text taken out of the flow. The comment is invisible in
+the rendering. The borders of a sticky are visible to the eye: a quote ends at the first
+line with no `>`. Nested lists inside a quote are ordinary markdown, nothing has to be
+invented.
 
-**Б. Своя ограда** ```` ```mm-sticky ````. Тело лежит дословно, без префиксов.
-Но в чужом markdown такой кусок показывается листингом кода — ровно наоборот
-тому, что нужно: смысл стикера в том, что внутри него текст, а не программа.
-И вложенная ограда внутри ограды невозможна, то есть в стикер нельзя положить
-пример кода.
+**B. A fence of our own,** ```` ```mm-sticky ````. The body lies there word for word, with
+no prefixes. But in someone else's markdown such a piece is shown as a code listing —
+exactly the opposite of what is needed: the point of a sticky is that there is text inside
+it, not a program. And a nested fence inside a fence is impossible, that is, an example of
+code cannot be put into a sticky.
 
-**В. Свой заголовок `##` с меткой.** Тело — чистый markdown без всяких
-префиксов, вмещает что угодно. Но доска из двадцати стикеров превращается
-в документ из двадцати разделов: стикер перестаёт быть мелочью на полях
-и становится главой. Для четырёх стикеров сносно, для двадцати — нет.
+**C. A `##` heading of our own with a marker.** The body is clean markdown with no
+prefixes at all and takes in anything. But a board of twenty stickies turns into a
+document of twenty sections: a sticky stops being a small thing in the margins and becomes
+a chapter. For four stickies that is bearable, for twenty it is not.
 
-**Выбран А.** Цена названа честно: префикс `> ` на каждой строке мешает,
-когда файл правят руками в редакторе. Но стикеры почти всегда пишет
-приложение, а читают — глазами в рендере, и там префикса нет.
+**A was chosen.** The price is named honestly: the `> ` prefix on every line is in the way
+when the file is edited by hand in an editor. But stickies are almost always written by the
+application and read with the eyes in a rendering, and there the prefix is not there.
 
-### Что придётся уточнить в разборе
+### What will have to be refined in the parsing
 
-Цитата сейчас — проза: она уходит в `note` соседнего блока и показывается
-точкой у заголовка. Новое правило: **стикером становится только цитата
-с меткой `kind=sticky`**; цитата без метки остаётся заметкой, как была.
-Так ни один существующий документ не меняет смысла — а это условие,
-без которого формат нельзя трогать вообще.
+A quote at the moment is prose: it goes into the `note` of the neighbouring block and is
+shown as a dot at the heading. The new rule: **only a quote with the marker `kind=sticky`
+becomes a sticky**; a quote with no marker stays a note as it was. That way not a single
+existing document changes its meaning — and that is the condition without which the format
+cannot be touched at all.
 
-### Заголовок блока
+### The heading of the block
 
-У стикера нет своей строки `## …`. Имя ему даёт первая строка тела, если
-она заголовок (`### Маркетинг` → «Маркетинг»), иначе первые слова первой
-строки. Имя нужно не для красоты: по нему блок ищут в ⌘K, переименовывают
-и показывают в режиме показа.
+A sticky has no `## …` line of its own. Its name is given by the first line of the body, if
+that is a heading (`### Marketing` → "Marketing"), otherwise by the first words of the
+first line. The name is not needed for beauty: by it the block is searched for in ⌘K,
+renamed and shown in the presentation mode.
 
-### Запись
+### The writing
 
-`serializeBlock` для стикера пишет метку и тело дословно — так же, как блок
-кода. Тело не переразбирается: что человек написал внутри, то и останется,
-включая пустые строки и свои отступы.
+`serializeBlock` for a sticky writes the marker and the body word for word — the same way
+as for a code block. The body is not reparsed: what a person wrote inside is what will
+stay, the empty lines and their own indents included.
 
-### Как вышло
+### How it came out
 
-Как написано. Блок получился одноузловым, как блок кода, и раскладывать
-в нём нечего: поля рисуют стили, а не раскладка.
+As written. The block came out as a one-node one, like a code block, and there is nothing
+to lay out in it: the margins are drawn by the styles, not by the layout.
 
-Два уточнения всплыли по дороге. Первое: у стикера нет своей строки `##`,
-и имя ему даёт первая строка тела — а значит, подпись над листом была бы
-эхом той же строки, и её там нет. Подпись получает только стикер, которому
-заголовок написали отдельно. Второе: если тело — ссылка, именем служит
-её текст, а не исходник со скобками: в ⌘K ищут «Идеи роста», а не
-«[Идеи роста](идеи-роста.md)».
+Two clarifications surfaced along the way. The first: a sticky has no `##` line of its own,
+and its name is given by the first line of the body — and so a caption above the sheet
+would be an echo of that same line, and it is not there. A caption is given only to a
+sticky for which a heading was written separately. The second: if the body is a link, its
+text serves as the name rather than the source with the brackets: in ⌘K people search for
+"Growth ideas", not for "[Growth ideas](growth-ideas.md)".
 
-Защита старых документов проверяется тестом, и это главный тест всей
-возможности: цитата без метки по-прежнему уходит в заметку блока.
-
----
-
-## 2. Свободное место на холсте
-
-Блоки идут сверху вниз: раскладка ведёт `cursorY`, каждому блоку назначает
-`ox = -r.x`, `oy = cursorY - r.y` и двигает курсор на высоту плюс `BLOCK_GAP`.
-Стикеру это не подходит: четыре стикера в образце стоят в ряд, а не столбиком.
-
-**Решение.** Ключ `at=x,y` в той же метке. Есть `at=` — блок берёт `ox/oy`
-оттуда и курсор не двигает, то есть выпадает из столбца совсем. Нет `at=` —
-встаёт в столбец на своём месте по файлу, как любой другой блок. Второе важнее
-первого: стикер, написанный руками в тексте, должен доехать до холста,
-не требуя координат.
-
-Числа — пиксели в координатах документа, те же, что у `%% pos`, целые.
-Разделитель — запятая без пробела: метка разбирается делением по пробелам,
-и `at=1240,-320` обязано быть одним словом.
-
-Перетащили стикер — координаты переписались. Это тот же путь, что у ручной
-раскладки схемы: сохраняет не перетаскивание, а `afterDrag()` с `touch()`,
-и ошибку «руками разложил, а в файл не попало» мы на этом уже ловили.
-
-Что ещё придётся задеть: границы документа для «вписать всё» и миникарты
-(стикер далеко в стороне расширяет холст), выгрузка картинки (стикер рисуется
-как блок, отдельного кода не нужно) и поиск цели при перетаскивании узла —
-`dropTarget` не должен считать стикер веткой, к которой можно прицепить узел.
-
-### Как вышло
-
-Как написано, с одной добавленной мелочью: прилипание. Целями служат края
-остальных блоков — стикеры ставят рядком, и ровнять их на глаз лишняя работа,
-а механизм прилипания уже был написан для переноса узлов.
-
-Перенос стикера — единственный жест в приложении, который двигает целый блок.
-Так и должно быть: только у стикера место есть в файле, остальным блокам
-двигаться некуда.
+The protection of old documents is checked by a test, and that is the main test of the
+whole capability: a quote with no marker still goes into the note of the block.
 
 ---
 
-## 3. Цвет
+## 2. A free place on the canvas
 
-Словарь имён берётся готовым: те же десять тонов палитры. Новых слов
-в формате не появляется, `color=plum` на стикере значит то же, что на пункте
-списка.
+The blocks go from the top down: the layout keeps a `cursorY`, assigns each block
+`ox = -r.x`, `oy = cursorY - r.y` and moves the cursor by the height plus `BLOCK_GAP`. That
+does not suit a sticky: the four stickies in the sample stand in a row, not in a column.
 
-**Но заливка другая.** Всюду у нас тон идёт 20-процентной подложкой по бумаге,
-а стикер должен быть сплошным — именно сплошная заливка и делает его стикером,
-это видно на образце. Значит, стикер — единственное место, где тон берётся
-в полную силу, и единственное, где текст лежит не на бумаге, а на цвете.
+**The decision.** The key `at=x,y` in the same marker. If there is an `at=`, the block takes
+`ox/oy` from there and does not move the cursor, that is, it drops out of the column
+altogether. If there is no `at=`, it stands in the column in its own place by the file,
+like any other block. The second matters more than the first: a sticky written by hand in
+the text must get as far as the canvas without demanding coordinates.
 
-Отсюда следствие: **чернила на стикере свои**. Светлые на тёмных тонах,
-тёмные на светлых — пара выбирается по светлоте тона, один раз, в `palette.ts`.
+The numbers are pixels in the coordinates of the document, the same as for `%% pos`, whole.
+The separator is a comma with no space: the marker is parsed by splitting on spaces, and
+`at=1240,-320` is obliged to be one word.
 
-И отсюда же работа, которую легко не заметить: `scripts/check-contrast.mjs`
-сейчас читает токены из `style.css` и ничего не знает про палитру в
-`palette.ts`. Десять новых пар «тон — чернила» обязаны пройти 4,5:1 в обеих
-шкурах, значит проверку надо научить читать и палитру тоже. Математика в ней
-уже вся есть; работы — на десяток строк, и без них контрастный контракт
-перестанет быть контрактом.
+Drag a sticky and the coordinates are rewritten. That is the same path as a manual layout
+of a diagram: what saves is not the dragging but `afterDrag()` with `touch()`, and we have
+already caught the error "laid it out by hand and it did not get into the file" on this.
 
-### Как вышло: тон пришлось осветлить
+What else will have to be touched: the bounds of the document for "fit everything" and for
+the minimap (a sticky far off to the side widens the canvas), the export of a picture (a
+sticky is drawn as a block, no separate code is needed) and the search for a target when
+dragging a node — `dropTarget` must not count a sticky as a branch that a node can be
+hooked to.
 
-Главная поправка проекта. «Тон в полную силу» не прошёл по контрасту —
-и не мог: наши тона середины диапазона, а середина плоха и со светлым
-текстом, и с тёмным. Замер десяти тонов:
+### How it came out
 
-| | против светлых чернил | против тёмных |
+As written, with one small thing added: the snapping. The targets are the edges of the
+other blocks — stickies are placed in a row, and lining them up by eye is extra work, while
+the mechanism of snapping was already written for moving nodes.
+
+Moving a sticky is the only gesture in the application that moves a whole block. That is as
+it should be: only a sticky has a place in the file, the other blocks have nowhere to move
+to.
+
+---
+
+## 3. The colour
+
+The dictionary of names is taken ready: the same ten tones of the palette. No new words
+appear in the format, and `color=plum` on a sticky means the same as on an item of a list.
+
+**But the fill is different.** Everywhere with us a tone goes as a 20-per-cent underlay on
+paper, while a sticky has to be solid — a solid fill is exactly what makes it a sticky,
+that is visible in the sample. So a sticky is the only place where a tone is taken at full
+strength, and the only one where the text lies not on paper but on a colour.
+
+A consequence follows: **the ink on a sticky is its own**. Light on dark tones, dark on
+light ones — the pair is chosen by the lightness of the tone, once, in `palette.ts`.
+
+And from the same place comes work that is easy not to notice:
+`scripts/check-contrast.mjs` at the moment reads the tokens from `style.css` and knows
+nothing about the palette in `palette.ts`. Ten new "tone — ink" pairs are obliged to pass
+4.5:1 in both skins, so the check has to be taught to read the palette too. All the
+mathematics is in it already; the work is a dozen lines, and without them the contrast
+contract stops being a contract.
+
+### How it came out: the tone had to be lightened
+
+The main correction of the project. "A tone at full strength" did not pass on contrast —
+and could not: our tones are in the middle of the range, and the middle is bad both with
+light text and with dark. A measurement of the ten tones:
+
+| | against light ink | against dark |
 |---|---|---|
-| sage | 3,20 | 3,69 |
-| blue | 4,07 | 2,90 |
-| mustard | 2,66 | 4,44 |
-| rust | 4,16 | 2,84 |
-| slate | 5,12 | 2,31 |
-| teal | 3,63 | 3,26 |
-| plum | 4,80 | 2,46 |
-| olive | 4,00 | 2,95 |
-| clay | 3,75 | 3,15 |
-| steel | 4,36 | 2,71 |
+| sage | 3.20 | 3.69 |
+| blue | 4.07 | 2.90 |
+| mustard | 2.66 | 4.44 |
+| rust | 4.16 | 2.84 |
+| slate | 5.12 | 2.31 |
+| teal | 3.63 | 3.26 |
+| plum | 4.80 | 2.46 |
+| olive | 4.00 | 2.95 |
+| clay | 3.75 | 3.15 |
+| steel | 4.36 | 2.71 |
 
-Порог 4,5 берут двое из десяти. Поэтому бумага стикера светлее тона: шесть
-долей тона на четыре белого, худшая пара при этом 5,18. Чернила одни на все
-десять и со шкурой не переворачиваются — лист цветной бумаги не выцветает
-оттого, что стол под ним стал тёмным, — и это единственный цвет приложения
-вне таблиц шкур.
+Two out of ten take the threshold of 4.5. So the paper of a sticky is lighter than the
+tone: six parts of the tone to four of white, and the worst pair then is 5.18. The ink is
+one for all ten and does not flip over with the skin — a sheet of coloured paper does not
+fade because the desk under it has gone dark — and that is the only colour of the
+application outside the tables of the skins.
 
-Проверка контраста научена читать `palette.ts`, а не только `style.css`:
-десять пар «бумага — чернила» иначе остались бы единственным местом
-продукта, где контраст никто не меряет.
-
----
-
-## 4. Тело: markdown по-настоящему
-
-На образце внутри стикера заголовок, нумерованный список и вложенный
-нумерованный список второго уровня. У нас текст узла рендерится строчным
-markdown: жирное, курсив, зачёркнутое, код, ссылки, перенос строки. Списка
-и заголовка там нет.
-
-**Решение.** Маленький блочный рендер в `inline.ts`: заголовки `#…######`,
-маркированные и нумерованные списки с вложенностью по отступу, абзацы.
-Всё остальное — строчным рендером, который уже написан. Нумерация
-вложенного уровня — средствами списка, а не руками: `<ol>` внутри `<li>`.
-
-Цена честная: это примерно восемьдесят строк и свои тесты, и это самый
-дорогой пункт проекта. Дешевле был бы вариант «показывать как есть,
-вместе с `1.` и `-` в начале строк» — работает сразу, выглядит как
-неотрендеренный текст. Образец показывает именно отрендеренный, поэтому
-берём дорогой путь, но делаем его последним: без него стикер уже работает.
-
-Чего в теле не будет: таблиц и схем. Схема внутри стикера — это блок внутри
-блока, и если он понадобится, это другая возможность с другой ценой.
-
-### Как вышло
-
-Как написано, плюс два блока сверх плана — ограда кода и цитата. Оба
-понадобились не стикеру, а встроенному документу: без ограды он вывалил бы
-исходник схемы строками, без цитаты показал бы свои стикеры знаком «больше».
-Вместе с ними блочный разбор дотянул до того, что внутри листка бумаги
-вообще бывает.
-
-Вложенный список лежит внутри своего пункта, а не рядом с ним. Разница
-не косметическая: соседний `<ol>` начал бы нумерацию заново, и второй
-уровень выглядел бы первым.
+The contrast check has been taught to read `palette.ts` rather than only `style.css`: the
+ten "paper — ink" pairs would otherwise be the only place in the product where nobody
+measures the contrast.
 
 ---
 
-## 5. Документ внутри стикера
+## 4. The body: markdown for real
 
-Просьба: «текст внутри может быть отдельным `.md` документом». Адресация
-для этого уже есть — обычная ссылка `[Идеи роста](идеи-роста.md)` открывает
-соседний документ библиотеки (`docName()` в `inline.ts`, переход в `app.ts`).
+In the sample there is a heading inside a sticky, a numbered list and a nested numbered
+list of the second level. For us the text of a node is rendered as inline markdown: bold,
+italic, struck through, code, links, a line break. There is no list and no heading there.
 
-**Решение.** Цитата, тело которой — одна такая ссылка, плюс ключ `embed`:
+**The decision.** A small block renderer in `inline.ts`: the headings `#…######`, bulleted
+and numbered lists with nesting by indent, paragraphs. Everything else goes through the
+inline renderer that is already written. The numbering of a nested level is done by means
+of the list rather than by hand: an `<ol>` inside an `<li>`.
+
+The price is honest: that is about eighty lines and tests of its own, and it is the dearest
+item of the project. A cheaper variant would be "show it as it is, together with the `1.`
+and the `-` at the start of the lines" — works at once, looks like unrendered text. The
+sample shows exactly the rendered kind, so we take the dear path, but do it last: a sticky
+works without it already.
+
+What will not be in the body: tables and diagrams. A diagram inside a sticky is a block
+inside a block, and if it becomes necessary, that is a different capability with a
+different price.
+
+### How it came out
+
+As written, plus two blocks over the plan — a code fence and a quote. Both were needed not
+by a sticky but by an embedded document: with no fence it would have dumped the source of a
+diagram as lines, with no quote it would have shown its own stickies as a "greater than"
+sign. Together with them the block parsing stretched to what is in a sheet of paper at all.
+
+A nested list lies inside its own item rather than next to it. The difference is not
+cosmetic: a neighbouring `<ol>` would start the numbering over, and the second level would
+look like the first.
+
+---
+
+## 5. A document inside a sticky
+
+The request: "the text inside may be a separate `.md` document". The addressing for that is
+there already — an ordinary link `[Growth ideas](growth-ideas.md)` opens a neighbouring
+document of the library (`docName()` in `inline.ts`, the jump in `app.ts`).
+
+**The decision.** A quote whose body is one such link, plus the key `embed`:
 
 ```markdown
 > <!-- mm: kind=sticky color=teal at=600,-320 embed=yes -->
-> [Идеи роста](идеи-роста.md)
+> [Growth ideas](growth-ideas.md)
 ```
 
-Без `embed` это стикер со ссылкой: нажал — перешёл. С `embed` стикер
-показывает содержимое того документа. Новой адресации не появляется, в чужом
-рендере видна осмысленная цитата со ссылкой, а не пустое место.
+With no `embed` that is a sticky with a link: press it and you go there. With `embed` the
+sticky shows the contents of that document. No new addressing appears, and in someone
+else's rendering a meaningful quote with a link is visible rather than an empty space.
 
-Три правила, без которых это ломается:
+Three rules without which this breaks:
 
-- **Только чтение.** Править текст встроенного документа на холсте нельзя:
-  правка ушла бы в чужой файл, а человек видит перед собой стикер. Правка
-  открывает сам документ.
-- **Один уровень.** Встроенный документ не встраивает дальше: иначе документ,
-  который включает сам себя, вешает отрисовку. Вложенные стикеры внутри
-  встроенного документа показываются ссылками.
-- **Пропавший документ виден.** Удалили документ — стикер показывает это
-  прямо, и метка в файле остаётся: вернут документ — вернётся содержимое.
+- **Read only.** The text of an embedded document cannot be edited on the canvas: the edit
+  would go into someone else's file, while the person sees a sticky in front of them.
+  Editing opens the document itself.
+- **One level.** An embedded document does not embed further: otherwise a document that
+  includes itself hangs the drawing. Nested stickies inside an embedded document are shown
+  as links.
+- **A vanished document is visible.** Delete the document and the sticky shows it plainly,
+  and the marker stays in the file: bring the document back and the contents come back.
 
-### Как вышло
+### How it came out
 
-Содержимое подставляется после разбора в поле, которого нет в файле: в файле
-ссылка, в поле — то, что по ней нашлось сейчас. Живёт оно до следующего
-разбора, как и положено подсказке.
+The contents are substituted after the parsing into a field that is not in the file: in the
+file there is a link, in the field what was found by it just now. It lives until the next
+parsing, as befits a hint.
 
-Цикл ловится проще, чем проверкой на цикл: документ не вставляет сам себя,
-а дальше глубина и так одна — внутри встроенного документа стикеры
-показываются цитатами, а не раскрываются снова. Служебные метки из его
-текста снимаются: строка, кроме метки на ней ничего не было, убирается
-целиком, иначе от стикера внутри документа оставалась бы пустая цитата.
+A cycle is caught more simply than by a check for a cycle: a document does not insert
+itself, and beyond that the depth is one anyway — inside an embedded document the stickies
+are shown as quotes rather than unfolded again. The service markers are taken out of its
+text: a line that had nothing on it but the marker is removed whole, otherwise an empty
+quote would be left of a sticky inside the document.
 
-Правка на холсте заменена переходом: она ушла бы в чужой файл, а человек
-видит перед собой стикер и правит, как ему кажется, его.
-
----
-
-## 6. Рельс, панель, ⌘K
-
-Три поверхности, по одной строке в каждой.
-
-**Рельс** (`rail.ts`): десятым типом к `BLOCKS` — их там девять, предел
-двенадцать, место есть. Нажатие ставит стикер последним использованным цветом; это
-и есть «из меню расставлять по доске».
-
-**Панель выделения** (`panel.ts`): у выбранного стикера — ряд цветов.
-Десять образцов в ряд при пределе в двенадцать слотов не оставляют места
-ни на что другое, поэтому ряд сворачивается в одну кнопку с раскрытием,
-как уже сделано у других свёрток.
-
-**⌘K**: «Добавить стикер» и «Цвет стикера» — туда же, где остальные команды;
-реестр команд один, отдельного пути не нужно.
-
-### Как вышло: за это заплатил рельс
-
-Стикер стал десятым типом блока — и упёрся в предел рельса. Типов десять,
-у карты к ним добавлялись три кнопки элемента, выходило тринадцать, а правило
-записано в самом `rail.ts`: тринадцатая кнопка означает, что группу пора
-сворачивать, а не что рельс пора удлинять.
-
-Свернулась младшая из двух групп, и внутри неё то, у чего есть клавиша:
-сосед (Enter) и родитель (⌥Enter) ушли под одну кнопку, ребёнок остался
-на виду — он самое частое действие, и у него тоже есть клавиша, Tab.
-
-Цвет в панели берётся от блока, а не от узла: лист один, и красить внутри
-него нечего. Это первый случай, когда свёртка панели работает со свойством
-блока; раньше все её свойства были свойствами узла.
+Editing on the canvas is replaced by a jump: it would go into someone else's file, while
+the person sees a sticky in front of them and edits, as it seems to them, that.
 
 ---
 
-## 7. Размер и переполнение
+## 6. The rail, the panel, ⌘K
 
-Пустой стикер в образце — квадрат: размер у него есть до всякого текста.
-Это значит, что ширина стикера задаётся, а не выводится из текста.
+Three surfaces, one line in each.
 
-**Решение.** Ширина — ключ `w=` в метке, по умолчанию около 260 пикселей
-(кратно шагу сетки). Высота считается по тексту, но не бесконечно: выше
-примерно четырёхсот пикселей тело обрезается, край затеняется и появляется
-«ещё N строк», которое открывает тело целиком во всплывающем окне — том же,
-которым уже показываются заметки блока.
+**The rail** (`rail.ts`): as a tenth type in `BLOCKS` — there are nine of them there, the
+limit is twelve, there is room. A press puts a sticky in the colour used last; that is
+exactly what "lay them around the board from a menu" means.
 
-Почему не прокрутка внутри стикера: на холсте, который сам прокручивается
-и масштабируется, вложенная прокрутка — ловушка для колеса мыши. Лучше
-честный обрез и явное «показать целиком».
+**The panel of the selection** (`panel.ts`): a row of colours at a selected sticky. Ten
+swatches in a row with a limit of twelve slots leave no room for anything else, so the row
+is folded into one button with an unfolding, as is already done at the other foldings.
 
-Тянуть за угол мышью — отдельная работа: у нас уже есть `resizeEdge()`
-для ручного режима, и к нему это ляжет, но в первый заход размер задаётся
-ключом и кнопками «шире/уже».
+**⌘K**: "Add a sticky" and "The colour of a sticky" go to the same place as the other
+commands; there is one registry of commands and no separate path is needed.
 
-### Как вышло: «показать целиком» вместо «ещё N строк»
+### How it came out: the rail paid for this
 
-Обрез сделан, число — нет. Строки в теле разной высоты: заголовок, пункт
-списка и ограда кода считаются по-разному, и «ещё 7 строк» получилось бы
-оценкой, выданной за счёт. Правдоподобное враньё хуже, чем его отсутствие.
-«Показать целиком» говорит то же и ничего не обещает.
+A sticky became the tenth type of block — and ran into the limit of the rail. There are ten
+types, the map added three buttons of the element to them, which came to thirteen, and the
+rule is written in `rail.ts` itself: a thirteenth button means it is time to fold a group,
+not that it is time to lengthen the rail.
 
-Тянуть за угол мышью по-прежнему нет: ширина задаётся ключом и кнопками
-шагом по сорок пикселей. Высота не задаётся вовсе — она растёт по тексту
-до предела.
+The junior of the two groups folded, and inside it the things that have a key: the
+neighbour (Enter) and the parent (⌥Enter) went under one button, the child stayed in sight —
+it is the most frequent action, and it has a key too, Tab.
 
----
-
-## Чего не будет
-
-- **Автор и аватарка.** След совместной работы. В markdown им негде лежать,
-  а выдумывать запись под то, чего в продукте нет, — врать.
-- **Стрелка от стикера к узлу.** Связи живут внутри блока; стрелка между
-  блоками — это та же задача, что «связь между ветками» в
-  [plan-mindmap.md](plan-mindmap.md), и решать её надо там, а не здесь.
-- **Поворот стикера на несколько градусов.** Красиво, в файл не ложится
-  ничем, кроме ещё одного числа, и ломает попадание мышью.
-- **Свой набор цветов.** Десяти тонов палитры достаточно, а второй словарь
-  цветов в формате — это навсегда.
+The colour in the panel is taken from the block rather than from the node: there is one
+sheet, and there is nothing to paint inside it. This is the first case where the folding of
+the panel works with a property of a block; before that all its properties were properties
+of a node.
 
 ---
 
-## Тесты
+## 7. The size and the overflow
 
-Чистого в этой возможности мало, но то, что есть, проверяется без DOM:
+The empty sticky in the sample is a square: it has a size before any text at all. That means
+that the width of a sticky is set rather than derived from the text.
 
-- цитата с меткой → блок `sticky`, цитата без метки → заметка блока
-  (обе стороны: вторая важнее, это защита старых документов);
-- разбор и запись туда-обратно: тело возвращается дословно, включая пустые
-  строки и отступы;
-- `at=` без него и с ним: с ним блок выпадает из столбца, без него встаёт
-  в столбец на своём месте;
-- неизвестный цвет и кривое `at=` дают замечание разбора, а не молчание;
-- блочный рендер тела: вложенный нумерованный список, заголовок, абзац;
-- встроенный документ: нет документа — видимое состояние; документ,
-  включающий сам себя, не вешает отрисовку.
+**The decision.** The width is the key `w=` in the marker, about 260 pixels by default (a
+multiple of the step of the grid). The height is counted by the text, but not endlessly:
+above about four hundred pixels the body is cut, the edge is shaded and an "N more lines"
+appears, which opens the body whole in a popover — the same one by which the notes of a
+block are already shown.
 
-## Порядок работ
+Why not scrolling inside a sticky: on a canvas that itself scrolls and zooms, a nested
+scroll is a trap for the mouse wheel. An honest cut and an explicit "show it whole" are
+better.
 
-1. Формат: разбор, запись, правило «цитата без метки остаётся заметкой».
-   Без него ничего больше не имеет смысла.
-2. Раскладка: одноузловой блок, `at=`, выпадение из столбца.
-3. Цвет: сплошная заливка, пара чернил, проверка контраста читает палитру.
-4. Поверхности: рельс, панель, ⌘K, перетаскивание с записью координат.
-5. Размер и обрез.
-6. Блочный markdown в теле — последним: до него стикер уже работает,
-   просто показывает список строками.
-7. Встроенный документ.
+Pulling by a corner with a mouse is work of its own: we already have `resizeEdge()` for the
+manual mode, and this would fit it, but on the first pass the size is set by a key and by
+the buttons "wider / narrower".
+
+### How it came out: "show it whole" instead of "N more lines"
+
+The cut is done, the number is not. The lines in a body are of different heights: a heading,
+an item of a list and a code fence are counted differently, and "7 more lines" would have
+come out as an estimate passed off as a count. A plausible lie is worse than none.
+"Show it whole" says the same thing and promises nothing.
+
+Pulling by a corner with a mouse is still not there: the width is set by a key and by
+buttons with a step of forty pixels. The height is not set at all — it grows by the text up
+to the limit.
+
+---
+
+## What there will not be
+
+- **The author and the avatar.** A trace of shared work. In markdown they have nowhere to
+  lie, and inventing a record for what is not in the product is lying.
+- **An arrow from a sticky to a node.** The edges live inside a block; an arrow between
+  blocks is the same task as "an edge between branches" in
+  [plan-mindmap.md](plan-mindmap.md), and it has to be solved there, not here.
+- **Turning a sticky by a few degrees.** Pretty, does not fit the file with anything but
+  one more number, and breaks hitting it with a mouse.
+- **A set of colours of its own.** Ten tones of the palette are enough, and a second
+  dictionary of colours in the format is forever.
+
+---
+
+## The tests
+
+There is little that is pure in this capability, but what there is is checked with no DOM:
+
+- a quote with a marker → a `sticky` block, a quote with no marker → the note of a block
+  (both sides: the second matters more, it is the protection of old documents);
+- the parsing and the writing there and back: the body comes back word for word, the empty
+  lines and the indents included;
+- `at=` without it and with it: with it the block drops out of the column, without it it
+  stands in the column in its own place;
+- an unknown colour and a crooked `at=` give a remark of the parsing rather than silence;
+- the block rendering of the body: a nested numbered list, a heading, a paragraph;
+- an embedded document: no document — a visible state; a document that includes itself does
+  not hang the drawing.
+
+## The order of the work
+
+1. The format: the parsing, the writing, the rule "a quote with no marker stays a note".
+   Without it nothing else makes sense.
+2. The layout: a one-node block, `at=`, dropping out of the column.
+3. The colour: a solid fill, a pair of inks, the contrast check reading the palette.
+4. The surfaces: the rail, the panel, ⌘K, dragging with the coordinates written.
+5. The size and the cut.
+6. Block markdown in the body — last: a sticky works before it, it simply shows a list as
+   lines.
+7. The embedded document.
