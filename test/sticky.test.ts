@@ -476,3 +476,15 @@ test('дробь зума не сдвигает кромку, которой н�
 	assert.equal(tl.y + tl.h, 336)
 	assert.ok(Number.isInteger(tl.w) && Number.isInteger(tl.h))
 })
+
+test('предпросмотр соседа и само создание берут место одной функцией', () => {
+	// `app.ts` без DOM не импортировать, поэтому читается текстом — тем же
+	// приёмом, которым сверяется шаг сетки.
+	const src = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8')
+	// Правило места одно на двоих: `stickySpot` зовётся ровно из одного места.
+	// Разойтись показу и нажатию можно только через второй вызов — его и нет.
+	assert.equal(src.match(/stickySpot\(/g)?.length, 1)
+	// И это место — `nextSheet`: объявление плюс два обращения, показ и создание.
+	assert.match(src, /function nextSheet\(/)
+	assert.equal(src.match(/\bnextSheet\(/g)?.length, 3)
+})

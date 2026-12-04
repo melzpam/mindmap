@@ -221,6 +221,7 @@ function syncSelection() {
 	// У листка «плюс» значит другое: не связь, а такой же лист рядом —
 	// доска плоская, связей между листками не бывает. Поэтому протяжка
 	// от его точки ничего не рисует, а щелчок создаёт соседа.
+	hideNextSheet()
 	const hk = selected ? blockOf(selected)?.kind : null
 	const dots = hk === 'mindmap' || hk === 'flow' || hk === 'sticky'
 	view.showHandles(
@@ -1605,6 +1606,23 @@ canvas.addEventListener('pointerdown', (e) => {
 	}, LONG_PRESS_MS)
 })
 
+/*
+ * Наведение на «плюс» листка показывает будущего соседа, уход — убирает.
+ *
+ * Только мышью: у пальца наведения не бывает, и показывать предпросмотр
+ * на касании значило бы мигать листом за мгновение до того, как появится
+ * настоящий. Во время жеста — тоже нет: там уже что-то тащат.
+ */
+canvas.addEventListener('pointerover', (e) => {
+	const t = e.target as HTMLElement
+	if (drag || e.pointerType === 'touch' || !t.classList?.contains('mm-handle')) return
+	showNextSheet(t.dataset.side ?? 'r')
+})
+
+canvas.addEventListener('pointerout', (e) => {
+	if ((e.target as HTMLElement).classList?.contains('mm-handle')) hideNextSheet()
+})
+
 canvas.addEventListener('pointerdown', (e) => {
 	// В показе холст не выделяет и не панорамирует, а листает: правая
 	// половина вперёд, левая назад. Иначе с телефона показ не пролистать —
@@ -1625,6 +1643,8 @@ canvas.addEventListener('pointerdown', (e) => {
 	// 1. точка на краю узла: клик создаёт ребёнка — у листка такой же лист
 	// рядом, — протяжка рисует связь, и только в схеме
 	if (t.classList.contains('mm-handle') && selected) {
+		// Предпросмотр своё отработал: сейчас появится настоящий лист.
+		hideNextSheet()
 		drag = {
 			kind: 'maybeLink',
 			id: e.pointerId,
@@ -4221,9 +4241,7 @@ function newSticky() {
  * листку, которому ширину задали руками (`w=250`), сосед обязан встать
  * через те же 24, а не через то, что останется до ближайшей точки.
  */
-function newStickyBeside(b: Block, side: string) {
-	const n = b.nodes[0]
-	if (!n) return
+function nextSheet(b: Block, side: string) {
 	const s: StickySide = side === 't' || side === 'b' || side === 'l' ? side : 'r'
 	const w = b.width ?? STICKY_W.def
 	const h = clampH(b.bounds.h)
@@ -4231,6 +4249,35 @@ function newStickyBeside(b: Block, side: string) {
 	const from = { x: Math.round(b.bounds.x), y: Math.round(b.bounds.y), w, h: Math.round(b.bounds.h) }
 	const taken = doc.blocks.filter((o) => o !== b).map((o) => o.bounds)
 	const at = stickySpot(from, { w, h }, s, taken)
+	return { ...at, w, h }
+}
+
+/**
+ * Предпросмотр будущего соседа — пока курсор на «плюсе» (раздел 9 разбора).
+ *
+ * У них это не призрак и не полупрозрачная подсказка: на холсте появляется
+ * лист в полную силу, той же заливки и того же размера, на своём будущем
+ * месте, — и первое время его принимаешь за уже созданный. Смысл в том, что
+ * место соседа считается не по прямой от кромки: занятое оно обходит шагами,
+ * и без показа нажатие кладёт лист не туда, куда смотрят.
+ *
+ * Место берётся той же `nextSheet`, которой его берёт и само создание:
+ * двух правил тут быть не может.
+ */
+function showNextSheet(side: string) {
+	const b = selected ? blockOf(selected) : null
+	if (!b || b.kind !== 'sticky' || !selected) return
+	view.setSheet(selected, nextSheet(b, side), STICKY_NEW)
+}
+
+function hideNextSheet() {
+	view.setSheet(null, null)
+}
+
+function newStickyBeside(b: Block, side: string) {
+	const n = b.nodes[0]
+	if (!n) return
+	const { w, h, ...at } = nextSheet(b, side)
 	const copy: Block = { ...b, at, width: w, height: h, embed: false, nodes: [{ ...n, text: STICKY_NEW }] }
 	const made = appendBlock(`${serializeBlock(copy).join('\n')}\n`)
 	if (made) startEdit(made, true)

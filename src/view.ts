@@ -190,6 +190,8 @@ export class View {
 	private preview: SVGPathElement
 	/** Контурный силуэт перетаскиваемого узла — как у Whimsical. */
 	private ghost: HTMLElement
+	/** Лист, которого ещё нет: показывается при наведении на «плюс» листка. */
+	private sheet: HTMLElement
 	private stub: SVGPathElement
 	/** Черта, показывающая, между какими соседями встанет узел. */
 	private dropLine: HTMLElement
@@ -365,6 +367,14 @@ export class View {
 		this.ghost = document.createElement('div')
 		this.ghost.className = 'mm-ghost'
 		this.ghost.style.display = 'none'
+		// Предпросмотр — не призрак и не подсказка: это тот же `.mm-node`
+		// с теми же стилями листка, и выглядеть он должен как настоящий лист,
+		// а не как его тень (docs/sticky-whimsical.md, раздел 9).
+		this.sheet = document.createElement('div')
+		this.sheet.className = 'mm-node mm-sheet'
+		this.sheet.dataset.kind = 'sticky'
+		this.sheet.dataset.shape = 'rect'
+		this.sheet.style.display = 'none'
 		this.marquee = document.createElement('div')
 		this.marquee.className = 'mm-marquee'
 		this.marquee.style.display = 'none'
@@ -376,7 +386,7 @@ export class View {
 		this.dropLine = document.createElement('div')
 		this.dropLine.className = 'mm-dropline'
 		this.dropLine.style.display = 'none'
-		this.handleLayer.append(this.ghost, this.dropLine, this.cellBox)
+		this.handleLayer.append(this.ghost, this.sheet, this.dropLine, this.cellBox)
 
 		// Ручки изгиба идут ПОД узлами: связь входит в узел, и её последняя
 		// точка, оказавшись сверху, перехватывала бы нажатие по самому узлу.
@@ -1711,6 +1721,37 @@ export class View {
 		}
 		this.preview.setAttribute('d', previewPath(from, to))
 		this.preview.style.display = ''
+	}
+
+	/**
+	 * Лист, который появится по «плюсу», — на своём будущем месте.
+	 *
+	 * Вид берётся у исходного листка, и берётся не похожими значениями,
+	 * а теми же самыми: бумага, чернила, кегль и интерлиньяж читаются
+	 * с его собственного элемента — там их оставили `syncDom` и подбор
+	 * кегля. Поэтому предпросмотр не может разойтись с тем, что появится:
+	 * расходиться нечему, свойства одни.
+	 *
+	 * Размер и место приходят от того же правила, которым «плюс» кладёт
+	 * соседа, — иначе предпросмотр показывал бы одно, а нажатие делало
+	 * другое, и это было бы хуже, чем не показывать ничего.
+	 */
+	setSheet(src: Node | null, at: Rect | null, text = '') {
+		const el = src && this.els.get(src.uid)
+		if (!el || !at) {
+			this.sheet.style.display = 'none'
+			return
+		}
+		for (const key of ['--sfill', '--sink', '--sfs', '--slh']) {
+			const v = el.style.getPropertyValue(key)
+			if (v) this.sheet.style.setProperty(key, v)
+			else this.sheet.style.removeProperty(key)
+		}
+		this.sheet.style.setProperty('--sw', `${at.w}px`)
+		this.sheet.style.setProperty('--sh', `${at.h}px`)
+		this.sheet.innerHTML = `<span class="mm-text">${renderInline(text)}</span>`
+		this.sheet.style.display = ''
+		this.sheet.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`
 	}
 
 	/**
