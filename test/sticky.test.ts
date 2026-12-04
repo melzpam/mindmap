@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { parseDoc, serializeBlock, serializeDoc, STICKY_W } from '../src/md.ts'
-import { stickySwatch } from '../src/palette.ts'
+import { parseDoc, serializeBlock, serializeDoc, STICKY_H, STICKY_W } from '../src/md.ts'
+import { STICKY_GAP, STICKY_SIZES, STICKY_TRIES, stepSize, stickySpot } from '../src/layout/sticky.ts'
+import { FIT_FLOOR } from '../src/layout/fit.ts'
+import { PALETTE, PALETTE_NAMES, STICKY_CONTRAST, stickySwatch } from '../src/palette.ts'
 
 const doc = (...lines: string[]) => parseDoc(lines.join('\n'))
 const norm = (t: string) => t.trim().replace(/[ \t]+$/gm, '')
@@ -65,11 +68,11 @@ test('кривые значения дают замечание, а не мол�
 	const d = doc(
 		'# t',
 		'',
-		'> <!-- mm: kind=sticky color=неизвестный at=право w=много bzzz=1 -->',
+		'> <!-- mm: kind=sticky color=неизвестный at=право w=много h=низко size=99 bzzz=1 -->',
 		'> тело'
 	)
 	const w = d.warnings.join('; ')
-	for (const part of ['color=неизвестный', 'at=право', 'w=много', 'bzzz']) {
+	for (const part of ['color=неизвестный', 'at=право', 'w=много', 'h=низко', 'size=99', 'bzzz']) {
 		assert.ok(w.includes(part), `${part} не замечено: ${w}`)
 	}
 	// Но сам стикер при этом получился: одна опечатка не роняет блок.
@@ -90,15 +93,48 @@ test('имя стикера из длинной строки обрезаетс�
 	assert.match(d.blocks[0]!.title, /…$/)
 })
 
-test('бумага стикера светлее тона, кромка — сам тон', () => {
-	const sw = stickySwatch('plum')
-	assert.equal(sw.stroke, '#8a5f7d')
-	assert.notEqual(sw.fill, sw.stroke)
-	// Шесть долей тона на четыре белого: каждая составляющая выросла.
-	const chan = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16)
-	for (const i of [0, 1, 2]) assert.ok(chan(sw.fill, i) > chan(sw.stroke, i))
+/*
+ * Контраст по WCAG. Формула выписана здесь заново, а не взята из палитры:
+ * мерить палитру её же арифметикой — значит проверять, что она равна себе.
+ * Два независимых вывода одной формулы обязаны сойтись.
+ */
+const lum = (hex: string) => {
+	const c = [0, 1, 2].map((i) => {
+		const s = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+	})
+	return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!
+}
+
+const contrast = (a: string, b: string) => {
+	const x = lum(a)
+	const y = lum(b)
+	return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+test('бумага стикера держит букву в каждом из десяти цветов', () => {
+	for (const name of PALETTE_NAMES) {
+		const sw = stickySwatch(name)
+		const r = contrast(sw.fill, sw.ink)
+		assert.ok(r >= STICKY_CONTRAST, `${name}: ${r.toFixed(2)} вместо ${STICKY_CONTRAST}`)
+		// Тон при этом не потерян: он остаётся рядом с бумагой как сам тон —
+		// по нему стикер узнаётся в палитре панели.
+		assert.equal(sw.stroke, PALETTE[name]!.stroke)
+	}
+	// Чернила одни на все десять: это свойство листка, а не цвета.
+	assert.equal(new Set(PALETTE_NAMES.map((n) => stickySwatch(n).ink)).size, 1)
 	// Неизвестному цвету достаётся тон по умолчанию, а не пустота.
 	assert.equal(stickySwatch('такого-нет').stroke, stickySwatch(undefined).stroke)
+})
+
+test('порог держится и для цвета, которого в палитре нет', () => {
+	// Белый приходится затемнять, чёрный — оставить как есть, и ни тот,
+	// ни другой не должен дать лист, на котором не видно букв.
+	for (const hex of ['#ffffff', '#000000', '#ff0000', '#123456']) {
+		const sw = stickySwatch(hex)
+		const r = contrast(sw.fill, sw.ink)
+		assert.ok(r >= STICKY_CONTRAST, `${hex}: ${r.toFixed(2)} вместо ${STICKY_CONTRAST}`)
+	}
 })
 
 test('встроенный документ: метка читается, тело остаётся ссылкой', () => {
@@ -124,4 +160,229 @@ test('embed=no — обычный стикер со ссылкой внутри'
 	// Из файла слово при этом не вычёркивается: стикер не правили, а написали
 	// его так руками — значит, так он и останется.
 	assert.ok(serializeDoc(d).includes('embed=no'))
+})
+
+test('высота читается и зажимается теми же пределами, что раскладка', () => {
+	const d = doc('# t', '', '> <!-- mm: kind=sticky w=240 h=300 -->', '> тело')
+	assert.equal(d.blocks[0]!.height, 300)
+	const low = doc('# t', '', '> <!-- mm: kind=sticky h=1 -->', '> тело')
+	assert.equal(low.blocks[0]!.height, STICKY_H.min)
+	// Верхний предел — тот же, которым раскладка режет высоту по тексту:
+	// запись, которую раскладка тут же урежет, была бы неправдой в файле.
+	const high = doc('# t', '', '> <!-- mm: kind=sticky h=9000 -->', '> тело')
+	assert.equal(high.blocks[0]!.height, STICKY_H.max)
+	// Без записи высоты нет: её считает текст.
+	assert.equal(doc('# t', '', '> <!-- mm: kind=sticky -->', '> тело').blocks[0]!.height, undefined)
+})
+
+test('у листка со встроенным документом потолок высоты свой', () => {
+	// Предпросмотр чужого файла не растёт до полотна: ему хватит прежних 400.
+	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=yes h=900 -->', '> [План](план.md)')
+	assert.equal(d.blocks[0]!.height, STICKY_H.embed)
+	// Порядок записей в метке свободный: `embed=` после `h=` значит то же,
+	// что и до него, — иначе потолок зависел бы от того, как человек печатал.
+	const back = doc('# t', '', '> <!-- mm: kind=sticky h=900 embed=yes -->', '> [План](план.md)')
+	assert.equal(back.blocks[0]!.height, STICKY_H.embed)
+	// А обычному листку те же 900 достаются целиком: его потолок вчетверо выше.
+	const plain = doc('# t', '', '> <!-- mm: kind=sticky h=900 -->', '> тело')
+	assert.equal(plain.blocks[0]!.height, 900)
+	assert.ok(STICKY_H.max > STICKY_H.embed)
+})
+
+test('кегль берётся только из шкалы', () => {
+	for (const { fs } of STICKY_SIZES) {
+		const d = doc('# t', '', `> <!-- mm: kind=sticky size=${fs} -->`, '> тело')
+		assert.equal(d.blocks[0]!.size, fs, `ступень ${fs} не принята`)
+	}
+	// Между ступенями — не кегль, а опечатка: 20 похоже на 21 и на 18 сразу.
+	const off = doc('# t', '', '> <!-- mm: kind=sticky size=20 -->', '> тело')
+	assert.equal(off.blocks[0]!.size, undefined)
+	assert.ok(off.warnings.some((w) => w.includes('size=20')), off.warnings.join('; '))
+})
+
+test('size=auto — это отсутствие кегля, но слово из файла не вычёркивается', () => {
+	const src = ['# t', '', '> <!-- mm: kind=sticky size=auto -->', '> тело'].join('\n')
+	const d = parseDoc(src)
+	assert.equal(d.blocks[0]!.size, undefined)
+	assert.equal(d.warnings.length, 0, d.warnings.join('; '))
+	// Сам блок не трогали — значит, в файл он возвращается строкой из файла,
+	// как и `embed=no`.
+	assert.ok(serializeDoc(d).includes('size=auto'))
+	// А собранный заново — без записи: умолчание не нуждается в ней.
+	assert.ok(!serializeBlock(d.blocks[0]!).join('\n').includes('size='))
+})
+
+test('высота и кегль проходят круг', () => {
+	const src = [
+		'# t',
+		'',
+		'> <!-- mm: kind=sticky color=plum at=10,20 w=240 h=240 size=21 -->',
+		'> ### Смета',
+	].join('\n')
+	assert.equal(norm(serializeDoc(parseDoc(src))), norm(src))
+	// Порядок записи тоже закреплён: размер идёт за местом, кегль — за размером.
+	const b = parseDoc(src).blocks[0]!
+	assert.equal(
+		serializeBlock(b)[0],
+		'> <!-- mm: kind=sticky color=plum at=10,20 w=240 h=240 size=21 -->'
+	)
+})
+
+test('кегль шагает по шкале и за её краями стоит', () => {
+	assert.equal(stepSize(18, 1), 21)
+	assert.equal(stepSize(18, -1), 15)
+	// Края: шкала кончается, кнопка остаётся — и ничего не портит.
+	assert.equal(stepSize(36, 1), 36)
+	assert.equal(stepSize(13, -1), 13)
+	// Шаг больше одного тоже по шкале, а не арифметикой по пикселям.
+	assert.equal(stepSize(13, 2), 18)
+})
+
+test('шаг считается от ближайшей ступени, даже если кегль не с шкалы', () => {
+	// Кегль приходит с экрана: там мог стоять и подобранный, и, когда-нибудь,
+	// чужой. Ближайшая к 14 — 13 (разница 1 против 1 у 15 — берётся первая
+	// в шкале), и «крупнее» от неё — 15.
+	assert.equal(stepSize(14, 1), 15)
+	assert.equal(stepSize(16, 1), 18)
+	assert.equal(stepSize(16, -1), 13)
+	// Запредельное число не ломает поиск: ближайшая ступень — крайняя.
+	assert.equal(stepSize(900, -1), 27)
+	assert.equal(stepSize(0, 1), 15)
+})
+
+test('ширина шагом ровно приходит на пол, а не упирается в него зажимом', () => {
+	// Главное про шаг 48: от умолчания он ведёт на пол без промаха, и
+	// нажатие «уже» у пола — это настоящее нажатие, а не зажим.
+	const steps = (STICKY_W.def - STICKY_W.min) / STICKY_W.step
+	assert.equal(steps, 4)
+	assert.equal(Number.isInteger(steps), true)
+	// И вверх шаг тоже ложится на потолок: 240 + 48 × 10 = 720.
+	assert.equal((STICKY_W.max - STICKY_W.def) % STICKY_W.step, 0)
+	// Зазор до соседа — тот же шаг, поделённый надвое: 24 и 48 это одна сетка.
+	assert.equal(STICKY_W.step, STICKY_GAP * 2)
+})
+
+test('стилевое умолчание кегля совпадает с полом шкалы', () => {
+	// На это умолчание опирается панель: у листка без коробки кегля в DOM
+	// нет, и «на ступень крупнее» считается от пола. Если в style.css
+	// появится другое число, шаг пойдёт не от того, что видно.
+	const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+	const m = /--sfs,\s*(\d+)px/.exec(css)
+	assert.ok(m, 'в style.css не найдено умолчание --sfs')
+	assert.equal(Number(m![1]), FIT_FLOOR.fs)
+})
+
+test('удалённый листок уходит из файла целиком, без пустой цитаты', () => {
+	// Удаляли листок раньше по узлу, а узел у него один и есть весь блок:
+	// в файле оставалась метка с пустым телом, и разбор возвращал пустую
+	// бумагу, которую уже нечем было выделить.
+	const src = [
+		'# t',
+		'',
+		'> <!-- mm: kind=sticky at=0,0 -->',
+		'> Первый',
+		'',
+		'> <!-- mm: kind=sticky at=300,0 -->',
+		'> Второй',
+		'',
+	].join('\n')
+	const d = parseDoc(src)
+	const out = serializeDoc(d, d.blocks[0]!)
+	assert.ok(!out.includes('Первый'), out)
+	assert.ok(out.includes('Второй'), out)
+	assert.equal((out.match(/kind=sticky/g) ?? []).length, 1)
+	// Ни метки, ни осиротевшей строки цитаты.
+	assert.ok(!/^>\s*$/m.test(out), JSON.stringify(out))
+	// Списком — так уходит выделение из нескольких листков разом.
+	const both = serializeDoc(d, d.blocks)
+	assert.ok(!both.includes('kind=sticky'), JSON.stringify(both))
+	assert.equal(parseDoc(both).blocks.length, 0)
+})
+
+test('поля листка — доля ширины, с полом и потолком из их кода', () => {
+	// Числа не наши: `Wjt=.06, Gjt=4, Kjt=20` (раздел 10 разбора). Само
+	// правило считает браузер — поле это функция от ширины, а ширина уже
+	// лежит в стилях переменной, — поэтому проверяется запись в style.css
+	// и сразу арифметика на краях, ради которых долю и взяли.
+	const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+	const m = /--sticky-pad:\s*clamp\(\s*(\d+)px\s*,\s*calc\(\s*var\(--sw[^)]*\)\s*\*\s*([\d.]+)\s*\)\s*,\s*(\d+)px\s*\)/.exec(css)
+	assert.ok(m, 'в style.css не найдено правило полей')
+	const [lo, k, hi] = [Number(m![1]), Number(m![2]), Number(m![3])]
+	assert.deepEqual([lo, k, hi], [4, 0.06, 20])
+	const pad = (w: number) => Math.min(hi, Math.max(lo, w * k))
+	// Пол ширины — и пол полей: лист в 48 пикселей ими не съедается.
+	assert.equal(pad(STICKY_W.min), lo)
+	// Умолчание — 14,4 пикселя: доля, а не прежние 12 / 14. Сравнение
+	// до десятых: 240 × 0.06 в двоичной дроби даёт 14,399999999999999,
+	// и столько же насчитает браузер — округляет здесь не правило, а запись.
+	assert.equal(pad(STICKY_W.def).toFixed(1), '14.4')
+	// Потолок наступает там же, где у них, — около 333.
+	assert.ok(pad(333) < hi)
+	assert.equal(pad(334), hi)
+	assert.equal(pad(STICKY_W.max), hi)
+	// И поля никогда не съедают лист целиком: даже на полу остаётся место
+	// под слово — ради этого пол ширины и равен 48.
+	assert.ok(STICKY_W.min - 2 * pad(STICKY_W.min) >= 40)
+})
+
+// ───────────────────────────── сосед по «плюсу» ─────────────────────────────
+
+const SHEET = { x: 0, y: 0, w: 240, h: 240 }
+const sq = (n = 240) => ({ w: n, h: n })
+
+test('сосед встаёт через зазор и по той же оси', () => {
+	// Четыре стороны — четыре разных места, и ни одно не наугад: вбок лист
+	// отходит на свою ширину плюс зазор и держит верхнюю кромку, вверх и вниз —
+	// на свою высоту плюс зазор и держит левую.
+	const spot = (side: 't' | 'r' | 'b' | 'l') => stickySpot(SHEET, sq(), side, [])
+	assert.deepEqual(spot('r'), { x: SHEET.w + STICKY_GAP, y: 0 })
+	assert.deepEqual(spot('l'), { x: -(SHEET.w + STICKY_GAP), y: 0 })
+	assert.deepEqual(spot('b'), { x: 0, y: SHEET.h + STICKY_GAP })
+	assert.deepEqual(spot('t'), { x: 0, y: -(SHEET.h + STICKY_GAP) })
+})
+
+test('вверх и влево лист кладут за его собственный размер, а не за чужой', () => {
+	// Исходный вытянут текстом до 600, новый будет 240: вниз зазор считается
+	// от видимой кромки исходного, а вверх — от высоты нового, иначе снизу
+	// у него осталась бы дыра в те самые 360 пикселей разницы.
+	const tall = { x: 0, y: 0, w: 600, h: 600 }
+	assert.deepEqual(stickySpot(tall, sq(), 'b', []), { x: 0, y: 624 })
+	const up = stickySpot(tall, sq(), 't', [])
+	assert.deepEqual(up, { x: 0, y: -264 })
+	assert.equal(tall.y - (up.y + 240), STICKY_GAP)
+	const left = stickySpot(tall, sq(), 'l', [])
+	assert.equal(tall.x - (left.x + 240), STICKY_GAP)
+})
+
+test('занятое место сосед обходит шагом в зазор и не встаёт вплотную', () => {
+	// Чужой лист стоит там, где сосед появился бы сам. Кандидат ползёт
+	// шагом 24, пока не отойдёт от чужого хотя бы на зазор: 264 → 576.
+	const other = { x: 300, y: 0, w: 240, h: 240 }
+	const got = stickySpot(SHEET, sq(), 'r', [other])
+	assert.deepEqual(got, { x: 576, y: 0 })
+	assert.ok(got.x - (other.x + other.w) >= STICKY_GAP)
+	// Шаг — зазор, поэтому место кратно ему от первого кандидата.
+	assert.equal((got.x - (SHEET.w + STICKY_GAP)) % STICKY_GAP, 0)
+})
+
+test('ряд остаётся ровным: двое мешают, и третий встаёт за ними через зазор', () => {
+	// Так растёт ряд, если «плюс» нажимать у первого листка. Первый сосед
+	// встал на 264, второй на 528, и третьему остаётся 792 — ровно ещё один
+	// шаг «ширина плюс зазор», а не «вплотную к последнему».
+	const row = [
+		{ x: 264, y: 0, w: 240, h: 240 },
+		{ x: 528, y: 0, w: 240, h: 240 },
+	]
+	const got = stickySpot(SHEET, sq(), 'r', row)
+	assert.deepEqual(got, { x: 792, y: 0 })
+	assert.equal(got.x - (row[1]!.x + row[1]!.w), STICKY_GAP)
+})
+
+test('забитая ось не отменяет листок: после всех попыток он всё равно встаёт', () => {
+	// Полоса, в которой свободного места нет вовсе. Листок появляется
+	// на последнем проверенном месте: нажатие без ответа было бы хуже.
+	const wall = [{ x: 250, y: -2000, w: 4000, h: 4000 }]
+	const got = stickySpot(SHEET, sq(), 'r', wall)
+	assert.equal(STICKY_TRIES, 45)
+	assert.deepEqual(got, { x: SHEET.w + STICKY_GAP + STICKY_GAP * (STICKY_TRIES - 1), y: 0 })
 })

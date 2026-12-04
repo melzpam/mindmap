@@ -41,12 +41,14 @@ import {
 	parseDoc,
 	rebuildTree,
 	removeFlowNode,
+	serializeBlock,
 	serializeDoc,
 	setBlockTitle,
 	slug,
 	findAnchor,
 	subtreeUids,
 	clampW,
+	clampH,
 	STICKY_W,
 } from './md.ts'
 import {
@@ -62,6 +64,8 @@ import type { Block, Camera, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShap
 import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
+import { FIT_FLOOR } from './layout/fit.ts'
+import { STICKY_GAP, stepSize, stickySpot, type StickySide } from './layout/sticky.ts'
 import { GRID, View } from './view.ts'
 
 const host = document.getElementById('app')!
@@ -200,13 +204,18 @@ function syncSelection() {
 	view.selectEdge(null)
 	view.setSelected(selection.map((x) => x.uid))
 	// Ручки ведут связь от одного узла, поэтому при групповом выделении их нет.
-	// И только там, где им есть что делать: в карте и в схеме. На доске,
-	// в ганте, в таблице и в sequence они показывались, а нажатие не делало
-	// ничего — четыре «плюса», обещавшие несуществующее действие.
+	// И только там, где им есть что делать: в карте, в схеме и у листка.
+	// На доске, в ганте, в таблице и в sequence они показывались, а нажатие
+	// не делало ничего — четыре «плюса», обещавшие несуществующее действие.
+	//
+	// У листка «плюс» значит другое: не связь, а такой же лист рядом —
+	// доска плоская, связей между листками не бывает. Поэтому протяжка
+	// от его точки ничего не рисует, а щелчок создаёт соседа.
 	const hk = selected ? blockOf(selected)?.kind : null
+	const dots = hk === 'mindmap' || hk === 'flow' || hk === 'sticky'
 	view.showHandles(
-		selection.length === 1 && (hk === 'mindmap' || hk === 'flow') ? selected : null,
-		hk === 'mindmap' ? 'mindmap' : 'flow'
+		selection.length === 1 && dots ? selected : null,
+		hk === 'mindmap' || hk === 'sticky' ? hk : 'flow'
 	)
 	refreshCtx()
 }
@@ -442,6 +451,15 @@ function toggleMark(mark: string) {
 function duplicate(n: Node) {
 	const b = blockOf(n)
 	if (!b) return
+	// У листка узел один, и он же весь блок: дублируется блок, а не узел, —
+	// копия узла легла бы второй строкой в тот же лист. Пишется копия
+	// разметкой, как всякий новый блок: так у неё по построению нет ничего,
+	// чего не выражает файл.
+	if (b.kind === 'sticky') {
+		const at = b.at ? { x: b.at.x + STICKY_GAP, y: b.at.y + STICKY_GAP } : undefined
+		appendBlock(`${serializeBlock({ ...b, at }).join('\n')}\n`)
+		return
+	}
 	let made: Node | null = null
 	mutate(() => {
 		if (b.kind === 'mindmap' && n.parent) {
@@ -588,15 +606,38 @@ function setColor(color: string | null) {
 }
 
 /**
- * Ширина стикера шагом по сорок пикселей. Подряд нажатые кнопки сливаются
- * в один шаг истории: человек подгоняет ширину глазом, и каждое нажатие
- * отдельной записью сделало бы «отменить» бесполезным.
+ * Ширина стикера шагом шкалы ширины (`STICKY_W.step`), `steps` — со знаком.
+ * Подряд нажатые кнопки сливаются в один шаг истории: человек подгоняет
+ * ширину глазом, и каждое нажатие отдельной записью сделало бы «отменить»
+ * бесполезным.
  */
-function stickyResize(b: Block | null, d: number) {
+function stickyResize(b: Block | null, steps: number) {
 	if (!b || b.kind !== 'sticky') return
 	mutate(() => {
-		b.width = clampW((b.width ?? STICKY_W.def) + d)
+		b.width = clampW((b.width ?? STICKY_W.def) + steps * STICKY_W.step)
 	}, 'sticky-w')
+}
+
+/**
+ * Кегль стикера шагом по шкале, и та же кнопка возвращает подбор.
+ *
+ * Шагается от кегля, который сейчас на экране: его мог задать `size=`,
+ * а мог подобрать автоподбор — глазу это одно число, и «на ступень крупнее»
+ * значит крупнее видимого, а не записанного. Поэтому кегль спрашивается
+ * у вида, и спрашивается до правки: после неё DOM уже пересчитан.
+ *
+ * `d === null` — вернуть подбор: запись `size=` уходит из файла, и кегль
+ * снова выбирает раскладка.
+ */
+function stickyFont(b: Block | null, n: Node, d: number | null) {
+	if (!b || b.kind !== 'sticky') return
+	// Листок без коробки набран стилевым умолчанием, а оно и есть нижняя
+	// ступень шкалы — это сверяется тестом по style.css.
+	const cur = view.stickyFontSize(n.uid) ?? FIT_FLOOR.fs
+	mutate(() => {
+		if (d === null) delete b.size
+		else b.size = stepSize(cur, d)
+	}, 'sticky-size')
 }
 
 function setShape(shape: NodeShape) {
@@ -940,6 +981,18 @@ function setDirection(b: Block, dir: FlowDirection) {
 	})
 }
 
+/**
+ * Убрать блоки целиком — перезаписью файла без них.
+ *
+ * Тот же путь, которым удаляют схему из меню заголовка: выбросить блок из
+ * `doc.blocks` мало, потому что запись берёт неохваченные строки из файла
+ * дословно, и блок вернулся бы следующим же разбором.
+ */
+function dropBlocks(list: Block[]) {
+	history.push(doc)
+	applyDoc(parseDoc(serializeDoc(doc, list)))
+}
+
 function deleteSelection() {
 	if (selectedEdge) {
 		const b = blockOfEdge(selectedEdge)
@@ -951,16 +1004,31 @@ function deleteSelection() {
 	}
 	if (selection.length > 1) {
 		const doomed = [...selection]
+		// Листок и блок кода — это один узел и есть: из выделения такие
+		// уходят блоком, а не узлом, иначе в файле остаётся метка с пустым
+		// телом (у кода — пустая ограда).
+		const whole = [...new Set(doomed.map((n) => blockOf(n)))].filter(
+			(b): b is Block => !!b && (b.kind === 'sticky' || b.kind === 'code')
+		)
+		const cut = (n: Node) => {
+			const b = blockOf(n)
+			if (!b || whole.includes(b)) return
+			if (b.kind === 'mindmap') {
+				if (!n.parent) return
+				n.parent.children.splice(n.parent.children.indexOf(n), 1)
+				rebuildTree(b)
+			} else removeFlowNode(b, n)
+		}
+		if (whole.length) {
+			history.push(doc)
+			for (const n of doomed) cut(n)
+			// Разбор заново: исчезающую анимацию он сбрасывает, но целый блок
+			// иначе из файла не убрать — см. `dropBlocks`.
+			applyDoc(parseDoc(serializeDoc(doc, whole)))
+			return
+		}
 		mutate(() => {
-			for (const n of doomed) {
-				const b = blockOf(n)
-				if (!b) continue
-				if (b.kind === 'mindmap') {
-					if (!n.parent) continue
-					n.parent.children.splice(n.parent.children.indexOf(n), 1)
-					rebuildTree(b)
-				} else removeFlowNode(b, n)
-			}
+			for (const n of doomed) cut(n)
 			view.markDying(doomed)
 		})
 		select(null)
@@ -971,6 +1039,16 @@ function deleteSelection() {
 	const n = selected
 	const b = blockOf(n)
 	if (!b) return
+
+	// Листок и блок кода — это один узел и есть: «удалить узел» в них значит
+	// удалить блок. Раньше уходил только узел, а блок оставался: в файле
+	// висела метка с пустым телом, на холсте — пустая бумага, и удалить её
+	// было уже нечем. Замер: `⌫` на листке, `doc.blocks.length` прежний,
+	// у блока ноль узлов.
+	if (b.kind === 'sticky' || b.kind === 'code') {
+		dropBlocks([b])
+		return
+	}
 
 	// Везде, кроме карты, узел самостоятелен: достаточно убрать его и связи.
 	if (b.kind !== 'mindmap') {
@@ -1091,6 +1169,27 @@ function beginContentEdit(host_: HTMLElement, textHost: HTMLElement, all: boolea
 	sel.addRange(range)
 }
 
+/**
+ * Текст из правимого узла.
+ *
+ * Внутри узла, кроме самого текста, живут настоящие элементы: кружок
+ * сворачивания у родителя карты и «показать целиком» у обрезанного листка.
+ * Оба помечены `contenteditable=false`, и править их нельзя — но в
+ * `textContent` они попадают наравне с текстом, а CSS, который прячет
+ * «показать целиком», на `textContent` не влияет вовсе. Без этого отбора
+ * правка дописывала в файл «−» и «показать целиком»: подпись кнопки
+ * становилась частью документа.
+ *
+ * Отбор идёт по «нельзя править», а не по именам классов: это то же самое
+ * правило, по которому эти элементы и помечены, и новая кнопка внутри узла
+ * попадёт под него сама.
+ */
+function editedText(el: HTMLElement): string {
+	const copy = el.cloneNode(true) as HTMLElement
+	for (const part of copy.querySelectorAll('[contenteditable="false"]')) part.remove()
+	return copy.textContent ?? ''
+}
+
 function endEdit(commit: boolean) {
 	if (!editing) return
 	const { node, edge, el } = editing
@@ -1099,17 +1198,20 @@ function endEdit(commit: boolean) {
 	el.classList.remove('editing')
 	// В plaintext-only перенос приходит обычным \n, но хвостовые пустые
 	// строки надо срезать: иначе узел тихо растёт при каждой правке.
-	const text = (el.textContent ?? '').replace(/\r/g, '').replace(/\n+$/, '').trim()
+	const text = editedText(el).replace(/\r/g, '').replace(/\n+$/, '').trim()
 
+	let changed = false
 	if (node) {
 		if (commit && text && text !== node.text) {
 			node.text = text
+			changed = true
 			view.relayout(true)
 		}
 		view.showRawText(node, false)
 	} else if (edge) {
 		if (commit && text !== edge.label) {
 			edge.label = text
+			changed = true
 			view.relayout(true)
 		} else {
 			el.textContent = edge.label
@@ -1118,6 +1220,19 @@ function endEdit(commit: boolean) {
 	el.blur()
 	history.seal()
 	updateStats()
+	/*
+	 * Правка текста — такая же правка документа, как всякая другая, и кончаться
+	 * должна тем же, чем кончается `mutate`: показать новый markdown и завести
+	 * таймер записи. Этих двух строк здесь не было, и набранный текст жил
+	 * только в памяти — до следующей правки чего угодно ещё. Замер: текст
+	 * зафиксирован, в модели он есть, а в localStorage через полторы секунды
+	 * по-прежнему прежний, и перезагрузка его теряла. Панель markdown при
+	 * этом показывала не то, что на холсте.
+	 */
+	if (changed) {
+		syncTextFromDoc()
+		touch()
+	}
 }
 
 // ───────────────────────────── указатель ─────────────────────────────────────
@@ -1485,7 +1600,8 @@ canvas.addEventListener('pointerdown', (e) => {
 	// пальцем не поставить курсор в текст: тап по нему же её и закрывал бы.
 	if (editing && !editing.el.contains(t)) endEdit(true)
 
-	// 1. точка на краю узла: клик создаёт ребёнка, протяжка — рисует связь
+	// 1. точка на краю узла: клик создаёт ребёнка — у листка такой же лист
+	// рядом, — протяжка рисует связь, и только в схеме
 	if (t.classList.contains('mm-handle') && selected) {
 		drag = {
 			kind: 'maybeLink',
@@ -1590,7 +1706,18 @@ canvas.addEventListener('pointerdown', (e) => {
 	capture(e.pointerId)
 })
 
+/**
+ * Где курсор последний раз был над холстом, в экранных координатах.
+ *
+ * Клавиша кладёт листок под курсор, а до неё события мыши не доходят:
+ * спросить «где сейчас мышь» браузер не даёт, помнить приходится самому.
+ * Экранные, а не мировые: между движением мыши и нажатием клавиши камеру
+ * могли увезти колесом, и мировая точка к тому времени уже не под курсором.
+ */
+let cursor: { x: number; y: number } | null = null
+
 canvas.addEventListener('pointermove', (e) => {
+	cursor = { x: e.clientX, y: e.clientY }
 	if (e.pointerType === 'touch') {
 		const p = fingers.get(e.pointerId)
 		if (p) {
@@ -1622,7 +1749,9 @@ canvas.addEventListener('pointermove', (e) => {
 		if (!moved(e, drag)) return
 		const b = blockOf(drag.from)
 		if (b?.kind !== 'flow') {
-			drag = null // в карте связи не рисуют: структура задаётся деревом
+			// В карте структуру задаёт дерево, у листка доска плоская —
+			// рисовать связь нечем ни там, ни там.
+			drag = null
 			return
 		}
 		drag = { kind: 'link', id: drag.id, from: drag.from, over: null }
@@ -1960,6 +2089,7 @@ function endDrag(e: PointerEvent) {
 		const b = blockOf(d.from)
 		if (b?.kind === 'mindmap') addTreeNode(d.from, 'child')
 		else if (b?.kind === 'flow') addFlowNext(d.from, flowModeBySide(b.dir, d.side), d.side)
+		else if (b?.kind === 'sticky') newStickyBeside(b, d.side)
 		return
 	}
 
@@ -2688,7 +2818,10 @@ ctx.addEventListener('click', (e) => {
 		const b = blockOf(selected)
 		if (b) setDirection(b, dir as FlowDirection)
 	} else if ((act === 'wider' || act === 'narrower') && selected) {
-		stickyResize(blockOf(selected), act === 'wider' ? 40 : -40)
+		stickyResize(blockOf(selected), act === 'wider' ? 1 : -1)
+	} else if (act?.startsWith('size') && selected) {
+		// `size` без знака — «Авто»: подбор вместо записанного кегля.
+		stickyFont(blockOf(selected), selected, act === 'size' ? null : act === 'size+' ? 1 : -1)
 	} else if (act === 'del') deleteSelection()
 	else if (act === 'add' && selected) addElement(selected)
 	else if (act === 'edit' && selected) startEdit(selected, true)
@@ -2802,6 +2935,22 @@ function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
 			return btn('data-act="edit"', 'Править текст', ICON.edit)
 		case 'add':
 			return btn('data-act="add"', isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)', ICON.add)
+		case 'dup':
+			// Дубликат попал на панель только у листка, и значок для него был
+			// нарисован давно — он жил в меню «…». Слот без своего `case`
+			// рисуется пустым местом: панель молча теряет кнопку, и это
+			// видно только на холсте, не в тесте состава.
+			return btn('data-act="dup"', 'Дублировать (⌘D)', ICON.dup)
+		case 'size-':
+			return btn('data-act="size-"', 'Кегль мельче', 'A−', false, 'wide')
+		case 'size':
+			// Кнопка показывает нынешний кегль, а нажатие возвращает подбор:
+			// «Авто» — это и состояние, и действие, как у них на панели.
+			return b.size
+				? btn('data-act="size"', `Кегль ${b.size} — вернуть подбор`, String(b.size), false, 'wide')
+				: btn('data-act="size"', 'Кегль подбирается сам', 'Авто', false, 'wide')
+		case 'size+':
+			return btn('data-act="size+"', 'Кегль крупнее', 'A+', false, 'wide')
 		case 'narrower':
 			return btn('data-act="narrower"', 'Уже', '◂▸', false, 'wide')
 		case 'wider':
@@ -3112,10 +3261,7 @@ view.onBlockMenu = (i, el) => {
 			const first = b.nodes.find((n) => !n.dummy)
 			if (first) select(first)
 			foldAll(p.id === 'fold-all')
-		} else if (p.id === 'del') {
-			history.push(doc)
-			applyDoc(parseDoc(serializeDoc(doc, b)))
-		}
+		} else if (p.id === 'del') dropBlocks([b])
 	})
 }
 
@@ -3789,12 +3935,22 @@ function toggleGrid() {
  * которое у нас к содержимому и есть. Заодно образец показывает, как тип
  * выглядит в исходнике: его правят, а не угадывают.
  */
-function addBlock(md: string) {
+function appendBlock(md: string): Node | null {
 	history.push(doc)
 	const next = parseDoc(serializeDoc(doc).replace(/\s+$/, '') + '\n\n' + md)
 	applyDoc(next)
-	const fresh = next.blocks[next.blocks.length - 1]?.nodes.find((n) => !n.dummy)
+	const fresh = next.blocks[next.blocks.length - 1]?.nodes.find((n) => !n.dummy) ?? null
 	if (fresh) select(fresh)
+	return fresh
+}
+
+/**
+ * То же, но с «вписать всё»: кнопка рельса не знает, куда блок встанет,
+ * и показать его камерой — единственный способ не потерять созданное.
+ * Листку под курсором камера не нужна: он и так перед глазами.
+ */
+function addBlock(md: string) {
+	appendBlock(md)
 	view.zoomToFit()
 }
 
@@ -3842,7 +3998,12 @@ const TEMPLATES: [string, string, string][] = [
 		'Стикер',
 		// Без своего `## Заголовка`: имя стикеру даёт первая строка тела,
 		// и заголовок над ним был бы эхом той же строки.
-		'> <!-- mm: kind=sticky color=mustard -->\n> Новый стикер\n',
+		//
+		// Квадрат 240 × 240 пишется в файл числами, а не остаётся умолчанием
+		// кода: это размер, который человек видит и тянет за угол, и формат
+		// про него знать обязан. Высота — нижняя граница: текста больше —
+		// лист растёт вниз.
+		'> <!-- mm: kind=sticky color=mustard w=240 h=240 -->\n> Новый стикер\n',
 	],
 	[
 		'journey',
@@ -3850,6 +4011,67 @@ const TEMPLATES: [string, string, string][] = [
 		'## Путь пользователя\n\n```mermaid\njourney\n  title Путь\n  section Знакомство\n    Пришёл: 3: Гость\n    Разобрался: 5: Гость\n```\n',
 	],
 ]
+
+/**
+ * Новый листок под курсором, сразу в правке.
+ *
+ * Режима «выбрал инструмент и ткни» у нас нет и не будет — почему, написано
+ * в шапке `rail.ts`. Клавише он и не нужен: листок рождается одним нажатием
+ * там, где курсор, и второго щелчка не ждёт. Из того же следует и разница
+ * с кнопкой рельса: у неё курсор над рельсом, а не над холстом, и листок
+ * от неё встаёт в поток документа, как всякий новый блок.
+ *
+ * Серединой под курсор, а не углом: лист 240 × 240, и углом он уехал бы
+ * вправо вниз мимо того места, на которое смотрят.
+ */
+/** Слова нового листка: они сразу в правке и выделены — их сразу и заменяют. */
+const STICKY_NEW = 'Новый стикер'
+
+function newSticky() {
+	const r = canvas.getBoundingClientRect()
+	const p = cursor ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+	const w = view.screenToWorld(p.x, p.y)
+	// На сетку, когда она включена: протяжка кладёт листок на сетку, и
+	// рождаться ему мимо неё незачем. Иначе — целые пиксели: дробь формат
+	// допускает, но в файле её читать человеку.
+	const put = (v: number) => (snapGrid ? Math.round(v / GRID) * GRID : Math.round(v))
+	const d = STICKY_W.def
+	const at = `${put(w.x - d / 2)},${put(w.y - d / 2)}`
+	const made = appendBlock(
+		`> <!-- mm: kind=sticky color=${STICKY_DEFAULT} at=${at} w=${d} h=${d} -->\n> ${STICKY_NEW}\n`
+	)
+	if (made) startEdit(made, true)
+}
+
+/**
+ * Такой же лист рядом — по «плюсу» на кромке выделенного (раздел 9 разбора).
+ *
+ * «Такой же» — это цвет, ширина и кегль исходного, а высота — та, которую
+ * видно: обещан тот же размер, а вытянуть лист мог и текст. Высота идёт
+ * в файл числом, и это не вывод из содержимого, а выбор размера: ровно так
+ * же его выбирает клавиша `N`, когда пишет новому листку квадрат 240.
+ *
+ * Не переносится только тело: ни слова, ни метка `embed` — у нового листка
+ * в теле не ссылка на документ, а слова, которые тут же и правят.
+ *
+ * Место не кладётся на сетку, даже когда она включена: оно отмерено от
+ * кромки исходного ровным зазором, и округлять отмеренное значило бы
+ * обещать зазор 24, а давать 26.
+ */
+function newStickyBeside(b: Block, side: string) {
+	const n = b.nodes[0]
+	if (!n) return
+	const s: StickySide = side === 't' || side === 'b' || side === 'l' ? side : 'r'
+	const w = b.width ?? STICKY_W.def
+	const h = clampH(b.bounds.h)
+	// Кромка исходного — целыми: в файле лежат целые, и зазор обещан ровный.
+	const from = { x: Math.round(b.bounds.x), y: Math.round(b.bounds.y), w, h: Math.round(b.bounds.h) }
+	const taken = doc.blocks.filter((o) => o !== b).map((o) => o.bounds)
+	const at = stickySpot(from, { w, h }, s, taken)
+	const copy: Block = { ...b, at, width: w, height: h, embed: false, nodes: [{ ...n, text: STICKY_NEW }] }
+	const made = appendBlock(`${serializeBlock(copy).join('\n')}\n`)
+	if (made) startEdit(made, true)
+}
 
 /** Кнопка панели, под которой раскрывается её меню. */
 const anchorOf = (id: string) => bar.querySelector(`[data-cmd="${id}"]`)!
@@ -4248,6 +4470,14 @@ cmds.add(
 		run: () => setShape(sh.id),
 	})),
 	{ id: 'fitsel', title: 'Вписать выделенное', keys: '⇧F', run: () => fitSelection() },
+	{
+		id: 'new-sticky',
+		title: 'Листок под курсором',
+		keys: 'N',
+		hint: 'Появляется там, где курсор, и сразу в правке',
+		alt: 'стикер заметка новый note',
+		run: newSticky,
+	},
 	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
 )
 
@@ -4335,6 +4565,7 @@ hint.innerHTML = `
   двойной клик — правка ·
   <kbd>⇧Enter</kbd> перенос строки ·
   <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
+  <kbd>N</kbd> листок под курсором ·
   <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
 host.appendChild(hint)
 

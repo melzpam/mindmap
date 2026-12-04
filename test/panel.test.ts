@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { LIMIT, panelSlots, type Sel } from '../src/panel.ts'
 
@@ -58,10 +59,27 @@ test('пальцу начертание уезжает в свёртку, а н�
 	assert.ok(!s.includes('bold') && !s.includes('italic'))
 })
 
+test('у листка кегль шагом, дубликат на виду и ничего от узла', () => {
+	const s = panelSlots(sel({ kind: 'sticky' }))
+	// Кегль — три слота подряд: мельче, нынешний, крупнее.
+	assert.deepEqual(
+		s.filter((x) => x.startsWith('size')),
+		['size-', 'size', 'size+']
+	)
+	// Дубликат у листка на панели, а не в «…»: свёртки «…» у него нет вовсе.
+	assert.ok(s.includes('dup') && !s.includes('fold:extra'))
+	// Ширина осталась, цвет бумаги остался, а начертание, галочки и формы —
+	// это свойства узла, которых у листа бумаги не бывает.
+	assert.ok(s.includes('narrower') && s.includes('wider') && s.includes('fold:color'))
+	for (const no of ['bold', 'italic', 'check', 'fold:shape', 'add', 'link']) {
+		assert.ok(!s.includes(no), no)
+	}
+})
+
 test('ни одна раскладка не длиннее предела', () => {
 	// Главное правило: тринадцатый слот — повод свернуть группу, а не
 	// расширить панель. Проверяется перебором, а не глазами.
-	const kinds: Sel['kind'][] = ['mindmap', 'flow', 'board', 'gantt', 'sequence']
+	const kinds: Sel['kind'][] = ['mindmap', 'flow', 'board', 'gantt', 'sequence', 'table', 'code', 'sticky']
 	const boards: Sel['board'][] = [undefined, 'kanban', 'swimlane', 'journey']
 	let worst = 0
 	for (const kind of kinds) {
@@ -77,4 +95,33 @@ test('ни одна раскладка не длиннее предела', () =
 		}
 	}
 	assert.ok(worst <= LIMIT, `самая длинная панель — ${worst} слотов при пределе ${LIMIT}`)
+})
+
+test('у каждого слота есть, чем нарисоваться', () => {
+	// Так нашлась потеря: состав отдавал `dup`, а в `app.ts` ветки для него
+	// не было, и панель рисовала на его месте пустоту — состав проверялся,
+	// отрисовка нет, и сходились они только на холсте. Здесь они сходятся
+	// в тесте: имена слотов — данные, а `app.ts` читается текстом, потому
+	// что рисует он в DOM, которого у теста нет.
+	const src = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8')
+	const kinds: Sel['kind'][] = ['mindmap', 'flow', 'board', 'gantt', 'sequence', 'table', 'code', 'sticky']
+	const boards: Sel['board'][] = [undefined, 'kanban', 'swimlane', 'journey']
+	const ids = new Set<string>()
+	for (const kind of kinds) {
+		for (const board of boards) {
+			for (const count of [1, 3]) {
+				for (const coarse of [false, true]) {
+					for (const id of panelSlots({ kind, board, count, manual: false, coarse })) ids.add(id)
+				}
+			}
+		}
+	}
+	// Разделитель рисуется сам, группы слотов — по приставке, остальные
+	// обязаны иметь свою ветку.
+	for (const id of ids) {
+		if (id === '|' || /^(tag|score|fold):/.test(id)) continue
+		assert.ok(src.includes(`case '${id}':`), `слот ${id} нечем нарисовать`)
+	}
+	// И сама проверка должна что-то проверять: слотов заметно больше нуля.
+	assert.ok(ids.size > 15, String(ids.size))
 })

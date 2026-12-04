@@ -67,24 +67,52 @@ for (const skin of ['dark', 'light']) {
 }
 
 /*
- * Стикеры. Их цвета живут не в style.css, а в палитре: бумага стикера —
- * тон, разбавленный белым, и один и тот же в обеих шкурах. Проверка поэтому
- * читает palette.ts — иначе десять пар «бумага — чернила» остались бы
- * единственным местом продукта, где контраст никто не меряет.
+ * Стикеры. Их цвета живут не в style.css, а в палитре, и считаются там же:
+ * бумага — это тон, приведённый к контрасту `STICKY_CONTRAST` с чернилами.
+ * Проверка поэтому не пересчитывает её по своей формуле, а зовёт ту самую
+ * `stickySwatch`, которой красит листки приложение: иначе мерилась бы не
+ * бумага, а копия правила, и разойтись они могли бы молча.
  */
-const pal = readFileSync(new URL('../src/palette.ts', import.meta.url), 'utf8')
-const mix = Number(/STICKY_MIX = ([\d.]+)/.exec(pal)?.[1])
-const tones = [...pal.matchAll(/^\t(\w+): tint\('(#[0-9a-f]{6})'\)/gim)]
-const ink = parse(/--sticky-ink:\s*([^;]+);/.exec(css)[1].trim())
-if (!Number.isFinite(mix) || tones.length === 0) throw new Error('не прочитана палитра стикеров')
+const { PALETTE_NAMES, STICKY_CONTRAST, stickySwatch } = await import('../src/palette.ts')
 
-console.log(`\nстикеры (чернила ${/--sticky-ink:\s*([^;]+);/.exec(css)[1].trim()}, доля тона ${mix})`)
-for (const [, name, hex] of tones) {
-	const paper = parse(hex).slice(0, 3).map((v) => v * mix + 255 * (1 - mix))
-	const r = ratio(paper, ink)
-	const ok = r >= 4.5
+const boards = Object.fromEntries(['dark', 'light'].map((s) => [s, parse(skinTokens(s).paper)]))
+let worstBoard = Infinity
+
+console.log(`\nстикеры (чернила ${stickySwatch(PALETTE_NAMES[0]).ink})`)
+for (const name of PALETTE_NAMES) {
+	const { fill, ink } = stickySwatch(name)
+	const paper = parse(fill)
+	const r = ratio(paper, parse(ink))
+	const ok = r >= STICKY_CONTRAST
 	if (!ok) bad++
-	console.log(`  ${ok ? '✓' : '✗'} ${name.padEnd(12)} ${r.toFixed(2)}:1  (нужно 4.5 как текст)`)
+	// Бумага против холста обеих шкур — число справочное, но печатается:
+	// бумага одна на обе шкуры, и единственное, что в этой паре может
+	// испортиться со сменой шкуры, — это она.
+	const onBoard = Object.entries(boards).map(([skin, b]) => {
+		const v = ratio(paper, b)
+		worstBoard = Math.min(worstBoard, v)
+		return `${skin} ${v.toFixed(2)}`
+	})
+	console.log(
+		`  ${ok ? '✓' : '✗'} ${name.padEnd(12)} ${r.toFixed(2)}:1  (нужно ${STICKY_CONTRAST} как текст)` +
+			`   холст: ${onBoard.join(', ')}`
+	)
+	// Чернила обязаны быть светлее бумаги: доля тона ищется делением отрезка
+	// от чёрного, и на тёмных чернилах поиск упёрся бы в чёрную бумагу молча.
+	if (lum(paper) >= lum(parse(ink))) {
+		bad++
+		console.log(`  ✗ ${name.padEnd(12)} бумага светлее чернил — палитра считает не то, что думает`)
+	}
+}
+
+// Предохранитель, а не порог из системы: у листка в системе порога нет —
+// это залитая область в сотни пикселей, её форма смысла не несёт, и край
+// её держит ещё и линия тени. Число взято чуть ниже нынешнего худшего (2.6),
+// чтобы правка тона не могла утопить лист в холсте незаметно.
+const BOARD_FLOOR = 2.5
+if (worstBoard < BOARD_FLOOR) {
+	bad++
+	console.log(`  ✗ худшая бумага против холста ${worstBoard.toFixed(2)}:1 (предохранитель ${BOARD_FLOOR})`)
 }
 
 console.log(bad === 0 ? '\nконтракт выполняется' : `\nнарушений: ${bad}`)

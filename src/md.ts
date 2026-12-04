@@ -1,4 +1,5 @@
 import { parseDate, parseDuration } from './layout/gantt.ts'
+import { STICKY_EMBED_MAX_H, STICKY_MAX_H, STICKY_SIZES, stickySize } from './layout/sticky.ts'
 import { stripLink } from './inline.ts'
 import { colorFromFill, swatchOf } from './palette.ts'
 import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
@@ -703,6 +704,8 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		if (b.color) mark.push(`color=${b.color}`)
 		if (b.at) mark.push(`at=${Math.round(b.at.x)},${Math.round(b.at.y)}`)
 		if (b.width) mark.push(`w=${b.width}`)
+		if (b.height) mark.push(`h=${b.height}`)
+		if (b.size) mark.push(`size=${b.size}`)
 		if (b.embed) mark.push('embed=yes')
 		// Тело возвращается дословно, как у кода: что человек написал внутри,
 		// то и остаётся, вместе с пустыми строками и своими отступами.
@@ -883,16 +886,25 @@ function blockLines(b: Block): string[] {
 	return b.srcLines && now.join('\n') === b.srcCanon ? b.srcLines : now
 }
 
-/** Переписывает в исходном тексте только те строки, что принадлежат схемам. */
-export function serializeDoc(doc: Doc, drop?: Block): string {
+/**
+ * Переписывает в исходном тексте только те строки, что принадлежат схемам.
+ *
+ * `drop` — блок или блоки, которых в записи не будет: так удаляется схема
+ * и так же уходит листок, у которого удалили единственный узел. Списком —
+ * потому что выделить и удалить можно несколько разом, а убрать блок из
+ * `doc.blocks` недостаточно: его строки тогда попадут в запись как чужой
+ * текст между блоками, и блок вернётся при следующем разборе.
+ */
+export function serializeDoc(doc: Doc, drop?: Block | Block[]): string {
+	const gone = new Set<Block>(Array.isArray(drop) ? drop : drop ? [drop] : [])
 	const out: string[] = []
 	let cursor = 0
 	for (const b of [...doc.blocks].sort((a, b2) => a.srcStart - b2.srcStart)) {
 		// Выброшенный блок уходит вместе со своим заголовком: без этого
 		// от удалённой схемы остаётся пустой `## Заголовок`.
-		const from = b === drop && b.srcTitle >= 0 ? b.srcTitle : b.srcStart
+		const from = gone.has(b) && b.srcTitle >= 0 ? b.srcTitle : b.srcStart
 		out.push(...doc.lines.slice(cursor, from))
-		if (b !== drop) out.push(...blockLines(b))
+		if (!gone.has(b)) out.push(...blockLines(b))
 		cursor = b.srcEnd
 	}
 	out.push(...doc.lines.slice(cursor))
@@ -1312,7 +1324,30 @@ const QUOTE = /^ {0,3}>\s?(.*)$/
 /** Место: два числа через запятую без пробела — метка делится по пробелам. */
 const AT = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/
 
-export const STICKY_W = { min: 120, def: 260, max: 720 }
+/*
+ * Ширина. По умолчанию 240 — сторона квадрата, которым лист появляется
+ * (высота ставится тем же числом), и число не наше: это их размер нового
+ * листка. Нижний предел 48 — тоже их, и он не «разумный минимум», а тот,
+ * ниже которого лист перестаёт быть листом: в 48 пикселях ещё помещается
+ * слово, в 40 уже нет.
+ *
+ * Шаг кнопок «уже» и «шире» — 48, пятая часть умолчания: от 240 он за
+ * четыре нажатия приводит ровно на пол, а не мимо него, и ложится на сетку
+ * (docs/sticky-whimsical.md, раздел 8). Прежние 40 не делали ни того, ни
+ * другого: с 240 они уводили на 200, а пол перескакивали — 80 упиралось
+ * в 48 зажимом, то есть кнопка нажималась, а число приходило не её.
+ */
+export const STICKY_W = { min: 48, def: 240, max: 720, step: 48 }
+
+/*
+ * Пределы высоты. Верхние — те же потолки, которыми раскладка останавливает
+ * рост листа, и взяты они оттуда намеренно: высота в файле, которую раскладка
+ * тут же урежет, — это запись, не совпадающая с тем, что видно, а такого
+ * формат не допускает. Потолков два, потому что их два и в раскладке:
+ * у листка со встроенным документом он свой, вчетверо ниже. Нижний предел
+ * общий с шириной: сторона у листа одна и та же мера, и пол у неё один.
+ */
+export const STICKY_H = { min: STICKY_W.min, max: STICKY_MAX_H, embed: STICKY_EMBED_MAX_H }
 
 /**
  * Имя стикеру даёт первая строка тела: заголовок — его текстом, обычная
@@ -1346,6 +1381,8 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 	}
 	let color = ''
 	let width: number | undefined
+	let height: number | undefined
+	let size: number | undefined
 	let at: { x: number; y: number } | undefined
 	let embed = false
 	for (const { key, val } of pairs) {
@@ -1361,9 +1398,24 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 			const n = Number(val)
 			if (Number.isFinite(n) && n > 0) width = clampW(n)
 			else warn(`<!-- mm: w=${val} --> — ширина пишется числом пикселей`)
+		} else if (key === 'h') {
+			const n = Number(val)
+			// Зажимается не здесь: потолок зависит от `embed=`, а оно в метке
+			// может стоять и после `h=`. Порядок записей в метке свободный,
+			// и разбор не вправе делать вид, что это не так.
+			if (Number.isFinite(n) && n > 0) height = n
+			else warn(`<!-- mm: h=${val} --> — высота пишется числом пикселей`)
+		} else if (key === 'size') {
+			// `auto` — то же самое, что отсутствие записи: кегль подбирается сам.
+			// Слово принимается потому, что его естественно написать руками,
+			// и вычёркивать его из файла за это было бы невежливо.
+			if (val === 'auto') size = undefined
+			else if (stickySize(Number(val))) size = Number(val)
+			else warn(`<!-- mm: size=${val} --> — кегль берётся из шкалы: ${SIZE_LIST} или auto`)
 		} else if (key === 'embed') embed = val !== 'no'
 		else warn(`<!-- mm: ${key}=… --> — не знаю такого свойства`)
 	}
+	if (height !== undefined) height = clampH(height, embed)
 	const body = raw.slice(1)
 	const n = makeNode(body.join('\n').replace(/^\n+|\s+$/g, ''), null, 'rect', 'sticky')
 	return {
@@ -1375,6 +1427,8 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 		dir: 'TD',
 		color,
 		width,
+		height,
+		size,
 		at,
 		embed,
 		ox: 0,
@@ -1390,6 +1444,11 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 }
 
 export const clampW = (n: number) => Math.min(STICKY_W.max, Math.max(STICKY_W.min, Math.round(n)))
+export const clampH = (n: number, embed = false) =>
+	Math.min(embed ? STICKY_H.embed : STICKY_H.max, Math.max(STICKY_H.min, Math.round(n)))
+
+/** Ступени шкалы одной строкой — для замечания о кривом `size=`. */
+const SIZE_LIST = STICKY_SIZES.map((s) => s.fs).join(', ')
 
 // ───────────────────────────── таблица ──────────────────────────────────────
 

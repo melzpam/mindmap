@@ -19,7 +19,8 @@ import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
 import { layoutCode } from './layout/code.ts'
 import { shiftDeco } from './layout/deco.ts'
-import { layoutSticky } from './layout/sticky.ts'
+import { fitSize } from './layout/fit.ts'
+import { layoutSticky, stickySize } from './layout/sticky.ts'
 import { layoutTable } from './layout/table.ts'
 import type { Guide } from './layout/snap.ts'
 import { layoutTidy } from './layout/tidy.ts'
@@ -534,15 +535,28 @@ export class View {
 					// входящей ветки: это одна линия, и разнобой видно сразу.
 					el.style.setProperty('--bw', `${classicWidth(n.depth)}px`)
 				}
-				// Стикер: бумага, кромка и ширина. Ширина идёт переменной,
+				// Стикер: бумага, чернила и ширина. Ширина идёт переменной,
 				// а не инлайновым `width`, потому что замер его стирает —
 				// и стирать должен, иначе высота считалась бы по прошлой
 				// ширине; переменную из стилей он не трогает.
 				if (b.kind === 'sticky') {
 					const st = stickySwatch(b.color)
 					el.style.setProperty('--sfill', st.fill)
-					el.style.setProperty('--sstroke', st.stroke)
+					el.style.setProperty('--sink', st.ink)
 					el.style.setProperty('--sw', `${b.width ?? STICKY_W.def}px`)
+					// Высоту и кегль задают не всегда, и снимать их надо так же
+					// явно, как ставить: узлы переиспользуются, и чужое значение
+					// осталось бы висеть на листке, которому его не задавали.
+					if (b.height) el.style.setProperty('--sh', `${b.height}px`)
+					else el.style.removeProperty('--sh')
+					const sz = b.size === undefined ? undefined : stickySize(b.size)
+					if (sz) {
+						el.style.setProperty('--sfs', `${sz.fs}px`)
+						el.style.setProperty('--slh', `${sz.lh}px`)
+					} else {
+						el.style.removeProperty('--sfs')
+						el.style.removeProperty('--slh')
+					}
 				}
 				const sw = swatchOf(n.color)
 				if (sw) {
@@ -725,6 +739,38 @@ export class View {
 		return span
 	}
 
+	/**
+	 * Автоподбор кегля листков. Зовётся из `measure` между сбросом размеров
+	 * и замером: ширина к этому времени снята до стилевой (`--sw`), значит
+	 * текст переносится ровно там, где перенесётся на экране.
+	 *
+	 * Подбирается только листку, у которого есть коробка (`h=`) и не выбран
+	 * кегль рукой (`size=`). Без коробки подбирать не из чего: высота такого
+	 * листка и так по тексту, и подошла бы любая ступень, в том числе
+	 * самая крупная — лист из одного слова набрало бы заголовком.
+	 *
+	 * На время замера снимается `min-height`: с ним `offsetHeight` вернул бы
+	 * высоту коробки, а не текста, и всякая ступень выглядела бы влезшей.
+	 */
+	private fitStickies() {
+		for (const b of this.doc?.blocks ?? []) {
+			if (b.kind !== 'sticky' || b.size !== undefined || !b.height) continue
+			const n = b.nodes[0]
+			const el = n && this.els.get(n.uid)
+			if (!el) continue
+			el.style.minHeight = '0'
+			const size = fitSize(b.height, (step) => {
+				el.style.setProperty('--sfs', `${step.fs}px`)
+				el.style.setProperty('--slh', `${step.lh}px`)
+				return el.offsetHeight
+			})
+			// Снимаем инлайновый ноль: высоту коробки снова держат стили.
+			el.style.minHeight = ''
+			el.style.setProperty('--sfs', `${size.fs}px`)
+			el.style.setProperty('--slh', `${size.lh}px`)
+		}
+	}
+
 	private measure() {
 		const nodes = this.allNodes()
 		for (const n of nodes) {
@@ -733,12 +779,19 @@ export class View {
 			el.style.width = ''
 			el.style.height = ''
 		}
+		this.fitStickies()
 		for (const n of nodes) {
 			const el = this.els.get(n.uid)
 			if (!el) continue
 			// offsetWidth целочисленный и усекает дробь: при 73.4px вернёт 73,
 			// и зафиксированная ширина обрежет текст на перенос. Берём с запасом.
-			n.w = el.offsetWidth + 1
+			//
+			// Кроме листка: его ширина не меряется, а задана — `--sw` и `max-width`
+			// держат её ровно, и запас в пиксель тут ничего не спасает, зато сдвигает
+			// кромку. А на кромке листка стоит слишком многое: зазор до соседа,
+			// прилипание, место для «плюса». Пиксель, прибавленный тексту, съедал
+			// у соседа целый шаг поиска — замерено на холсте.
+			n.w = el.offsetWidth + (el.dataset.kind === 'sticky' ? 0 : 1)
 			n.h = el.offsetHeight
 		}
 		for (const n of nodes) {
@@ -1581,8 +1634,11 @@ export class View {
 	 * Точки на сторонах узла. У карты их две — влево и вправо, потому что дерево
 	 * растёт по горизонтали и вертикальные точки означали бы несуществующее
 	 * действие. У схемы все четыре: поток может идти в любую сторону.
+	 *
+	 * У листка тоже все четыре, и значат они не связь, а такой же лист рядом:
+	 * доска плоская, связей между листками не бывает.
 	 */
-	showHandles(n: Node | null, kind: 'mindmap' | 'flow' = 'flow') {
+	showHandles(n: Node | null, kind: 'mindmap' | 'flow' | 'sticky' = 'flow') {
 		this.handleOwner = n
 		// Точки стоят по оси роста: у вертикального дерева ребёнок появляется
 		// снизу, и боковые точки означали бы несуществующее действие.
@@ -1810,6 +1866,19 @@ export class View {
 			n.sAlive = n.alive
 			this.dying.push(n)
 		}
+	}
+
+	/**
+	 * Кегль, которым листок набран сейчас: записанный `size=` или подобранный
+	 * автоматически — на экране это одно и то же число, и шагать панель
+	 * должна от него. `null` — кегля в DOM нет: листок не нарисован или
+	 * набран стилевым умолчанием.
+	 */
+	stickyFontSize(id: string): number | null {
+		const el = this.els.get(id)
+		if (!el) return null
+		const v = parseFloat(el.style.getPropertyValue('--sfs'))
+		return Number.isFinite(v) ? v : null
 	}
 
 	elementOf(id: string) {
