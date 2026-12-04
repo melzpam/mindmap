@@ -386,3 +386,26 @@ test('забитая ось не отменяет листок: после вс�
 	assert.equal(STICKY_TRIES, 45)
 	assert.deepEqual(got, { x: SHEET.w + STICKY_GAP + STICKY_GAP * (STICKY_TRIES - 1), y: 0 })
 })
+
+test('шаг сетки держит числа листка, а не наоборот', () => {
+	// Шаг 8 разбора: 24 выбрано не на глаз, а как общий делитель того, что
+	// на холсте уже есть. Число живёт в `view.ts` — он тянет за собой DOM
+	// и в тест не импортируется, поэтому читается текстом, как и поля
+	// в `style.css` выше.
+	const src = readFileSync(new URL('../src/view.ts', import.meta.url), 'utf8')
+	const m = /export const GRID = (\d+)/.exec(src)
+	assert.ok(m, 'в view.ts не найден шаг сетки')
+	const grid = Number(m![1])
+	// Зазор до соседа и есть шаг сетки: сосед по «плюсу» встаёт на точку сам.
+	assert.equal(grid, STICKY_GAP)
+	// И вся ширина листка кратна шагу — от пола до потолка, вместе с шагом
+	// кнопок «уже / шире»: 240 = 10 × 24, 48 = 2 × 24, 720 = 30 × 24.
+	for (const n of [STICKY_W.min, STICKY_W.def, STICKY_W.max, STICKY_W.step]) {
+		assert.equal(n % grid, 0, String(n))
+	}
+	// Место соседа — «ширина плюс зазор», и оно тоже на сетке.
+	assert.equal((STICKY_W.def + STICKY_GAP) % grid, 0)
+	// Прежние 26 не держали ничего: прежний размер листка 260 на них ложился,
+	// нынешний 240 — нет. Проверка на то, чтобы число не вернули молча.
+	assert.notEqual(grid, 26)
+})
