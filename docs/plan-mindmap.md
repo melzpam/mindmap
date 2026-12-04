@@ -1,420 +1,444 @@
-# Восемь пунктов по карте: проект
+# Eight items about the map: the plan
 
-Восемь вещей, которых не хватает в карте, плюс то, что к ним добавило
-исследование чужих трекеров. Как и в [plan-canvas.md](plan-canvas.md), здесь
-не список желаний, а проект: что есть сейчас, что именно сломано, куда это
-ложится в написанный код, какое решение принято и чем оплачено.
+Eight things the map lacks, plus what the research into other people's trackers
+added to them. As in [plan-canvas.md](plan-canvas.md), this is not a list of
+wishes but a plan: what there is now, what exactly is broken, where it lands in
+the code already written, what decision was taken and what it was paid for with.
 
-Главный вопрос у шести пунктов из восьми один и тот же: **где это живёт
-в markdown**. Формат — источник правды, и возможность, которой негде лечь
-в файл, либо не делается, либо делается с явно названной ценой.
+Six of the eight items have one and the same main question: **where this lives
+in markdown**. The format is the source of truth, and a capability that has
+nowhere to lie down in the file either does not get made, or gets made with an
+explicitly named price.
 
-## Сводка
+## The summary
 
-| | Что это | В файл | Новый код | Оценка |
+| | What it is | Into the file | New code | The estimate |
 |---|---|---|---|---|
-| 1. Цвет ветки | переопределить цвет поддерева | **да, новая запись** | `md.ts`, `view.ts` | **сделано** |
-| 2. Тип связи в карте | пунктир у ветки | **да, та же запись** | `md.ts`, `app.ts` | **сделано** |
-| 3. Связь между ветками | дуга между любыми узлами | **нет, путём А** | `view.ts` | **сделано** |
-| 4. Ссылка на документ | переход в другой документ | нет, обычная ссылка | `app.ts`, `inline.ts` | **сделано** |
-| 5. Свернуть ветку | **уже есть**, не видно | нет | `view.ts`, `style.css` | **сделано** |
-| 6. Править текст | **уже есть**, не видно | нет | `app.ts` | **сделано** |
-| 7. Клик по галочке | **ошибка**: трогает чужое выделение | нет | `app.ts` | **сделано** |
-| 8. Подсветка при переносе | **ошибка**: берётся не ближайший | нет | чистая функция + тесты | **сделано** |
+| 1. The colour of a branch | override the colour of a subtree | **yes, a new record** | `md.ts`, `view.ts` | **done** |
+| 2. The kind of link in a map | a dashed line at a branch | **yes, the same record** | `md.ts`, `app.ts` | **done** |
+| 3. A link between branches | an arc between any nodes | **no, by way of A** | `view.ts` | **done** |
+| 4. A link to a document | a passage into another document | no, an ordinary link | `app.ts`, `inline.ts` | **done** |
+| 5. Fold a branch | **already there**, not visible | no | `view.ts`, `style.css` | **done** |
+| 6. Edit the text | **already there**, not visible | no | `app.ts` | **done** |
+| 7. A click on a tick | **an error**: it touches somebody else's selection | no | `app.ts` | **done** |
+| 8. The highlight while dragging | **an error**: it is not the nearest that is taken | no | a pure function plus tests | **done** |
 
-Два последних — ошибки, а не возможности, и починены первыми.
+The last two are errors rather than capabilities, and they were fixed first.
 
 ---
 
-## Что показало исследование
+## What the research showed
 
-Reddit общим запросом отдал мусор: на «mind mapping apps complaints» поиск
-вытащил r/all — GTA6, котов и рептилоидов. Это ожидаемо: человек не пишет
-«мне не хватает в mind map вот этого», он пишет в трекер конкретного проекта.
-Поэтому сигнал взят там, где он есть.
+Reddit gave rubbish to a general query: on "mind mapping apps complaints" the
+search dragged up r/all — GTA6, cats and lizard people. That was to be
+expected: a person does not write "what I lack in a mind map is this", they
+write into the tracker of a particular project. So the signal was taken where
+it is.
 
-**[markmap](https://github.com/markmap/markmap) — 13 тысяч звёзд, 35 открытых
-заявок.** Это ближайший аналог: та же модель «markdown → карта», тот же отказ
-от собственного формата. Его открытые заявки читаются как подтверждение
-вашего списка, причём независимое:
+**[markmap](https://github.com/markmap/markmap) — thirteen thousand stars,
+35 open issues.** That is the closest counterpart: the same model of
+"markdown → map", the same refusal of a format of its own. Its open issues
+read as a confirmation of your list, and an independent one at that:
 
-| Заявка | Наш пункт |
+| The issue | Our item |
 |---|---|
 | [#204 Connect any two nodes](https://github.com/markmap/markmap/issues/204) | 3 |
 | [#24 Non-linear references](https://github.com/markmap/markmap/issues/24) | 3 |
 | [#49 Nested links & network graphs](https://github.com/markmap/markmap/issues/49) | 3 |
-| [#130 Multiple diagrams and links between them](https://github.com/markmap/markmap/issues/130) | 3 и 4 |
+| [#130 Multiple diagrams and links between them](https://github.com/markmap/markmap/issues/130) | 3 and 4 |
 | [#32 buttons to extend and collapse](https://github.com/markmap/markmap/issues/32) | 5 |
 | [#89 support Fold Text](https://github.com/markmap/markmap/issues/89) | 5 |
 | [#81 focus on a node and its subtree](https://github.com/markmap/markmap/issues/81) | — |
 | [#113 OPML](https://github.com/markmap/markmap/issues/113), [#114 FreeMind .mm](https://github.com/markmap/markmap/issues/114) | — |
 | [#334 CRUD](https://github.com/markmap/markmap/issues/334), [#102 text view as child](https://github.com/markmap/markmap/issues/102) | 6 |
 
-Четыре из тридцати пяти заявок — об одном и том же: **соединить два
-произвольных узла**. Это самый частый запрос к markdown-карте вообще,
-и он же самый дорогой: в списке нет места под ребро, которого нет
-во вложенности.
+Four of the thirty-five issues are about one and the same thing: **connect two
+arbitrary nodes**. That is the most frequent request to a markdown map at all,
+and it is also the dearest: there is no place in a list for an edge that is not
+in the nesting.
 
-**[obsidian-mind-map](https://github.com/lynchjames/obsidian-mind-map) —
-другой разрез.** Там почти нет заявок на возможности, зато
-[#100](https://github.com/lynchjames/obsidian-mind-map/issues/100) «Mind Map on
-mobile is broken», [#88](https://github.com/lynchjames/obsidian-mind-map/issues/88)
-«Fail to load on iPhone», [#104](https://github.com/lynchjames/obsidian-mind-map/issues/104)
-«Resizing makes graph very tiny», [#109](https://github.com/lynchjames/obsidian-mind-map/issues/109)
-«Slow graph sync», [#108](https://github.com/lynchjames/obsidian-mind-map/issues/108)
-«Is this repo maintained?». Половина трекера — сломанный мобильный и
-производительность.
+**[obsidian-mind-map](https://github.com/lynchjames/obsidian-mind-map) — a
+different cross-section.** There are almost no issues about capabilities there,
+but there are [#100](https://github.com/lynchjames/obsidian-mind-map/issues/100)
+"Mind Map on mobile is broken", [#88](https://github.com/lynchjames/obsidian-mind-map/issues/88)
+"Fail to load on iPhone", [#104](https://github.com/lynchjames/obsidian-mind-map/issues/104)
+"Resizing makes graph very tiny", [#109](https://github.com/lynchjames/obsidian-mind-map/issues/109)
+"Slow graph sync", [#108](https://github.com/lynchjames/obsidian-mind-map/issues/108)
+"Is this repo maintained?". Half the tracker is a broken mobile and performance.
 
-**Отзывы на коммерческие.** В сводных минусах
-[категории на G2](https://www.g2.com/categories/mind-mapping-software)
-повторяются четыре: Missing Features, Limited Features, Learning Curve,
-Slow Loading. У [Xmind](https://www.g2.com/products/xmind/) 28 отзывов про
-нехватку возможностей и 22 про цену — но это почти всегда «возможность есть,
-она за деньгами». У [Coggle](https://www.g2.com/compare/coggle-vs-xmind)
-мобильный 6,3 из 10 при десктопе 10 из 10. У
-[MindMeister](https://www.capterra.com/p/141357/MindMeister/reviews/) обратная
-жалоба — возможностей столько, что за ними не уследить.
+**The reviews of the commercial ones.** In the summary minuses of
+[the category on G2](https://www.g2.com/categories/mind-mapping-software) four
+repeat: Missing Features, Limited Features, Learning Curve, Slow Loading.
+[Xmind](https://www.g2.com/products/xmind/) has 28 reviews about a shortage of
+capabilities and 22 about the price — but that is almost always "the capability
+is there, it is behind the money". At [Coggle](https://www.g2.com/compare/coggle-vs-xmind)
+mobile is 6.3 out of 10 against a desktop of 10 out of 10. At
+[MindMeister](https://www.capterra.com/p/141357/MindMeister/reviews/) the
+complaint is the reverse — there are so many capabilities that one cannot keep
+track of them.
 
-**Что из этого следует для нас.** Цена и платные стены нам не грозят.
-Производительность и мобильный — наше преимущество, и терять его нельзя:
-каждая из восьми возможностей обязана работать пальцем и не ронять кадр.
-А «Learning Curve» и «не уследить за возможностями» — ровно то, обо что
-спотыкаются пункты 5 и 6: возможность, которая есть, но которую не видно,
-в отзывах неотличима от отсутствующей.
+**What follows from this for us.** The price and the paid walls are no threat to
+us. Performance and mobile are our advantage, and it must not be lost: every one
+of the eight capabilities is obliged to work with a finger and not to drop a
+frame. And the "Learning Curve" and the "cannot keep track of the capabilities"
+are exactly what items 5 and 6 stumble over: a capability that is there but
+cannot be seen is indistinguishable in the reviews from a missing one.
 
 ---
 
-## 1. Цвет ветки с наследованием
+## 1. The colour of a branch, with inheritance
 
-### Что есть сейчас
+### What there is now
 
-В карте цвет узла **не выбирается вовсе**: `panelSlots` отдаёт свёртку цвета
-только схеме ([panel.ts:47](../src/panel.ts:47)). Цвет берётся автоматически —
-ветка первого уровня красит всё своё поддерево, это делает
-[tidy.ts:99](../src/layout/tidy.ts:99), проставляя `n.branch`, а `view` берёт
-`branchColor(n.branch)`. То есть наследование **уже работает**, нет только
-способа его переопределить.
+In a map the colour of a node **is not chosen at all**: `panelSlots` gives the
+colour fold only to a diagram ([panel.ts:47](../src/panel.ts:47)). The colour is
+taken automatically — a branch of the first level paints the whole of its
+subtree, which is done by [tidy.ts:99](../src/layout/tidy.ts:99) by setting
+`n.branch`, and the view takes `branchColor(n.branch)`. That is, the inheritance
+**already works**; there is only no way to override it.
 
-И есть вторая половина: у карты цвет негде хранить. `n.color` пишется в файл
-только у схем, директивой `style a fill:#…` ([md.ts:614](../src/md.ts:614)).
-Карта — это список, а у пункта списка атрибутов нет.
+And there is a second half: a map has nowhere to keep a colour. `n.color` is
+written into the file only at diagrams, by the directive `style a fill:#…`
+([md.ts:614](../src/md.ts:614)). A map is a list, and an item of a list has no
+attributes.
 
-### Решение
+### The decision
 
-**Красим ветку, а не узел.** Это и просьба, и то, как уже устроена модель:
-цвет живёт на ветке первого уровня, а дети его наследуют. Значит в панели
-узла карты появляется свёртка цвета, но применяется она к **корню ветки**,
-в которой стоит выделенный узел, а не к нему самому. Выбор цвета у третьего
-по глубине узла перекрашивает всю его ветку — и это честно показывает, что
-цвет здесь групповой.
+**We paint a branch rather than a node.** That is both the request and the way
+the model is already arranged: the colour lives on the branch of the first
+level, and the children inherit it. So the panel of a node of a map gets a
+colour fold, but it is applied to **the root of the branch** the selected node
+stands in rather than to the node itself. A choice of colour at a node third
+by depth repaints its whole branch — and that honestly shows that the colour
+here belongs to a group.
 
-**Хранение — HTML-комментарий в конце строки:**
+**The keeping is an HTML comment at the end of the line:**
 
 ```markdown
-- Разработка <!-- mm: color=sage -->
-  - Ядро
-  - Интерфейс
+- Development <!-- mm: color=sage -->
+  - The core
+  - The interface
 ```
 
-Та же граница, что у `%% pos`: для GitHub и Obsidian это комментарий, которого
-не видно, для нас — данные. У mermaid-карт (`syntax: 'mermaid'`) остаётся
-`style`, который там уже работает.
+The same boundary as at `%% pos`: for GitHub and Obsidian it is a comment that
+is not visible, for us it is data. At mermaid maps (`syntax: 'mermaid'`) the
+`style` remains, which already works there.
 
-**Почему не отдельный ключ состояния вида.** Свёрнутость в файл не пишется,
-и это правильно: она про то, как сейчас смотрят. Цвет — про смысл («красная
-ветка — риски»), он переживает пересылку файла и обязан быть в нём.
+**Why not a separate key of the state of the view.** Foldedness is not written
+into the file, and that is right: it is about how one is looking right now.
+A colour is about meaning ("the red branch is the risks"), it outlives the
+sending of a file and is obliged to be in it.
 
-### Цена
+### The price
 
-Первая запись, которую мы кладём в сам текст списка, а не в блок mermaid.
-Строка `- Идея <!-- mm: color=clay -->` чуть шумнее, чем `- Идея`. Взамен — цвет,
-который не теряется при перезагрузке и доезжает до чужого редактора.
+The first record we put into the text of a list itself rather than into a
+mermaid block. The line `- An idea <!-- mm: color=clay -->` is a touch noisier
+than `- An idea`. In exchange there is a colour that is not lost on a reload and
+that reaches somebody else's editor.
 
-### Как вышло
+### How it came out
 
-**Красим не корень ветки, а любой узел — и ближайший цвет выигрывает.**
-План говорил «цвет применяется к корню ветки», но поиск ближайшего цвета
-вверх по дереву стоит тех же четырёх строк и даёт больше: покрасил подветку —
-её дети следуют за ней, остальная ветка не трогается. И в панели это
-объясняется само: цвет стоит на том узле, на котором его выбрали.
+**We paint not the root of the branch but any node — and the nearest colour
+wins.** The plan said "the colour is applied to the root of the branch", but a
+search for the nearest colour up the tree costs the same four lines and gives
+more: paint a sub-branch and its children follow it, while the rest of the
+branch is left alone. And in the panel that explains itself: the colour stands
+on the node it was chosen on.
 
-**Выяснилось, что красить было нечего.** Переменная `--branch`, которую вид
-проставлял каждому узлу карты, в CSS не используется вовсе — её нет ни в одном
-правиле. Единственное, что сегодня показывает цвет ветки, это обводка линии
-в теме «ветки». Поэтому выбранный руками цвет красит линии поддерева
-в ОБЕИХ темах: в «карточках» линии иначе серые все до одной, и выбору некуда
-было бы лечь. Толщина по глубине осталась приметой «веток».
+**It turned out there was nothing to paint.** The variable `--branch`, which the
+view set on every node of a map, is not used in the CSS at all — it is in not a
+single rule. The only thing that shows the colour of a branch today is the
+stroke of the line in the "branches" skin. So a colour chosen by hand paints the
+lines of the subtree in BOTH skins: in "cards" the lines are otherwise grey,
+every one of them, and the choice would have nowhere to land. The thickness by
+depth stayed a mark of the "branches".
 
-**Панель не выросла.** У карты появилась свёртка цвета — одиннадцать слотов
-из двенадцати, предел держится, тест перебором это и проверяет.
-
-**Форма носителя изменилась уже после первого коммита.** Соседняя сессия,
-разбиравшая markmap, нашла там ровно тот же приём под именем «магический
-комментарий»: `<!-- markmap: fold -->` на пункте списка. Их форма лучше
-короткой `<!--c:sage-->` — пространство имён не столкнётся с чужим
-комментарием, `ключ=значение` читается без документации, и оба свойства
-ветки уезжают одной меткой вместо двух. Пока носитель не уехал в чужие
-файлы, менять дёшево, потом дорого; проверено по их документации и
-переписано.
+**The form of the carrier changed after the first commit already.** A
+neighbouring session, which was taking markmap apart, found exactly the same
+device there under the name of a "magic comment": `<!-- markmap: fold -->` on an
+item of a list. Their form is better than a short `<!--c:sage-->` — a namespace
+will not collide with somebody else's comment, `key=value` reads with no
+documentation, and both properties of a branch travel in one marker rather than
+two. While the carrier has not driven off into other people's files it is cheap
+to change, afterwards it is dear; checked against their documentation and
+rewritten.
 
 ---
 
-## 2. Тип связи в карте
+## 2. The kind of link in a map
 
-### Что есть сейчас
+### What there is now
 
-У схемы три стиля (`solid`, `dashed`, `thick`) и стрелка; панель связи ими
-управляет, в файл они пишутся самим токеном mermaid (`-->`, `-.->`, `==>`).
-В карте связь **нельзя даже выделить**: `.mm-edge-hit` создаётся только для
-не-карт ([view.ts:456](../src/view.ts:456)), и это осознанно — ребро карты
-целиком задано вложенностью списка.
+A diagram has three styles (`solid`, `dashed`, `thick`) and an arrow; the panel
+of a link governs them, and into the file they are written by the mermaid token
+itself (`-->`, `-.->`, `==>`). In a map a link **cannot even be selected**:
+`.mm-edge-hit` is created only for non-maps ([view.ts:456](../src/view.ts:456)),
+and that is deliberate — an edge of a map is wholly set by the nesting of the
+list.
 
-### Решение
+### The decision
 
-**Стиль ребра — свойство ребёнка, а не ребра.** В дереве у узла ровно одно
-ребро вверх, поэтому «пунктирная связь к родителю» это атрибут самого узла,
-и ему не нужен ни выбор ребра, ни новое место в файле: он ложится в тот же
-комментарий, что и цвет.
+**The style of an edge is a property of the child rather than of the edge.** In
+a tree a node has exactly one edge upwards, so "a dashed link to the parent" is
+an attribute of the node itself, and it needs neither a choice of edge nor a new
+place in the file: it lies down in the same comment as the colour.
 
 ```markdown
-- Идея
-  - Догадка <!-- mm: line=dash -->
+- An idea
+  - A guess <!-- mm: line=dash -->
 ```
 
-Рисование бесплатно: `treePath` уже отдаёт путь, `.mm-edge` уже понимает
-`data-style` — достаточно проставить атрибут.
+The drawing is free: `treePath` already gives the path, `.mm-edge` already
+understands `data-style` — it is enough to set the attribute.
 
-### Про «точками»
+### About "dotted"
 
-Пунктир (`dashed`) и точки (`dotted`) — разные вещи, и в SVG обе даются одной
-`stroke-dasharray`. Но в mermaid `dotted` нет: для схемы он невыразим, и если
-завести его только в карте, один и тот же выбор будет давать разный набор
-в двух местах. Предлагаю взять три стиля, уже существующих у схемы, и
-не плодить четвёртый ради того, что нечем записать у половины блоков.
+A dashed line (`dashed`) and dots (`dotted`) are different things, and in SVG
+both are given by one `stroke-dasharray`. But in mermaid there is no `dotted`:
+for a diagram it is inexpressible, and if it were introduced only in a map, one
+and the same choice would give a different set in two places. I propose taking
+the three styles that already exist at a diagram and not breeding a fourth for
+the sake of something there is nothing to write it with at half the blocks.
 
-### Как вышло
+### How it came out
 
-Так и сделано: `line=dash` и `line=thick` на строке ребёнка, сплошная
-метки не пишет — она по умолчанию. И цвет, и линия едут ОДНОЙ меткой:
-`<!-- mm: color=clay line=thick -->`. Рисование не потребовало
-ни строки: `data-style` вид проставляет всем рёбрам подряд, а правила
-для пунктира и толстой в CSS давно есть.
+That is how it was done: `line=dash` and `line=thick` on the line of the child,
+and a solid one writes no marker — it is the default. Both the colour and the
+line travel in ONE marker: `<!-- mm: color=clay line=thick -->`. The drawing
+demanded not a line: the view sets `data-style` on every edge in a row, and the
+rules for a dashed and a thick one have long been in the CSS.
 
-**Выбор уехал в свёртку цвета, а не в отдельную кнопку.** Цвет ветки
-и начертание её линии — два свойства одной вещи, и держать их в разных
-местах значило бы заставлять искать. Панель при этом осталась
-одиннадцатислотной.
+**The choice drove off into the colour fold rather than into a button of its
+own.** The colour of a branch and the stroke of its line are two properties of
+one thing, and keeping them in different places would mean making one hunt. The
+panel stayed eleven-slotted at that.
 
-**Меток на строке бывает две.** Разбор снимает их справа налево в цикле,
-пока снимаются, — иначе регулярное выражение с якорем на конец строки
-увидело бы только последнюю, а первая уехала бы в текст пункта.
+**There are sometimes two markers on a line.** The parsing takes them off from
+right to left in a loop, as long as they come off — otherwise a regular
+expression anchored to the end of the line would see only the last one, and the
+first would drive off into the text of the item.
 
 ---
 
-## 3. Связь между ветками
+## 3. A link between branches
 
-Самый дорогой пункт и самый частый запрос к markdown-картам вообще
-(четыре заявки из тридцати пяти у markmap).
+The dearest item and the most frequent request to markdown maps at all (four
+issues out of thirty-five at markmap).
 
-### Что есть сейчас
+### What there is now
 
-Модель **уже графовая**: `Block.edges` — список рёбер, и карта это граф,
-рёбра которого образуют дерево. Нарисовать лишнее ребро можно сегодня,
-не трогая ни модель, ни раскладку: `flowGeom` разложит, `chain` протянет,
-разрывы на пересечениях отработают сами. Нет только двух вещей: жеста
-и места в файле.
+The model is **already a graph**: `Block.edges` is a list of edges, and a map is
+a graph whose edges form a tree. A superfluous edge can be drawn today without
+touching either the model or the layout: `flowGeom` will lay it out, `chain`
+will stretch it, the breaks at the crossings will work by themselves. Only two
+things are missing: the gesture and the place in the file.
 
-Жест тоже почти есть: протяжка от кружка на краю узла уже рисует связь
-в схеме (`maybeLink` → `link` в [app.ts](../src/app.ts)); в карте тот же
-жест сейчас создаёт ребёнка.
+The gesture is almost there too: a drag from the circle at the edge of a node
+already draws a link in a diagram (`maybeLink` → `link` in
+[app.ts](../src/app.ts)); in a map the same gesture creates a child right now.
 
-### Чего нет: имён
+### What is missing: the names
 
-Ребро нужно записать как «отсюда — туда», а у пункта списка нет имени.
-Два пути, и выбирать между ними придётся явно.
+An edge has to be written down as "from here to there", and an item of a list
+has no name. There are two ways, and one will have to choose between them
+explicitly.
 
-**Путь А — ссылки вместо связей.** У нас уже сделаны внутренние ссылки:
-`[текст](#якорь--имя-узла)` понимается, щелчок подвозит камеру. Кросс-связь —
-это ровно та же ссылка, только нарисованная дугой. Ноль нового формата,
-ноль новых сущностей; связь видна и в чужой читалке (как обычная ссылка).
-Минус: связь делается набором текста, а не протяжкой, и у неё нет своего
-стиля и стрелки.
+**Way A — links instead of connections.** We have internal links made already:
+`[text](#anchor--the-name-of-a-node)` is understood, a click brings the camera
+up. A cross-link is exactly that same link, only drawn as an arc. Zero new
+format, zero new entities; the link is visible in somebody else's reader too
+(as an ordinary link). The minus: the link is made by typing text rather than by
+a drag, and it has no style and no arrow of its own.
 
-**Путь Б — имена и явные рёбра.** Узлу, на который ссылаются, приписывается
-ключ, источнику — список целей:
+**Way B — names and explicit edges.** The node that is pointed at is given a
+key, the source a list of targets:
 
 ```markdown
-- Разбор <!--k:parse-->
-- Публикация <!--x:parse:dash:arrow-->
+- Parsing <!--k:parse-->
+- Publication <!--x:parse:dash:arrow-->
 ```
 
-Протяжка работает как в схеме, стиль и стрелка есть, но в файле появляются
-два вида служебных комментариев, и имена надо выдавать и беречь от
-столкновений — ровно та работа, которую `key` уже делает для схем.
+A drag works as in a diagram, the style and the arrow are there, but two kinds
+of service comment appear in the file, and the names have to be issued and kept
+from collisions — exactly the work `key` already does for diagrams.
 
-**Предложение: сначала А, потом Б.** Путь А даёт девяносто процентов пользы
-за день работы и ничего не ломает: достаточно рисовать дугу к цели ссылки,
-которая лежит в том же документе. Путь Б имеет смысл только тогда, когда
-выяснится, что люди рисуют такие связи часто и им не хватает стрелок.
+**The proposal: A first, then B.** Way A gives ninety per cent of the benefit
+for a day of work and breaks nothing: it is enough to draw an arc to the target
+of a link that lies in the same document. Way B makes sense only once it turns
+out that people draw such links often and lack arrows for them.
 
-### Как вышло
+### How it came out
 
-Путь А, и он обошёлся дешевле дня: формат не тронут вовсе, новых сущностей
-нет. Вид собирает дуги при каждой пересборке — проходом по узлам, у которых
-в тексте есть `](#`, — и рисует их той же `flowGeom`, что и связи схемы,
-подсовывая ей временное ребро. Своего ребра у дуги нет и быть не может:
-рёбра карты задаёт вложенность списка, и лишнее сломало бы и дерево,
-и запись в файл.
+Way A, and it cost less than a day: the format was not touched at all, and there
+are no new entities. The view gathers the arcs at every rebuild — by a pass over
+the nodes that have a `](#` in their text — and draws them with the same
+`flowGeom` as the links of a diagram, slipping it a temporary edge. An arc has
+no edge of its own and cannot have one: the edges of a map are set by the nesting
+of the list, and a superfluous one would break both the tree and the writing into
+the file.
 
-Две оговорки, которые стоило заметить сразу. Дуга не рисуется, если узлы
-уже соединены деревом: это была бы вторая линия об одном и том же. И она
-не ловит нажатия — по ссылке щёлкают в самом тексте узла, а линия,
-перехватывающая клик, отнимала бы его у холста.
+Two caveats that were worth noticing at once. An arc is not drawn if the nodes
+are already joined by the tree: that would be a second line about one and the
+same thing. And it does not catch presses — a link is clicked in the text of the
+node itself, and a line intercepting the click would take it away from the
+canvas.
 
-Выглядит дуга нарочно не как связь: точками, тоньше и бледнее. Связь —
-это структура, а дуга лишь показывает, куда ведёт ссылка в тексте.
-
----
-
-## 4. Ссылка на документ
-
-### Что есть сейчас
-
-`askLink` ставит внешний адрес (`[текст](https://…)`), `#якорь` ходит внутри
-открытого документа. Ссылки на **другой документ библиотеки** нет, хотя
-библиотека с проектами есть, и `⌘K` по документам ищет.
-
-### Решение
-
-Обычная markdown-ссылка на файл: `[разбор](razbor.md)` или вики-ссылка
-Obsidian `[[Разбор]]`. Щелчок по ней мы перехватываем: ищем документ
-библиотеки по заголовку, сохраняем текущий, открываем найденный. В чужой
-читалке та же ссылка откроет соседний файл — то есть сделает ровно то же
-самое.
-
-Хранить идентификатор библиотеки (`d1k2j3`) нельзя: он не переживает экспорт
-и не значит ничего за пределами этого браузера. Имя — переживает.
-
-Что добавится в интерфейс: в диалоге ссылки (он уже есть в панели) — список
-документов библиотеки под полем адреса. Набирать имя руками не придётся.
-
-### Как вышло
-
-Понимаются два написания: обычная ссылка на файл рядом — `[текст](Имя.md)` —
-и вики-ссылка Obsidian `[[Имя]]`, в том числе с подписью `[[Имя|текст]]`.
-Второе не стоило ни строки формата: `[[…]]` и раньше ездило в файле как
-обычный текст, просто не рисовалось ссылкой.
-
-**Такая ссылка рисуется БЕЗ адреса** — `<a class="mm-doc" data-doc="Имя">`.
-С адресом промах обработчика увёл бы браузер со страницы вместе
-с несохранённой правкой; без адреса уходить некуда. Своим считается только
-голое имя файла `.md` рядом: ни схемы, ни пути, ни якоря, ни запроса —
-всё остальное чужой адрес, и уводить по нему в библиотеку значило бы
-угадывать за человека.
-
-Поиск документа идёт по заголовку, а при промахе — через `slug`: ссылку
-пишут и `Разбор запроса`, и `разбор-запроса`, и оба раза имеют в виду одно.
-В диалоге ссылки появилась кнопка «Документ ▾» со списком библиотеки,
-и поле стало текстовым: `Разбор.md` никакому `type="url"` не соответствует.
+An arc deliberately does not look like a link: dotted, thinner and paler. A link
+is structure, while an arc only shows where a link in the text leads.
 
 ---
 
-## 5. Свернуть ветку
+## 4. A link to a document
 
-### Это уже сделано — и в этом вся проблема
+### What there is now
 
-<kbd>Space</kbd> сворачивает ветку, <kbd>⇧Space</kbd> — сестринские,
-в меню блока и в <kbd>⌘K</kbd> есть «свернуть всё», «развернуть всё»,
-«свернуть глубже выделенного». Четыре команды, и ни одной видимой кнопки.
-У markmap ровно та же заявка — [#32 «buttons to extend and collapse»](https://github.com/markmap/markmap/issues/32) —
-при том, что сворачивание у них тоже работает.
+`askLink` puts in an outside address (`[text](https://…)`), `#anchor` walks
+inside the open document. There is no link to **another document of the
+library**, although a library with projects is there and `⌘K` searches over
+documents.
 
-Возможность, которой не видно, в отзывах неотличима от отсутствующей.
-Это тот самый «Learning Curve» из сводных минусов G2.
+### The decision
 
-### Решение
+An ordinary markdown link to a file: `[the parsing](the-parsing.md)` or an
+Obsidian wiki link `[[The parsing]]`. A click on it we intercept: we look for a
+document of the library by its heading, save the present one, open the one
+found. In somebody else's reader the same link will open the neighbouring file —
+that is, it will do exactly the same thing.
 
-**Кружок на узле с детьми.** У свёрнутого узла он уже рисуется
-(`.mm-collapsed::after` — показывает число скрытых детей). Нужно показывать
-его и у развёрнутого: при наведении на мыши, всегда при пальцевом вводе —
-и сделать кликабельным. Один элемент, один обработчик, ноль формата.
+The identifier of the library (`d1k2j3`) must not be kept: it does not outlive an
+export and means nothing beyond this browser. A name does outlive it.
 
-Заодно это чинит открытие возможности: кружок с числом говорит «здесь ещё
-четыре», а не только «эта ветка свёрнута».
+What will be added to the interface: in the dialogue of a link (it is in the
+panel already) a list of the documents of the library under the field of the
+address. There will be no need to type a name by hand.
 
-### Как вышло
+### How it came out
 
-Кружок — настоящий элемент, а не псевдо: нажатие по псевдоэлементу приходит
-на сам узел, и отличить его от нажатия по узлу нечем. Он вне потока
-(`position: absolute`), потому что размер узла меряется по DOM и кружок
-в потоке раздвигал бы сам узел. Число на свёрнутом — всё поддерево, а не
-прямые дети: «3» при пятнадцати скрытых обещало бы не то, что развернётся.
+Two spellings are understood: an ordinary link to a file next door —
+`[text](Name.md)` — and an Obsidian wiki link `[[Name]]`, including one with a
+caption `[[Name|text]]`. The second cost not a line of the format: `[[…]]` used
+to travel in the file as ordinary text before too, it simply was not drawn as a
+link.
 
-**Сторона кружка оказалась отдельной задачей.** Прежняя точка всегда висела
-справа и потому врала на вертикальном дереве и на левой половине
-двусторонней раскладки — а она в примере включена, и три узла из тринадцати
-растут влево. Сторону даёт `n.side`, но её проставляет раскладка, а `syncDom`
-идёт ДО неё: написанная там сторона отставала бы на один проход, и на первой
-же отрисовке все кружки висели бы справа. Поймано при проверке живьём.
-Теперь сторону ставит кадр, уже после раскладки, по карте `folds` — рядом
-с тем местом, где кадр двигает сами узлы.
+**Such a link is drawn WITH NO address** — `<a class="mm-doc" data-doc="Name">`.
+With an address a miss of the handler would take the browser off the page
+together with an unsaved edit; with no address there is nowhere to go. Only a
+bare file name `.md` next door counts as ours: no scheme, no path, no anchor and
+no query — everything else is somebody else's address, and to take one off into
+the library by it would mean guessing for the person.
 
-**Смещение −5, а не −7.** При кружке в 14 пикселей девять остаются внутри
-прямоугольника узла. Это не вкус: курсор, наехавший на кружок развёрнутой
-ветки, обязан ещё держать `:hover` узла, иначе кружок исчезнет из-под
-курсора ровно в тот момент, когда по нему собрались нажать. Проверено
-измерением: на кружке `:hover` держат и узел, и сам кружок.
-
-**Палец.** Правило «виден только под курсором» живёт внутри `@media
-(hover: hover)`, поэтому на тач-экране кружок виден всегда. Зона нажатия
-расширена прозрачным `::after` на десять пикселей наружу — 34 вместо 14,
-тот же приём, что у точек на краю узла. `::after` абсолютный: иначе он стал
-бы вторым элементом сетки и сдвинул число вбок.
+The search for a document goes by the heading, and at a miss through `slug`: a
+link is written both as `Parsing a request` and as `parsing-a-request`, and both
+times one and the same thing is meant. A button "Document ▾" with the list of
+the library appeared in the dialogue of a link, and the field became a text one:
+`Parsing.md` matches no `type="url"`.
 
 ---
 
-## 6. Править текст
+## 5. Fold a branch
 
-### Тоже уже сделано
+### This is done already — and therein lies the whole problem
 
-Двойной клик правит текст, двойной тап — тоже, в панели узла есть «правка»
-(но только при пальцевом вводе: на мыши её прячет `panelSlots`, потому что
-двойной клик есть). Проблема та же, что в пункте 5: на мыши единственный путь
-к правке — догадаться про двойной клик.
+<kbd>Space</kbd> folds a branch, <kbd>⇧Space</kbd> the sisterly ones, in the
+menu of a block and in <kbd>⌘K</kbd> there are "fold everything", "unfold
+everything", "fold deeper than the selected". Four commands, and not a single
+visible button. markmap has exactly the same issue —
+[#32 "buttons to extend and collapse"](https://github.com/markmap/markmap/issues/32) —
+for all that the folding works at theirs too.
 
-### Решение
+A capability that cannot be seen is indistinguishable in the reviews from a
+missing one. That is the very "Learning Curve" out of the summary minuses of G2.
 
-<kbd>F2</kbd> — отдельная клавиша правки, и строка «Править» в меню правого
-клика по узлу (сейчас там только копировать, дублировать, удалить).
-<kbd>Enter</kbd> занят соседом и останется занят: в карте добавление —
-действие чаще правки.
+### The decision
 
-Обе поверхности уже собраны, добавляются две строки в реестр команд.
+**A circle on a node with children.** At a folded node it is drawn already
+(`.mm-collapsed::after` — it shows the number of hidden children). It needs to
+be shown at an unfolded one too: on a hover with a mouse, always with a finger —
+and made clickable. One element, one handler, zero format.
 
-### Как вышло
+At the same time that fixes the discovery of the capability: a circle with a
+number says "there are four more here" rather than only "this branch is folded".
 
-<kbd>F2</kbd>, команда `edit-text` в реестре (а значит, и строка в ⌘K),
-«Править» первой строкой в меню правого клика. Проверено: ⌘K по запросу
-«править» даёт ровно одну строку, правый клик открывает меню
-«Править F2 · Копировать ⌘C · Дублировать ⌘D · Удалить ⌫», обе заводят
-правку с выделенным текстом целиком.
+### How it came out
 
-**Попутно всплыла мелочь в CSS.** Правка ставит
-`contenteditable="plaintext-only"`, а не `"true"`, поэтому правило, которое
-прячет кружок на время правки, пришлось писать по наличию атрибута.
-Рядом, строкой выше, тем же селектором `[contenteditable="true"]` задан
-курсор и выделение текста в правке — это правило не срабатывало никогда.
-Не трогал: оно старше этой работы и к обнаружимости отношения не имеет.
+The circle is a real element rather than a pseudo one: a press on a
+pseudo-element arrives at the node itself, and there is nothing to tell it from a
+press on the node. It is out of the flow (`position: absolute`), because the size
+of a node is measured by the DOM and a circle in the flow would push the node
+itself apart. The number on a folded one is the whole subtree rather than the
+direct children: a "3" with fifteen hidden would promise something other than
+what will unfold.
+
+**The side of the circle turned out to be a task of its own.** The former dot
+always hung on the right and therefore lied on a vertical tree and on the left
+half of a two-sided layout — and that one is switched on in the example, where
+three nodes out of thirteen grow leftwards. The side is given by `n.side`, but it
+is set by the layout, while `syncDom` goes BEFORE it: a side written there would
+lag by one pass, and on the very first drawing all the circles would hang on the
+right. Caught during a check live. Now the side is set by the frame, after the
+layout already, by the map of `folds` — next to the place where the frame moves
+the nodes themselves.
+
+**The offset is −5 rather than −7.** With a circle of 14 pixels nine stay inside
+the rectangle of the node. That is not taste: a cursor that has run onto the
+circle of an unfolded branch is obliged to keep the `:hover` of the node too,
+otherwise the circle would vanish from under the cursor at exactly the moment one
+was about to press it. Checked by measurement: on the circle the `:hover` is kept
+by both the node and the circle itself.
+
+**A finger.** The rule "visible only under the cursor" lives inside
+`@media (hover: hover)`, so on a touch screen the circle is always visible. The
+zone of a press is widened by a transparent `::after` ten pixels outwards — 34
+instead of 14, the same device as at the dots on the edge of a node. The
+`::after` is absolute: otherwise it would become a second element of the grid and
+shift the number sideways.
 
 ---
 
-## 7. Клик по галочке
+## 6. Edit the text
 
-### Это ошибка, а не нехватка
+### Also done already
 
-Сейчас нажатие на `.mm-box` переключает галочку и **намеренно не выделяет**
-узел ([app.ts:1182](../src/app.ts:1182)). А `toggleCheck` применяется
-`forSelection`, то есть ко всему выделению:
+A double click edits the text, a double tap too, and in the panel of a node
+there is "edit" (but only with a finger: with a mouse `panelSlots` hides it,
+because a double click is there). The problem is the same as in item 5: with a
+mouse the only way to an edit is to guess about the double click.
+
+### The decision
+
+<kbd>F2</kbd> — a separate key for editing, and a row "Edit" in the menu of a
+right click on a node (right now there is only copy, duplicate, delete).
+<kbd>Enter</kbd> is taken by the neighbour and will stay taken: in a map adding
+is an action more frequent than editing.
+
+Both surfaces are assembled already; two lines are added to the registry of
+commands.
+
+### How it came out
+
+<kbd>F2</kbd>, the command `edit-text` in the registry (and so a row in ⌘K too),
+"Edit" as the first row in the menu of a right click. Checked: ⌘K on the query
+"edit" gives exactly one row, a right click opens the menu
+"Edit F2 · Copy ⌘C · Duplicate ⌘D · Delete ⌫", and both start an edit with the
+text selected whole.
+
+**Along the way a small thing in the CSS came to light.** An edit sets
+`contenteditable="plaintext-only"` rather than `"true"`, so the rule that hides
+the circle for the duration of an edit had to be written by the presence of the
+attribute. Next to it, a line above, the same selector `[contenteditable="true"]`
+sets the cursor and the selection of text in an edit — that rule never fired.
+I did not touch it: it is older than this work and has nothing to do with
+discovery.
+
+---
+
+## 7. A click on a tick
+
+### This is an error rather than a shortage
+
+Right now a press on `.mm-box` toggles the tick and **deliberately does not
+select** the node ([app.ts:1182](../src/app.ts:1182)). And `toggleCheck` is
+applied by `forSelection`, that is, to the whole selection:
 
 ```ts
 function toggleCheck(n: Node) {
@@ -423,36 +447,35 @@ function toggleCheck(n: Node) {
 }
 ```
 
-Значит щелчок по галочке невыделенного узла переключает галочки
-**у выделенных**, а не у того, по которому щёлкнули. Нажал на один — изменился
-другой.
+So a click on the tick of an unselected node toggles the ticks **at the selected
+ones** rather than at the one that was clicked. One was pressed, another changed.
 
-### Решение
+### The decision
 
-`select(n)` перед переключением. Две строки, и обе беды уходят разом:
-узел выделяется (как и просили), и галочка меняется у того, по кому попали.
-Групповое переключение остаётся: выдели несколько и нажми на галочку любого
-из них.
+`select(n)` before the toggling. Two lines, and both troubles go away at once:
+the node is selected (as was asked) and the tick changes at the one that was
+hit. The group toggling remains: select several and press the tick of any of
+them.
 
-### Как вышло
+### How it came out
 
-Сделано ровно так. Выделяется только невыделенный узел — уже выделенного
-выделение не трогает, иначе групповое переключение разрушалось бы собственным
-нажатием (то же правило, что у обычного клика по узлу).
+Done exactly like that. Only an unselected node is selected — an already
+selected one has its selection left alone, otherwise the group toggling would be
+destroyed by its own press (the same rule as at an ordinary click on a node).
 
-Проверено живьём: выделен «Собрать список каналов» с галочкой, нажатие
-на галочку «Написать тексты» — у первого галочка не шелохнулась, у второго
-переключилась, выделение переехало на него. До починки менялась галочка
-у первого.
+Checked live: "Gather the list of channels" with a tick is selected, a press on
+the tick of "Write the texts" — at the first the tick did not stir, at the second
+it toggled, and the selection moved over to it. Before the fix the tick changed
+at the first.
 
 ---
 
-## 8. Подсветка при переносе
+## 8. The highlight while dragging
 
-### Нашлась причина
+### The cause was found
 
-[computeDrop](../src/app.ts:930) перебирает видимые узлы и **перезаписывает**
-кандидата последним подходящим:
+[computeDrop](../src/app.ts:930) runs through the visible nodes and
+**overwrites** the candidate with the last suitable one:
 
 ```ts
 for (const n of view.visibleNodes()) {
@@ -462,88 +485,94 @@ for (const n of view.visibleNodes()) {
 return best
 ```
 
-Подходящим считается узел, в чей прямоугольник, расширенный на 24 пикселя
-вбок и 12 вниз, попал курсор. Расширенные прямоугольники соседей
-перекрываются — у сестёр в столбике почти всегда, — и побеждает не ближайший,
-а последний по порядку обхода. Отсюда «не всегда правильно подсвечивается»:
-подсветка выглядит случайной, потому что она и есть случайная.
+A node counts as suitable if the cursor has landed in its rectangle, widened by
+24 pixels sideways and 12 downwards. The widened rectangles of neighbours
+overlap — at sisters in a column almost always — and it is not the nearest that
+wins but the last by the order of the walk. Hence "it is not always highlighted
+correctly": the highlight looks random because it is random.
 
-Вторая половина: когда курсор попал в промежуток между узлами и не в один
-расширенный прямоугольник, кандидата нет вовсе — подсветка гаснет на ровном
-месте.
+The second half: when the cursor has landed in the gap between the nodes and not
+in a single widened rectangle, there is no candidate at all — the highlight goes
+out for no reason.
 
-### Решение
+### The decision
 
-Выбирать **ближайшего**, а не последнего: расстояние от курсора до
-прямоугольника узла (ноль внутри), при равенстве — меньший `uid`, чтобы выбор
-не мигал между кадрами. И брать ближайшего в радиусе, даже если курсор
-ни в кого не попал: в промежутке между двумя сёстрами человек целится в одну
-из них, а не в пустоту.
+Choose **the nearest** rather than the last: the distance from the cursor to the
+rectangle of the node (zero inside), and at an equality the smaller `uid`, so
+that the choice does not flicker between the frames. And take the nearest within
+a radius even if the cursor landed in nobody: in the gap between two sisters a
+person is aiming at one of them rather than at emptiness.
 
-Вынести в чистую функцию (`dropTarget(point, rects)` рядом с `nearest`
-в [arrange.ts](../src/layout/arrange.ts)) и проверить числами: ближайший
-выигрывает у дальнего при перекрытии; выбор не зависит от порядка списка;
-в промежутке выбирается ближайший; за радиусом — никто.
+Take it out into a pure function (`dropTarget(point, rects)` next to `nearest` in
+[arrange.ts](../src/layout/arrange.ts)) and check it by numbers: the nearest wins
+over the farther one at an overlap; the choice does not depend on the order of
+the list; in the gap the nearest is chosen; beyond the radius nobody is.
 
-### Как вышло
+### How it came out
 
-Семь тестов, и первый из них — тот самый случай: два узла, курсор в зазоре
-в трёх пикселях от верхнего и в пяти от нижнего. Старое правило выдавало
-нижний при любом порядке списка (проверено отдельным прогоном самого правила),
-новое — верхний, тоже при любом.
+Seven tests, and the first of them is that very case: two nodes, the cursor in
+the gap three pixels from the upper one and five from the lower. The old rule
+gave out the lower one at any order of the list (checked by a separate run of
+the rule itself), the new one the upper, also at any order.
 
-**Радиус стал экранным.** Старые 24 пикселя вбок и 12 вниз были мировыми:
-на общем плане они покрывали пол-схемы, на приближении сжимались до пары
-экранных пикселей. Теперь это `DROP_PX / cam.z` — та же мера, что у прилипания
-и у края полосы Ганта, и по той же причине: целятся глазом, а не в мировых
-единицах.
+**The radius became one of the screen.** The old 24 pixels sideways and 12
+downwards were of the world: on a general view they covered half a diagram, on a
+close-up they shrank to a couple of pixels on the screen. Now it is
+`DROP_PX / cam.z` — the same measure as at the snapping and at the edge of a
+gantt bar, and for the same reason: one aims by eye rather than in units of the
+world.
 
-**Расстояние считается до прямоугольника, а не до середины.** Иначе широкий
-узел проигрывал бы узкому соседу, стоя к курсору вплотную своим краем.
-
----
-
-## Что ещё стоит сделать
-
-Из трекеров и отзывов, в порядке убывания пользы для нас.
-
-**Фокус на ветке** ([markmap #81](https://github.com/markmap/markmap/issues/81)).
-Временно показать только выделенный узел с поддеревом. У нас половина готова:
-«свернуть сестёр» (<kbd>⇧Space</kbd>) даёт тот же эффект, но меняет документ,
-а не вид. Честный «фокус» — состояние вида, как свёрнутость.
-
-**Экспорт в OPML и FreeMind** ([#113](https://github.com/markmap/markmap/issues/113),
-[#114](https://github.com/markmap/markmap/issues/114)). Два формата, которыми
-обмениваются XMind, FreeMind и MindManager. Это дверь наружу для тех, кто
-придёт из них, — а дверь внутрь (импорт) важнее и дешевле: OPML это тот же
-список, только в XML.
-
-**Удержать мобильный.** Половина трекера obsidian-mind-map — сломанный
-телефон, у Coggle мобильный вдвое хуже десктопа. У нас он работает, и каждая
-из восьми возможностей обязана работать пальцем: кружок сворачивания — целью
-не меньше 34 пикселей, цвет и тип связи — через свёртку, а не через клавиши.
-
-**Не разрастись.** У MindMeister жалоба «возможностей столько, что не
-уследить». Восемь пунктов — это примерно десять новых строк в меню узла,
-а предел панели у нас двенадцать слотов и проверяется тестом. Цвет ветки
-и тип связи обязаны уехать в свёртки, а не встать кнопками в ряд.
+**The distance is counted to the rectangle rather than to the middle.**
+Otherwise a wide node would lose to a narrow neighbour while standing right up
+against the cursor with its own edge.
 
 ---
 
-## Порядок работ
+## What else is worth doing
 
-Все восемь сделаны, в этом порядке:
+Out of the trackers and the reviews, in descending order of benefit for us.
 
-1. **Пункты 7 и 8** — ошибки.
-2. **Пункты 5 и 6** — обнаружимость.
-3. **Пункт 1** — цвет ветки, первая запись в текст списка.
-4. **Пункт 2** — тип связи, на готовом носителе из первого.
-5. **Пункт 4** — ссылка на документ.
-6. **Пункт 3** — связь между ветками, путь А.
+**A focus on a branch** ([markmap #81](https://github.com/markmap/markmap/issues/81)).
+Temporarily show only the selected node with its subtree. We have half of it
+ready: "fold the sisters" (<kbd>⇧Space</kbd>) gives the same effect, but it
+changes the document rather than the view. An honest "focus" is a state of the
+view, like foldedness.
 
-Порядок себя оправдал дважды: носитель из пункта 1 достался второму даром,
-а дуги третьего легли на ссылки, которые к тому времени уже понимались.
+**An export into OPML and FreeMind** ([#113](https://github.com/markmap/markmap/issues/113),
+[#114](https://github.com/markmap/markmap/issues/114)). Two formats XMind,
+FreeMind and MindManager exchange in. That is a door outwards for those who come
+from them — and a door inwards (an import) is more important and cheaper: OPML is
+the same list, only in XML.
 
-Первые две ступени ничего не меняют в формате и чинят то, что сегодня
-работает неправильно или незаметно. Формат трогается начиная с третьей —
-и трогается один раз, одним носителем на цвет и на тип связи.
+**Hold on to mobile.** Half the tracker of obsidian-mind-map is a broken phone,
+and at Coggle mobile is twice as bad as the desktop. At ours it works, and every
+one of the eight capabilities is obliged to work with a finger: the circle of
+folding as a target of no less than 34 pixels, the colour and the kind of link
+through a fold rather than through keys.
+
+**Do not sprawl.** MindMeister has the complaint "there are so many capabilities
+one cannot keep track". Eight items are about ten new rows in the menu of a node,
+while the limit of our panel is twelve slots and is checked by a test. The colour
+of a branch and the kind of link are obliged to drive off into folds rather than
+to stand as buttons in a row.
+
+---
+
+## The order of the work
+
+All eight are done, in this order:
+
+1. **Items 7 and 8** — the errors.
+2. **Items 5 and 6** — discovery.
+3. **Item 1** — the colour of a branch, the first record in the text of a list.
+4. **Item 2** — the kind of link, on the ready carrier out of the first.
+5. **Item 4** — a link to a document.
+6. **Item 3** — a link between branches, way A.
+
+The order justified itself twice: the carrier out of item 1 came to the second
+for free, and the arcs of the third landed on links that by that time were
+understood already.
+
+The first two steps change nothing in the format and fix what today works
+wrongly or imperceptibly. The format is touched starting from the third — and it
+is touched once, with one carrier for the colour and for the kind of link.
