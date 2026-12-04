@@ -184,6 +184,8 @@ export class View {
 	private bendEls: HTMLElement[] = []
 	private bendAt: Pt[] = []
 	private handles: HTMLElement[] = []
+	/** Угловые ручки размера: они есть только у листка. */
+	private grips: HTMLElement[] = []
 	private handleOwner: Node | null = null
 	private preview: SVGPathElement
 	/** Контурный силуэт перетаскиваемого узла — как у Whimsical. */
@@ -345,6 +347,14 @@ export class View {
 			h.style.display = 'none'
 			this.handleLayer.appendChild(h)
 			this.handles.push(h)
+		}
+		for (const corner of ['tl', 'tr', 'br', 'bl']) {
+			const g = document.createElement('div')
+			g.className = 'mm-grip'
+			g.dataset.corner = corner
+			g.style.display = 'none'
+			this.handleLayer.appendChild(g)
+			this.grips.push(g)
 		}
 
 		this.stub = document.createElementNS(SVG_NS, 'path')
@@ -1654,6 +1664,9 @@ export class View {
 		for (const h of this.handles) {
 			h.style.display = n && sides.includes(h.dataset.side!) ? '' : 'none'
 		}
+		// Размер руками меняют только у листка: у узла карты и схемы его
+		// задаёт текст, и ручка обещала бы то, чего формат не хранит.
+		for (const g of this.grips) g.style.display = n && kind === 'sticky' ? '' : 'none'
 		if (n) this.positionHandles()
 	}
 
@@ -1675,6 +1688,18 @@ export class View {
 		for (const h of this.handles) {
 			const [x, y] = at[h.dataset.side!]!
 			h.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(3)})`
+		}
+		// Ручки размера стоят ровно на углах, без выноса: тянут за угол листа,
+		// и ручка, отодвинутая от него, врала бы, где этот угол.
+		const corners: Record<string, [number, number]> = {
+			tl: [n.ax, n.ay],
+			tr: [n.ax + n.aw, n.ay],
+			br: [n.ax + n.aw, n.ay + n.ah],
+			bl: [n.ax, n.ay + n.ah],
+		}
+		for (const g of this.grips) {
+			const [x, y] = corners[g.dataset.corner!]!
+			g.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(3)})`
 		}
 	}
 

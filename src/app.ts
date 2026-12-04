@@ -51,6 +51,7 @@ import {
 	subtreeUids,
 	clampW,
 	clampH,
+	STICKY_H,
 	STICKY_W,
 } from './md.ts'
 import {
@@ -67,7 +68,14 @@ import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type D
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { FIT_FLOOR } from './layout/fit.ts'
-import { STICKY_GAP, stepSize, stickySpot, type StickySide } from './layout/sticky.ts'
+import {
+	sizeByCorner,
+	STICKY_GAP,
+	stepSize,
+	stickySpot,
+	type StickyCorner,
+	type StickySide,
+} from './layout/sticky.ts'
 import { GRID, View } from './view.ts'
 
 const host = document.getElementById('app')!
@@ -1280,6 +1288,12 @@ type Drag =
 	 * которому это позволено: только у стикера место есть в файле.
 	 */
 	| { kind: 'sticky'; id: number; block: Block; gx: number; gy: number; near: Rect[] }
+	/**
+	 * Размер листка за угол. Коробка на начало жеста запомнена целиком: от неё
+	 * считается неподвижный угол, и считать его от текущей было бы нельзя —
+	 * поправка копилась бы кадр за кадром, как и при прилипании переноса.
+	 */
+	| { kind: 'size'; id: number; block: Block; corner: StickyCorner; from: Rect }
 	/** Рамка выделения: тянется по фону с зажатым Shift. */
 	| { kind: 'marquee'; id: number; sx: number; sy: number; add: Node[] }
 
@@ -1475,6 +1489,9 @@ const ptOf = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY })
  */
 const BUTTON_DRAG = new Set(['maybeLink', 'maybeBend', 'maybeMsg'])
 
+/** Углы, за которые тянут лист. Порядок — тот же, что у ручек в виде. */
+const STICKY_CORNERS: StickyCorner[] = ['tl', 'tr', 'br', 'bl']
+
 /** Нажатие ушло дальше порога — значит, это уже перенос, а не клик. */
 const moved = (e: PointerEvent, d: { sx: number; sy: number; kind: string }) =>
 	past({ x: d.sx, y: d.sy }, ptOf(e), dragSlop(e.pointerType === 'touch', BUTTON_DRAG.has(d.kind)))
@@ -1619,6 +1636,31 @@ canvas.addEventListener('pointerdown', (e) => {
 		capture(e.pointerId)
 		e.preventDefault()
 		return
+	}
+
+	// 1.1. угол выделенного листка: за него меняют размер. Порога протяжки
+	// у ручки нет: кнопка это ручка размера или ничего, и клик по ней без
+	// движения ничего не меняет — размер выйдет тот же, что был.
+	if (t.classList.contains('mm-grip') && selected) {
+		const b = blockOf(selected)
+		const corner = STICKY_CORNERS.find((c) => c === t.dataset.corner)
+		if (b?.kind === 'sticky' && corner) {
+			drag = {
+				kind: 'size',
+				id: e.pointerId,
+				block: b,
+				corner,
+				from: {
+					x: Math.round(b.bounds.x),
+					y: Math.round(b.bounds.y),
+					w: Math.round(b.bounds.w),
+					h: Math.round(b.bounds.h),
+				},
+			}
+			capture(e.pointerId)
+			e.preventDefault()
+			return
+		}
 	}
 
 	// 1.2. точка изгиба выделенной связи: тянут её саму или заводят новую
@@ -1984,6 +2026,30 @@ canvas.addEventListener('pointermove', (e) => {
 		}
 	}
 
+	if (drag.kind === 'size') {
+		const b = drag.block
+		const w = view.screenToWorld(e.clientX, e.clientY)
+		// Сетка держит и размер: угол встаёт на те же точки, по которым лист
+		// ходит, и лист, поставленный на сетку, остаётся на ней после растяжки.
+		// ⌥ снимает её целиком — как и при переносе, и ровно затем же.
+		const g = e.altKey ? null : gridNow()
+		const to = g ? { x: Math.round(w.x / g.step) * g.step, y: Math.round(w.y / g.step) * g.step } : w
+		const box = sizeByCorner(drag.from, drag.corner, to, {
+			wMin: STICKY_W.min,
+			wMax: STICKY_W.max,
+			hMin: STICKY_H.min,
+			hMax: b.embed ? STICKY_H.embed : STICKY_H.max,
+		})
+		b.at = { x: box.x, y: box.y }
+		b.width = box.w
+		b.height = box.h
+		// С замером, в отличие от переноса: размер только что изменился, и
+		// кегль под новую коробку подбирает как раз он.
+		view.relayout(false)
+		refreshCtx()
+		return
+	}
+
 	if (drag.kind === 'sticky') {
 		const w = view.screenToWorld(e.clientX, e.clientY)
 		const b = drag.block
@@ -2136,6 +2202,11 @@ function endDrag(e: PointerEvent) {
 	if (d.kind === 'sticky') {
 		view.setGuides([])
 		wasSnapped = false
+		afterDrag()
+		return
+	}
+
+	if (d.kind === 'size') {
 		afterDrag()
 		return
 	}

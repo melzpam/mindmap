@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseDoc, serializeBlock, serializeDoc, STICKY_H, STICKY_W } from '../src/md.ts'
-import { STICKY_GAP, STICKY_SIZES, STICKY_TRIES, stepSize, stickySpot } from '../src/layout/sticky.ts'
+import {
+	sizeByCorner,
+	STICKY_GAP,
+	STICKY_SIZES,
+	STICKY_TRIES,
+	stepSize,
+	stickySpot,
+} from '../src/layout/sticky.ts'
 import { FIT_FLOOR } from '../src/layout/fit.ts'
 import { PALETTE, PALETTE_NAMES, STICKY_CONTRAST, stickySwatch } from '../src/palette.ts'
 
@@ -408,4 +415,64 @@ test('шаг сетки держит числа листка, а не наобо
 	// Прежние 26 не держали ничего: прежний размер листка 260 на них ложился,
 	// нынешний 240 — нет. Проверка на то, чтобы число не вернули молча.
 	assert.notEqual(grid, 26)
+})
+
+/*
+ * Размер за угол (разбор, раздел 8): тянут один угол, противоположный стоит,
+ * пропорции свободны, пол 48 × 48. Лист взят на сетке: 120, 96 — точки шага 24.
+ */
+const sheet = { x: 120, y: 96, w: 240, h: 240 }
+const lim = { wMin: STICKY_W.min, wMax: STICKY_W.max, hMin: STICKY_H.min, hMax: STICKY_H.max }
+
+test('угол листка ведёт две стороны, противоположный угол стоит', () => {
+	// Правый нижний на +100, +40. Пропорции не держатся: квадрат у листка —
+	// это умолчание, а не правило.
+	assert.deepEqual(sizeByCorner(sheet, 'br', { x: 460, y: 376 }, lim), { x: 120, y: 96, w: 340, h: 280 })
+	// Левый верхний: подвижны левая и верхняя кромки, две другие стоят.
+	const tl = sizeByCorner(sheet, 'tl', { x: 72, y: 120 }, lim)
+	assert.deepEqual(tl, { x: 72, y: 120, w: 288, h: 216 })
+	assert.equal(tl.x + tl.w, sheet.x + sheet.w)
+	assert.equal(tl.y + tl.h, sheet.y + sheet.h)
+	// Правый верхний ведёт верх и право: левая кромка и низ на месте.
+	const tr = sizeByCorner(sheet, 'tr', { x: 456, y: 48 }, lim)
+	assert.deepEqual(tr, { x: 120, y: 48, w: 336, h: 288 })
+	// Левый нижний — зеркально.
+	const bl = sizeByCorner(sheet, 'bl', { x: 24, y: 408 }, lim)
+	assert.deepEqual(bl, { x: 24, y: 96, w: 336, h: 312 })
+})
+
+test('пол 48 × 48: угол, уведённый за противоположный, не тащит за собой лист', () => {
+	// Тянем правый нижний далеко влево-вверх: коробка встала на пол, а левый
+	// верхний угол не сдвинулся — ровно это и было замерено у них.
+	assert.deepEqual(sizeByCorner(sheet, 'br', { x: -500, y: -500 }, lim), { x: 120, y: 96, w: 48, h: 48 })
+	// И наоборот: пол держит неподвижным правый нижний угол.
+	const tl = sizeByCorner(sheet, 'tl', { x: 1000, y: 1000 }, lim)
+	assert.deepEqual(tl, { x: 312, y: 288, w: 48, h: 48 })
+	assert.equal(tl.x + tl.w, sheet.x + sheet.w)
+	assert.equal(tl.y + tl.h, sheet.y + sheet.h)
+	assert.equal(lim.wMin, 48)
+	assert.equal(lim.hMin, 48)
+})
+
+test('потолок у размера тот же, что у формата: лист не растёт мимо пределов', () => {
+	const big = sizeByCorner(sheet, 'br', { x: 9000, y: 9000 }, lim)
+	assert.deepEqual(big, { x: 120, y: 96, w: STICKY_W.max, h: STICKY_H.max })
+	// У листка со встроенным документом высота вчетверо ниже — и ручка знает
+	// про это тот же предел, которым раскладка останавливает рост.
+	const embed = sizeByCorner(sheet, 'br', { x: 9000, y: 9000 }, { ...lim, hMax: STICKY_H.embed })
+	assert.equal(embed.h, STICKY_H.embed)
+	assert.equal(embed.h, 400)
+})
+
+test('дробь зума не сдвигает кромку, которой не касались', () => {
+	// Мировая точка на зуме приходит дробной. Сторона округляется, а подвижный
+	// край считается от неподвижного — поэтому правая кромка остаётся ровно
+	// на 360, а не уезжает на десятую пикселя.
+	const tl = sizeByCorner(sheet, 'tl', { x: 71.6, y: 119.4 }, lim)
+	// Округляется сторона, а не точка: 288,4 и 216,6 дают 288 и 217, и от них
+	// подвижный край встаёт на 72 и 119 — там, где сходится с неподвижным.
+	assert.deepEqual(tl, { x: 72, y: 119, w: 288, h: 217 })
+	assert.equal(tl.x + tl.w, 360)
+	assert.equal(tl.y + tl.h, 336)
+	assert.ok(Number.isInteger(tl.w) && Number.isInteger(tl.h))
 })

@@ -59,6 +59,51 @@ export const STICKY_TRIES = 45
 /** Сторона листка, с которой нажали «плюс». */
 export type StickySide = 't' | 'r' | 'b' | 'l'
 
+/** Углы листка: за них его тянут, меняя размер. */
+export type StickyCorner = 'tl' | 'tr' | 'br' | 'bl'
+
+export interface SizeLimits {
+	wMin: number
+	wMax: number
+	hMin: number
+	hMax: number
+}
+
+/**
+ * Новая коробка листка, когда его угол увели в точку `to`.
+ *
+ * Правило целиком взято с замеров (docs/sticky-whimsical.md, раздел 8), и в
+ * нём три части. Первая: **противоположный угол стоит на месте** — тянут не
+ * коробку, а один её угол, и две стороны из четырёх остаются там, где были.
+ * Вторая: **пропорции свободны** — квадрат у листка только по умолчанию, и
+ * угол, уведённый на `+100, +40`, даёт именно 340 × 280, а не подогнанный
+ * квадрат. Третья: **пределы зажимают сторону, а не точку** — угол, уведённый
+ * за противоположный, оставляет коробку на полу 48 × 48, и неподвижный угол
+ * при этом не трогается с места; то же сверху, у потолка.
+ *
+ * Стороны округляются до целых, а подвижный край считается от неподвижного:
+ * иначе дробь от зума сдвигала бы и ту кромку, которой человек не касался,
+ * и обещание «противоположный угол стоит» держалось бы до первого пикселя.
+ */
+export function sizeByCorner(
+	from: Rect,
+	corner: StickyCorner,
+	to: { x: number; y: number },
+	lim: SizeLimits
+): Rect {
+	const right = corner === 'tr' || corner === 'br'
+	const bottom = corner === 'bl' || corner === 'br'
+	const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)))
+	const w = clamp(right ? to.x - from.x : from.x + from.w - to.x, lim.wMin, lim.wMax)
+	const h = clamp(bottom ? to.y - from.y : from.y + from.h - to.y, lim.hMin, lim.hMax)
+	return {
+		x: right ? from.x : from.x + from.w - w,
+		y: bottom ? from.y : from.y + from.h - h,
+		w,
+		h,
+	}
+}
+
 /**
  * Шкала кегля листка: кегль и интерлиньяж к нему. Из неё берутся значения
  * `size=` в метке, из неё же автоподбор будет спускаться, пока текст
