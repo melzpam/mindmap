@@ -2,30 +2,30 @@ import { makeNode } from '../md.ts'
 import type { Block, Edge, LayoutOptions, Node, Rect } from '../types.ts'
 
 /**
- * Слоёная раскладка орграфа — классический Сугияма в четыре шага:
+ * The layered layout of a digraph — classic Sugiyama in four steps:
  *
- *   1. разрыв циклов    — обратные рёбра временно переворачиваем;
- *   2. назначение слоёв — длиннейший путь от истоков;
- *   3. порядок в слое   — медианная эвристика, несколько проходов туда-обратно;
- *   4. координаты       — медиана соседей + разведение, с приоритетом пустышек.
+ *   1. breaking cycles  — back edges are temporarily reversed;
+ *   2. assigning layers — the longest path from the sources;
+ *   3. order in a layer — the median heuristic, several passes back and forth;
+ *   4. coordinates      — the neighbours' median + spreading, placeholders first.
  *
- * Длинные рёбра разбиваются узлами-пустышками, их центры становятся точками
- * изгиба — поэтому линия обходит чужие блоки, а не режет их насквозь.
+ * Long edges are broken up by placeholder nodes, their centres becoming bend
+ * points — so a line goes around other blocks instead of cutting through them.
  *
- * Считаем всегда в каноническом виде «слои идут вниз», в конце поворачиваем
- * под нужное направление. Это ~250 строк против мегабайта elkjs, и для схем,
- * написанных руками, разницы в качестве не видно.
+ * We always compute in the canonical form "layers go down" and turn the result
+ * to the needed direction at the end. This is ~250 lines against a megabyte of
+ * elkjs, and on hand-written diagrams the difference in quality is invisible.
  */
 
 interface Work {
 	layers: Node[][]
-	/** Рёбра после разрыва циклов и разбиения: только между соседними слоями. */
+	/** Edges after cycles are broken and split: only between neighbouring layers. */
 	segs: { from: Node; to: Node; edge: Edge }[]
 }
 
-// ───────────────────────────── 1. циклы ──────────────────────────────────────
+// ───────────────────────────── 1. cycles ─────────────────────────────────────
 
-/** Помечает рёбра, ведущие назад по DFS, и переворачивает их на время расчёта. */
+/** Marks edges leading back along the DFS and reverses them while computing. */
 function breakCycles(nodes: Node[], edges: Edge[]): Set<Edge> {
 	const out = new Map<Node, Edge[]>()
 	for (const n of nodes) out.set(n, [])
@@ -38,7 +38,7 @@ function breakCycles(nodes: Node[], edges: Edge[]): Set<Edge> {
 	for (const n of nodes) color.set(n, WHITE)
 	const reversed = new Set<Edge>()
 
-	// Итеративный DFS: рекурсия на большом графе рискует переполнить стек.
+	// Iterative DFS: recursion on a big graph risks overflowing the stack.
 	for (const start of nodes) {
 		if (color.get(start) !== WHITE) continue
 		const stack: { node: Node; i: number }[] = [{ node: start, i: 0 }]
@@ -63,7 +63,7 @@ function breakCycles(nodes: Node[], edges: Edge[]): Set<Edge> {
 	return reversed
 }
 
-// ───────────────────────────── 2. слои ───────────────────────────────────────
+// ───────────────────────────── 2. layers ─────────────────────────────────────
 
 function assignLayers(nodes: Node[], edges: Edge[], reversed: Set<Edge>): Node[][] {
 	const pred = new Map<Node, Node[]>()
@@ -96,7 +96,7 @@ function assignLayers(nodes: Node[], edges: Edge[], reversed: Set<Edge>): Node[]
 			if (indeg.get(m) === 0) queue.push(m)
 		}
 	}
-	// Узлы, не попавшие в топологический порядок (остатки циклов), — в слой 0.
+	// Nodes left out of the topological order (cycle leftovers) go to layer 0.
 	for (const n of nodes) if (!layer.has(n)) layer.set(n, 0)
 
 	let max = 0
@@ -109,7 +109,7 @@ function assignLayers(nodes: Node[], edges: Edge[], reversed: Set<Edge>): Node[]
 	return layers
 }
 
-// ───────────────────────────── 3. пустышки ───────────────────────────────────
+// ───────────────────────────── 3. placeholders ───────────────────────────────
 
 function addDummies(layers: Node[][], edges: Edge[], reversed: Set<Edge>): Work['segs'] {
 	const segs: Work['segs'] = []
@@ -139,7 +139,7 @@ function addDummies(layers: Node[][], edges: Edge[], reversed: Set<Edge>): Work[
 	return segs
 }
 
-// ───────────────────────────── 4. порядок в слое ─────────────────────────────
+// ───────────────────────────── 4. order in a layer ───────────────────────────
 
 function minimizeCrossings(layers: Node[][], segs: Work['segs'], sweeps = 4) {
 	const up = new Map<Node, Node[]>()
@@ -183,7 +183,7 @@ function minimizeCrossings(layers: Node[][], segs: Work['segs'], sweeps = 4) {
 	}
 }
 
-// ───────────────────────────── 5. координаты ─────────────────────────────────
+// ───────────────────────────── 5. coordinates ────────────────────────────────
 
 function assignCoords(layers: Node[][], segs: Work['segs'], o: LayoutOptions) {
 	const up = new Map<Node, Node[]>()
@@ -198,7 +198,7 @@ function assignCoords(layers: Node[][], segs: Work['segs'], o: LayoutOptions) {
 		push(up, s.to, s.from)
 	}
 
-	// Слои по вертикали: по высоте самого высокого узла в слое.
+	// Layers down the page: by the height of the tallest node in the layer.
 	let y = 0
 	for (const layer of layers) {
 		let hmax = 0
@@ -207,7 +207,7 @@ function assignCoords(layers: Node[][], segs: Work['segs'], o: LayoutOptions) {
 		y += hmax + o.laneGap
 	}
 
-	// Начальная упаковка слева направо.
+	// The initial packing left to right.
 	for (const layer of layers) {
 		let cx = 0
 		for (const n of layer) {
@@ -251,7 +251,7 @@ function assignCoords(layers: Node[][], segs: Work['segs'], o: LayoutOptions) {
 			const side = forward ? up : down
 			for (const n of layer) {
 				const m = medianCenter(n, side)
-				// Пустышки тянем к медиане жёстко — так длинные рёбра идут прямее.
+				// Placeholders are pulled to the median hard — so long edges run straighter.
 				if (m !== null) n.x = n.dummy ? m - n.w / 2 : n.x + (m - n.w / 2 - n.x) * 0.7
 			}
 			layer.sort((a, b) => a.x - b.x)
@@ -262,14 +262,14 @@ function assignCoords(layers: Node[][], segs: Work['segs'], o: LayoutOptions) {
 	}
 }
 
-// ───────────────────────────── поворот и сборка ──────────────────────────────
+// ───────────────────────────── rotation and assembly ─────────────────────────
 
 /**
- * Поворот результата под нужное направление. Меняются только координаты:
- * стороны узла здесь не трогаются, потому что вызывающий код уже вернул их
- * на место после расчёта в повёрнутых осях. Лишний обмен давал узлу
- * перепутанные ширину и высоту — и тогда ручки выделения вставали вокруг
- * мнимого бокса, а связи упирались мимо краёв.
+ * Turning the result to the needed direction. Only the coordinates change: the
+ * node's sides are not touched here, because the calling code has already put
+ * them back after computing in rotated axes. An extra swap gave a node mixed-up
+ * width and height — and then the selection handles stood around an imaginary
+ * box, while the edges butted somewhere past its edges.
  */
 function orient(nodes: Node[], dir: Block['dir']) {
 	if (dir === 'TD') return
@@ -288,9 +288,9 @@ function orient(nodes: Node[], dir: Block['dir']) {
 }
 
 /**
- * Номер колонки для дорожек: шаги считаются слоями графа, как в обычной схеме,
- * но координаты потом расставляет доска — строка берётся из дорожки, а не
- * из порядка внутри слоя.
+ * The column number for lanes: the steps are counted as graph layers, as in an
+ * ordinary diagram, but the coordinates are then placed by the board — the row is
+ * taken from the lane, not from the order within the layer.
  */
 export function assignFlowColumns(block: Block) {
 	const real = block.nodes.filter((n) => !n.dummy)
@@ -307,12 +307,12 @@ export function assignFlowColumns(block: Block) {
 export function layoutLayered(block: Block, o: LayoutOptions): Rect {
 	const { nodes, edges, dir } = block
 
-	// Пустышки с прошлого прогона выбрасываем — они пересоздаются каждый раз.
+	// Placeholders from the previous run are thrown away — they are recreated each time.
 	block.nodes = nodes.filter((n) => !n.dummy)
 	const real = block.nodes
 	if (real.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
 
-	// Схему разложили руками — алгоритм молчит, координаты берём из файла.
+	// Laid out by hand — the algorithm keeps quiet, coordinates come from the file.
 	if (block.manual) {
 		let minX = Infinity
 		let minY = Infinity
@@ -326,13 +326,13 @@ export function layoutLayered(block: Block, o: LayoutOptions): Rect {
 			maxX = Math.max(maxX, n.x + n.w)
 			maxY = Math.max(maxY, n.y + n.h)
 		}
-		// Цепочка через пустышки здесь не строится, зато в силу вступает ручной
-		// маршрут. Копия, а не те же объекты: к `bend` вид прибавляет смещение
-		// блока на каждом проходе, и маршрут уезжал бы с каждой пересборкой.
+		// A chain through placeholders is not built here, but the hand-made route
+		// comes into force. A copy, not the same objects: the view adds the block's
+		// offset to `bend` on every pass, and the route would drift on each rebuild.
 		for (const e of edges) {
 			e.bend = (e.hand ?? []).map((p) => ({ ...p }))
-			// Точка изгиба, уведённая за узлы, — часть схемы: не включи её
-			// в габарит, и «вписать всё» обрежет собственный маршрут связи.
+			// A bend point taken out past the nodes is part of the diagram: leave it
+			// out of the bounds and "fit all" will crop the edge's own route.
 			for (const p of e.bend) {
 				minX = Math.min(minX, p.x)
 				minY = Math.min(minY, p.y)
@@ -348,7 +348,7 @@ export function layoutLayered(block: Block, o: LayoutOptions): Rect {
 	const segs = addDummies(layers, edges, reversed)
 	minimizeCrossings(layers, segs)
 
-	// Для LR/RL слои идут вбок, поэтому меняем роли ширины и высоты на время расчёта.
+	// For LR/RL the layers go sideways, so width and height swap roles while computing.
 	const sideways = dir === 'LR' || dir === 'RL'
 	const all = layers.flat()
 	if (sideways) for (const n of all) ([n.w, n.h] = [n.h, n.w])
@@ -358,7 +358,7 @@ export function layoutLayered(block: Block, o: LayoutOptions): Rect {
 	if (sideways) for (const n of all) ([n.w, n.h] = [n.h, n.w])
 	orient(all, dir)
 
-	// Точки изгиба — центры пустышек, в порядке следования ребра.
+	// The bend points are the placeholders' centres, in the edge's order.
 	const dummiesOf = new Map<Edge, Node[]>()
 	for (const s of segs) {
 		if (!s.to.dummy) continue

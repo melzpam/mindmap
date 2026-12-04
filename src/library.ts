@@ -1,31 +1,31 @@
 /*
- * Левая панель: список документов, сгруппированный по проектам.
+ * The left panel: a list of documents grouped by project.
  *
- * Панель ничего не знает ни про холст, ни про разбор markdown — она умеет
- * только читать и писать текст через Store и сообщать наружу, что документ
- * сменился. Поэтому всё, что ниже, — это список, меню и переименование
- * на месте; ни одного вызова в сторону схемы.
+ * The panel knows nothing about the canvas or about parsing markdown — it can
+ * only read and write text through Store and report outwards that the document
+ * has changed. So everything below is a list, a menu and renaming in place; not
+ * a single call towards the diagram.
  *
- * Диалогов браузера здесь нет намеренно: `prompt` перехватывает фокус и рвёт
- * выделение на холсте, а `confirm` на телефоне перекрывает пол-экрана. Имя
- * правится прямо в строке, удаление спрашивает подтверждение тем же пунктом
- * меню, который его и запускает.
+ * There are deliberately no browser dialogs here: `prompt` seizes focus and tears
+ * the selection on the canvas, while `confirm` covers half the screen on a phone.
+ * A name is edited right in its row, deleting asks for confirmation by the same
+ * menu item that starts it.
  */
 
 import { openMenu, type MenuItem } from './menu.ts'
 import type { Store } from './store.ts'
 
 export interface LibraryHooks {
-	/** Текущий markdown — забрать перед тем, как уйти с документа. */
+	/** The current markdown — take it before leaving the document. */
 	read(): string
-	/** Открыть другой документ на холсте. */
+	/** Open another document on the canvas. */
 	open(md: string): void
-	/** Панель забрала (или вернула) столько пикселей слева. */
+	/** The panel took (or gave back) this many pixels on the left. */
 	shift(dx: number): void
 	/**
-	 * Панель раскрыта или скрыта — запомнить, какой открываться впредь.
-	 * Своего хранилища у панели нет намеренно: она умеет читать и писать
-	 * только текст документов, и то через `Store`.
+	 * The panel is open or hidden — remember which way to open from now on. The
+	 * panel deliberately has no storage of its own: it can read and write only the
+	 * documents' text, and even that through `Store`.
 	 */
 	remember(open: boolean): void
 }
@@ -45,7 +45,7 @@ export class Library {
 	private store: Store
 	private hooks: LibraryHooks
 	private open = false
-	/** Строка, которую сейчас переименовывают, — чтобы не затирать ввод перерисовкой. */
+	/** The row being renamed right now — so a redraw does not wipe the input. */
 	private editing: string | null = null
 
 	constructor(host: HTMLElement, store: Store, hooks: LibraryHooks) {
@@ -56,21 +56,21 @@ export class Library {
 		this.el.className = 'libpane'
 		this.el.innerHTML = `
 			<div class="libpane-head">
-				<span>документы</span>
+				<span>documents</span>
 				<span class="libpane-acts">
-					<button data-a="new-doc" title="Новый документ">${ICON.add}</button>
-					<button data-a="close" title="Скрыть">✕</button>
+					<button data-a="new-doc" title="New document">${ICON.add}</button>
+					<button data-a="close" title="Hide">✕</button>
 				</span>
 			</div>
 			<div class="liblist"></div>
-			<button class="libpane-foot" data-a="new-project">${ICON.add}<span>Проект</span></button>`
+			<button class="libpane-foot" data-a="new-project">${ICON.add}<span>Project</span></button>`
 		host.appendChild(this.el)
 		this.list = this.el.querySelector('.liblist')!
 
 		this.el.addEventListener('click', (e) => this.onClick(e))
 		this.el.addEventListener('dblclick', (e) => this.onDblClick(e))
-		// Поворот телефона меняет ширину панели: на узком экране она во весь
-		// экран, а «весь экран» после поворота уже другой.
+		// Rotating the phone changes the panel's width: on a narrow screen it takes the
+		// whole screen, and the "whole screen" after a rotation is a different one.
 		window.addEventListener('resize', () => {
 			if (this.open) this.toggle(true)
 		})
@@ -81,7 +81,7 @@ export class Library {
 		return this.store.lib.current
 	}
 
-	/** Панель раскрыта: по этому рисуется галочка в меню документов. */
+	/** The panel is open: the checkmark in the documents menu is drawn by this. */
 	get shown(): boolean {
 		return this.open
 	}
@@ -92,23 +92,23 @@ export class Library {
 		this.open = on
 		this.el.classList.toggle('on', on)
 		document.getElementById('app')!.style.setProperty('--lib', `${now}px`)
-		// Холст сдвинулся вправо на ширину панели — камера идёт навстречу,
-		// чтобы схема осталась на том же месте экрана, а не прыгнула.
+		// The canvas shifted right by the panel's width — the camera goes to meet it,
+		// so the diagram stays in the same place on screen instead of jumping.
 		if (now !== was) this.hooks.shift(now - was)
 		if (on) this.refresh()
 		this.hooks.remember(on)
 	}
 
 	/**
-	 * На телефоне панель занимает экран целиком: рядом с ней всё равно
-	 * осталась бы полоска холста шириной с палец, а выбрали документ —
-	 * панель уходит.
+	 * On a phone the panel takes the whole screen: beside it there would be a strip
+	 * of canvas a finger wide anyway, and once a document is chosen the panel goes
+	 * away.
 	 */
 	private width() {
 		return window.innerWidth <= 760 ? window.innerWidth : 240
 	}
 
-	/** Записать текущий документ в библиотеку. */
+	/** Write the current document into the library. */
 	save() {
 		const id = this.store.lib.current
 		if (id) this.store.write(id, this.hooks.read())
@@ -116,7 +116,7 @@ export class Library {
 	}
 
 	refresh() {
-		// Пока правят имя, перерисовка унесла бы поле вместе с набранным.
+		// While a name is edited, a redraw would take the field away with what was typed.
 		if (!this.open || this.editing) return
 		const cur = this.store.lib.current
 		const rows = this.store
@@ -127,9 +127,9 @@ export class Library {
 							${ICON.fold}<span class="libname" data-name="p:${project.id}">${esc(project.name)}</span>
 							<span class="libcount">${docs.length}</span>
 						</button>
-						<button class="libdots" data-menu="p:${project.id}" title="Ещё">${ICON.more}</button>`
+						<button class="libdots" data-menu="p:${project.id}" title="More">${ICON.more}</button>`
 					: docs.length
-						? '<div class="libgroup plain">Без проекта</div>'
+						? '<div class="libgroup plain">No project</div>'
 						: ''
 				const body =
 					project?.collapsed
@@ -138,14 +138,14 @@ export class Library {
 								.map(
 									(d) => `<div class="libdoc ${d.id === cur ? 'on' : ''}" data-d="${d.id}">
 										<span class="libname" data-name="d:${d.id}">${esc(d.title)}</span>
-										<button class="libdots" data-menu="d:${d.id}" title="Ещё">${ICON.more}</button>
+										<button class="libdots" data-menu="d:${d.id}" title="More">${ICON.more}</button>
 									</div>`
 								)
 								.join('')
 				return `<div class="libsec">${head}${body}</div>`
 			})
 			.join('')
-		this.list.innerHTML = rows || '<div class="libempty">Пока пусто</div>'
+		this.list.innerHTML = rows || '<div class="libempty">Nothing yet</div>'
 	}
 
 	private onClick(e: MouseEvent) {
@@ -178,7 +178,7 @@ export class Library {
 		if (name) this.renameAt(name)
 	}
 
-	/** Открыть документ по идентификатору: ⌘K ищет по всей библиотеке. */
+	/** Open a document by identifier: ⌘K searches the whole library. */
 	openDoc(id: string) {
 		this.switchTo(id)
 	}
@@ -192,32 +192,32 @@ export class Library {
 		this.store.setCurrent(id)
 		this.hooks.open(this.store.text(id))
 		this.refresh()
-		// На телефоне панель закрывает весь холст: выбрали — уходим с дороги.
+		// On a phone the panel covers the whole canvas: chosen — we get out of the way.
 		if (window.innerWidth <= 760) this.toggle(false)
 	}
 
-	/** Создать и открыть пустой документ. Зовут и панель, и меню документов. */
+	/** Create and open an empty document. Called by the panel and the documents menu. */
 	newDoc(project: string | null = null) {
 		this.save()
-		const id = this.store.create('# Новый документ\n\n- Идея\n  - Ветка\n', project)
+		const id = this.store.create('# New document\n\n- Idea\n  - Branch\n', project)
 		this.store.setCurrent(id)
 		this.hooks.open(this.store.text(id))
 		this.refresh()
 		const row = this.list.querySelector(`[data-name="d:${id}"]`) as HTMLElement | null
-		// Имя правится в строке панели — спросить его можно только там, где
-		// эта строка есть. Из меню документ создаётся просто «Новым документом»:
-		// заголовок у него и так виден на холсте, и правится прямо в нём.
+		// A name is edited in the panel's row — it can only be asked for where that
+		// row exists. From the menu a document is created simply as a "New document":
+		// its title is visible on the canvas anyway, and is edited right there.
 		if (row) this.renameAt(row)
 	}
 
 	private newProject() {
-		const id = this.store.addProject('Проект')
+		const id = this.store.addProject('Project')
 		this.refresh()
 		const row = this.list.querySelector(`[data-name="p:${id}"]`) as HTMLElement | null
 		if (row) this.renameAt(row)
 	}
 
-	/** Имя правится прямо в строке: поле появляется на месте текста. */
+	/** The name is edited right in the row: a field appears in the text's place. */
 	private renameAt(span: HTMLElement) {
 		const key = span.dataset.name!
 		if (this.editing === key) return
@@ -238,8 +238,8 @@ export class Library {
 				if (kind === 'p') this.store.renameProject(id, value)
 				else {
 					const md = this.store.rename(id, value)
-					// Переименование переписывает заголовок в самом тексте,
-					// поэтому открытый документ надо перечитать.
+					// Renaming rewrites the heading in the text itself,
+					// so an open document has to be re-read.
 					if (id === this.store.lib.current) this.hooks.open(md)
 				}
 			}
@@ -254,28 +254,28 @@ export class Library {
 	}
 
 	/**
-	 * Меню строки. Содержимое — данные, остальное делает общий примитив:
-	 * место у края экрана, закрытие по Esc и мимо, подтверждение удаления
-	 * той же строкой.
+	 * The row's menu. The contents are data, the rest is done by the shared
+	 * primitive: a place at the screen edge, closing on Esc and outside,
+	 * confirmation of deletion by the same line.
 	 */
 	private openMenu(dots: HTMLElement) {
 		const key = dots.dataset.menu!
 		const isDoc = key.startsWith('d:')
-		const items: MenuItem[] = [{ kind: 'cmd', id: 'rename', title: 'Переименовать' }]
+		const items: MenuItem[] = [{ kind: 'cmd', id: 'rename', title: 'Rename' }]
 		if (isDoc) {
-			items.push({ kind: 'cmd', id: 'dup', title: 'Дублировать' })
-			items.push({ kind: 'head', title: 'Переместить' })
+			items.push({ kind: 'cmd', id: 'dup', title: 'Duplicate' })
+			items.push({ kind: 'head', title: 'Move' })
 			for (const p of this.store.lib.projects) {
 				items.push({ kind: 'cmd', id: `move:${p.id}`, title: p.name })
 			}
-			items.push({ kind: 'cmd', id: 'move:', title: 'Без проекта' })
+			items.push({ kind: 'cmd', id: 'move:', title: 'No project' })
 		}
 		items.push({
 			kind: 'cmd',
 			id: 'del',
-			title: 'Удалить',
+			title: 'Delete',
 			danger: true,
-			confirm: 'Удалить насовсем',
+			confirm: 'Delete for good',
 		})
 		openMenu(dots, items, (p) => this.onMenu(key, p.id))
 	}
@@ -288,8 +288,8 @@ export class Library {
 			if (isDoc) {
 				this.store.remove(id)
 				const next = this.store.lib.current
-				this.hooks.open(next ? this.store.text(next) : '# Новый документ\n\n- Идея\n')
-				if (!next) this.store.setCurrent(this.store.create('# Новый документ\n\n- Идея\n'))
+				this.hooks.open(next ? this.store.text(next) : '# New document\n\n- Idea\n')
+				if (!next) this.store.setCurrent(this.store.create('# New document\n\n- Idea\n'))
 			} else this.store.removeProject(id)
 			this.refresh()
 			return

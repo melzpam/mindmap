@@ -1,17 +1,17 @@
 /*
- * Выгрузка холста в SVG и PNG.
+ * Exporting the canvas to SVG and PNG.
  *
- * Узлы у нас — это DOM, а связи — SVG, поэтому выгрузка не может быть просто
- * «сохранить картинку»: половину сцены браузер в файл не отдаёт. Зато он
- * честно отвечает на два вопроса — где что лежит и какого оно цвета. На этом
- * всё и построено: геометрия берётся замером живых элементов, цвета —
- * из `getComputedStyle`, то есть ровно те, что сейчас на экране, вместе со
- * шкурой и цветами узлов.
+ * Our nodes are DOM and our edges are SVG, so an export cannot simply be "save
+ * the picture": the browser does not hand half the scene into a file. What it
+ * does answer honestly is two questions — where everything lies and what colour
+ * it is. Everything is built on that: the geometry is taken by measuring live
+ * elements, the colours from `getComputedStyle`, that is, exactly those on screen
+ * right now, the skin and the node colours included.
  *
- * Текст выносится пословно: каждое слово ставится в ту точку, где его
- * показал браузер. Перенос строк, выравнивание и курсив внутри подписи
- * получаются сами собой, без собственной раскладки текста, — а за неё
- * в экспортах обычно и платят кривыми картинками.
+ * The text is carried out word by word: every word is placed at the point where
+ * the browser showed it. Line breaks, alignment and italics inside a label come
+ * out by themselves, with no text layout of our own — and it is that layout which
+ * exports usually pay for with crooked pictures.
  */
 
 import { CLIP } from './layout/edges.ts'
@@ -22,7 +22,7 @@ const f = (n: number) => (Math.round(n * 100) / 100).toString()
 const esc = (s: string) =>
 	s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
-/** Свойства, которые делают нарисованное нарисованным. */
+/** The properties that make what is drawn drawn. */
 const PAINT = [
 	'fill',
 	'stroke',
@@ -33,7 +33,7 @@ const PAINT = [
 	'opacity',
 ]
 
-/** Служебное, чему в файле не место: подсказки жестов и зоны попадания. */
+/** The service parts with no place in a file: gesture hints and hit zones. */
 const CHROME = ['.mm-preview', '.mm-stub', '.mm-guides', '.mm-edge-hit']
 
 function paintFrom(src: Element, dst: Element) {
@@ -65,11 +65,11 @@ function shapeOf(shape: string, r: Rect, cs: CSSStyleDeclaration): string {
 }
 
 /**
- * Собрать SVG всего, что сейчас на холсте.
+ * Assemble an SVG of everything on the canvas right now.
  *
- * `cam` нужна, чтобы перевести экранные замеры обратно в мировые координаты:
- * масштаб на выгрузку влиять не должен, иначе отдалённая схема выгружалась бы
- * мелкой и мылкой.
+ * `cam` is needed to convert screen measurements back into world coordinates: the
+ * zoom must not affect the export, otherwise a diagram viewed from afar would be
+ * exported small and blurry.
  */
 export function buildSvg(host: HTMLElement, cam: Camera, paper: string, pad = 48): string {
 	const hostRect = host.getBoundingClientRect()
@@ -98,14 +98,14 @@ export function buildSvg(host: HTMLElement, cam: Camera, paper: string, pad = 48
 
 	const body: string[] = []
 
-	// 1. Связи и украшения уже нарисованы в SVG — их достаточно перенести,
-	//    подставив вычисленные стили вместо наших классов.
+	// 1. Edges and decorations are already drawn in SVG — it is enough to carry them
+	//    over, substituting computed styles for our classes.
 	const live = host.querySelector('.mm-edges') as SVGSVGElement | null
 	if (live) {
-		// Слой связей сдвинут влево-вверх на поле под отрицательные координаты,
-		// а группы внутри сдвинуты на столько же обратно. В файле этого поля
-		// нет, поэтому возвращаем сдвиг руками — иначе связи уезжают от узлов
-		// ровно на его ширину.
+		// The edge layer is shifted left and up by a margin for negative coordinates,
+		// and the groups inside are shifted back by as much. The file has no such
+		// margin, so we return the shift by hand — otherwise the edges move away from
+		// the nodes by exactly its width.
 		const dx = parseFloat(live.style.left) || 0
 		const dy = parseFloat(live.style.top) || 0
 		const copy = live.cloneNode(true) as SVGSVGElement
@@ -119,7 +119,7 @@ export function buildSvg(host: HTMLElement, cam: Camera, paper: string, pad = 48
 		grow({ x: bb.x + dx, y: bb.y + dy, w: bb.width, h: bb.height })
 	}
 
-	// 2. Узлы: фигура по форме, текст — пословно по измеренным местам.
+	// 2. Nodes: the figure by its shape, the text word by word at measured places.
 	for (const el of host.querySelectorAll<HTMLElement>('.mm-node')) {
 		const r = worldRect(el)
 		grow(r)
@@ -130,15 +130,15 @@ export function buildSvg(host: HTMLElement, cam: Camera, paper: string, pad = 48
 		body.push(...words(el, toWorld))
 	}
 
-	// 3. Подписи связей лежат отдельным слоем и тоже состоят из слов.
+	// 3. Edge labels lie in a layer of their own and also consist of words.
 	for (const el of host.querySelectorAll<HTMLElement>('.mm-label')) {
 		grow(worldRect(el))
 		body.push(...words(el, toWorld))
 	}
 
-	// 4. Заголовки схем мерить нельзя: на экране они держат постоянный размер,
-	// то есть в мировых единицах то растут, то сжимаются вместе с масштабом.
-	// В картинке у них один размер — свой, как если бы смотрели вблизи.
+	// 4. Diagram headings must not be measured: on screen they keep a constant size,
+	// that is, in world units they grow and shrink along with the zoom. In a picture
+	// they have one size — their own, as if looked at from close up.
 	for (const el of host.querySelectorAll<HTMLElement>('.mm-title')) {
 		const text = el.textContent ?? ''
 		if (!text) continue
@@ -169,12 +169,12 @@ export function buildSvg(host: HTMLElement, cam: Camera, paper: string, pad = 48
 const CLEAR = new Set(['rgba(0, 0, 0, 0)', 'transparent', ''])
 
 /**
- * Всё нарисованное внутри узла: галочка задачи, подложка у `кода`.
+ * Everything drawn inside a node: a task's checkbox, the backing of `code`.
  *
- * Это тоже обычные элементы с фоном и рамкой, поэтому берутся тем же
- * способом — замером. Галочка внутри — единственное исключение: она
- * нарисована псевдоэлементом, а псевдоэлемент не измерить, поэтому её
- * приходится повторить вручную.
+ * These too are ordinary elements with a background and a border, so they are
+ * taken the same way — by measuring. The checkmark inside is the only exception:
+ * it is drawn with a pseudo-element, and a pseudo-element cannot be measured, so
+ * it has to be repeated by hand.
  */
 function insides(el: HTMLElement, worldRect: (el: Element) => Rect): string[] {
 	const out: string[] = []
@@ -209,12 +209,12 @@ function insides(el: HTMLElement, worldRect: (el: Element) => Rect): string[] {
 }
 
 /**
- * Слова элемента на их местах.
+ * An element's words in their places.
  *
- * Измеряется каждое слово отдельно — диапазоном по самому тексту. Это
- * единственный способ узнать, где браузер перенёс строку, не повторяя его
- * раскладку у себя; заодно каждое слово приносит свои начертание и цвет,
- * поэтому жирное внутри подписи остаётся жирным.
+ * Every word is measured separately — by a range over the text itself. This is
+ * the only way to learn where the browser broke a line without repeating its
+ * layout ourselves; along the way every word brings its own typeface and colour,
+ * so bold inside a label stays bold.
  */
 function words(el: HTMLElement, toWorld: (x: number, y: number) => { x: number; y: number }): string[] {
 	const out: string[] = []
@@ -245,19 +245,19 @@ function words(el: HTMLElement, toWorld: (x: number, y: number) => { x: number; 
 }
 
 /**
- * SVG в PNG через картинку и канвас. Внешних ссылок внутри нет, поэтому
- * канвас не «пачкается» и отдаёт файл.
+ * SVG into PNG through an image and a canvas. There are no external references
+ * inside, so the canvas is not "tainted" and gives up the file.
  */
 /**
- * Внешние картинки внутрь SVG, строкой `data:`.
+ * External images inside the SVG, as a `data:` string.
  *
- * Без этого PNG собирается без них: растеризация идёт через `<img>` с SVG
- * в `blob:`, а оттуда чужой адрес не загружается — для браузера это другой
- * источник. Картинка, которую человек видит на холсте, в выгрузке просто
- * пропадала, и догадаться почему было неоткуда.
+ * Without this the PNG is assembled without them: rasterisation goes through an
+ * `<img>` with the SVG in `blob:`, and a foreign address does not load from
+ * there — for the browser this is another origin. An image a person sees on the
+ * canvas simply vanished from the export, with nowhere to guess why.
  *
- * Непрочитанные остаются как были: пусть лучше одна картинка не доедет,
- * чем не соберётся весь PNG.
+ * The unread ones stay as they were: better one image not arriving than the whole
+ * PNG not assembling.
  */
 export async function inlineImages(svg: string): Promise<string> {
 	const urls = [...new Set([...svg.matchAll(/<image href="([^"]+)"/g)].map((m) => m[1]!))]
@@ -272,7 +272,7 @@ export async function inlineImages(svg: string): Promise<string> {
 				const data = await new Promise<string>((res, rej) => {
 					const fr = new FileReader()
 					fr.onload = () => res(String(fr.result))
-					fr.onerror = () => rej(new Error('не прочиталось'))
+					fr.onerror = () => rej(new Error('could not read it'))
 					fr.readAsDataURL(blob)
 				})
 				return [u, data] as const
@@ -284,38 +284,38 @@ export async function inlineImages(svg: string): Promise<string> {
 	let out = svg
 	for (const pair of pairs) {
 		if (!pair) continue
-		// Адрес встречается ровно в атрибуте, который мы сами и собрали,
-		// поэтому замена по строке безопасна.
+		// The address occurs exactly in the attribute we assembled ourselves,
+		// so replacing by string is safe.
 		out = out.split(`<image href="${pair[0]}"`).join(`<image href="${pair[1]}"`)
 	}
 	return out
 }
 
 /*
- * Предел канваса — не наша выдумка и не наш замер.
+ * The canvas limit is neither our invention nor our measurement.
  *
- * У браузеров есть потолок размера канваса, и ведут они себя за ним тихо:
- * не ошибка, а пустая картинка. Числа ниже — безопасный запасной вариант
- * из `browserCanvasMaxSize.ts` у tldraw: сторона не больше 8192, площадь
- * не больше 4096² (docs/tldraw-canvas.md, раздел 3). У них к этому есть
- * таблица замеров по браузерам; у нас её нет, и выдумывать свою мы не стали —
- * вместо таблицы спрашиваем сам браузер, см. `usable`.
+ * Browsers have a ceiling on canvas size, and past it they behave quietly: not an
+ * error but an empty picture. The numbers below are the safe fallback from
+ * `browserCanvasMaxSize.ts` in tldraw: a side no larger than 8192, an area no
+ * larger than 4096² (docs/tldraw-canvas.md, section 3). They have a table of
+ * measurements per browser for this; we do not, and we did not invent our own —
+ * instead of a table we ask the browser itself, see `usable`.
  *
- * Зачем вообще: наш холст на демо-документе давал PNG 10736 × 17016, это
- * 182,7 мегапикселя — втрое выше потолка лучших браузеров и в одиннадцать
- * раз выше того, что держит iOS. Там выгрузка молча отдавала пустоту.
+ * Why at all: on the demo document our canvas gave a PNG of 10736 × 17016, that
+ * is 182.7 megapixels — three times above the ceiling of the best browsers and
+ * eleven times above what iOS holds. There the export silently gave emptiness.
  */
 export const CANVAS_SAFE = { side: 8192, area: 4096 * 4096 }
 
 /**
- * Во сколько раз PNG подробнее холста. Вдвое — чтобы картинка оставалась
- * резкой на экране с удвоенной плотностью, куда её чаще всего и вставляют.
+ * How many times more detailed the PNG is than the canvas. Twice — so the picture
+ * stays sharp on a double-density screen, where it is most often pasted.
  */
 export const PNG_SCALE = 2
 
 /**
- * Масштаб, который влезет в предел: запрошенный, но не больше того, при
- * котором канвас выходит за сторону или за площадь.
+ * The scale that will fit the limit: the one requested, but no larger than the
+ * one at which the canvas runs past the side or the area.
  */
 export function fitScale(w: number, h: number, want: number, limit = CANVAS_SAFE): number {
 	const bySide = Math.min(limit.side / w, limit.side / h)
@@ -324,13 +324,13 @@ export function fitScale(w: number, h: number, want: number, limit = CANVAS_SAFE
 }
 
 /**
- * Лестница масштабов: что пробовать и в каком порядке.
+ * The ladder of scales: what to try and in which order.
  *
- * Три ступени, и каждая значит своё: «как просили» (вдвое — так PNG выходит
- * резким на любом экране), «один к одному» — столько пикселей, сколько в самом
- * SVG, и «то, что держит любой браузер» — предел из `CANVAS_SAFE`. Спускаться
- * сразу на нижнюю было бы проще, но нечестно: Chromium наш 182-мегапиксельный
- * канвас принимает, и портить ему картинку ради чужого потолка не за что.
+ * Three steps, and each means its own thing: "as asked" (twice — that is how a
+ * PNG comes out sharp on any screen), "one to one" — as many pixels as in the SVG
+ * itself, and "what any browser holds" — the limit from `CANVAS_SAFE`. Going
+ * straight down to the lowest would be simpler but unfair: Chromium accepts our
+ * 182-megapixel canvas, and spoiling its picture for a foreign ceiling is no good.
  */
 export function pngLadder(w: number, h: number, want: number, limit = CANVAS_SAFE): number[] {
 	const out: number[] = []
@@ -341,12 +341,12 @@ export function pngLadder(w: number, h: number, want: number, limit = CANVAS_SAF
 }
 
 /**
- * Канвас заказанного размера, если браузер его правда даёт.
+ * A canvas of the ordered size, if the browser really gives it.
  *
- * Проверяется делом, а не таблицей: красим последний пиксель и читаем его
- * обратно. Канвас за потолком вернёт прозрачный — значит, рисовать на нём
- * нечего. Пробный канвас он же и рабочий: второй такой стоил бы ещё одной
- * сотни мегабайт.
+ * Checked by deed, not by a table: we paint the last pixel and read it back.
+ * A canvas past the ceiling will return transparent — so there is nothing to draw
+ * on it. The trial canvas is also the working one: a second such would cost
+ * another hundred megabytes.
  */
 function usable(c: HTMLCanvasElement, ctx: CanvasRenderingContext2D): boolean {
 	const x = c.width - 1
@@ -363,24 +363,24 @@ function usable(c: HTMLCanvasElement, ctx: CanvasRenderingContext2D): boolean {
 }
 
 /**
- * Safari зовёт `onload` раньше, чем применит шрифты внутри SVG
- * ([webkit 219770](https://bugs.webkit.org/show_bug.cgi?id=219770)): если
- * рисовать сразу, в PNG попадает запасное начертание. Лекарство — подождать;
- * у tldraw ровно это же и с той же припиской, что приём хрупкий и лучшего нет.
+ * Safari calls `onload` before it applies the fonts inside the SVG
+ * ([webkit 219770](https://bugs.webkit.org/show_bug.cgi?id=219770)): drawing
+ * straight away puts a fallback typeface into the PNG. The cure is to wait;
+ * tldraw has exactly this, with the same note that the trick is fragile.
  *
- * Ждём только там, где ошибка есть. Признак — `navigator.vendor`: у WebKit
- * он от Apple, и это как раз нужная граница — под неё попадает и Chrome
- * на iOS, который внутри тот же WebKit. Остальным четверть секунды платить
- * не за что.
+ * We wait only where the bug is. The sign is `navigator.vendor`: in WebKit it is
+ * Apple's, and that is exactly the border needed — it also covers Chrome on iOS,
+ * which is the same WebKit inside. There is no reason for the rest to pay a
+ * quarter of a second.
  *
- * `document.fonts.ready` здесь не помощь: SVG рисуется своим документом,
- * и шрифты host-документа ему не считаются. Веб-шрифтов у нас и нет —
- * стеки в стилях кончаются системным начертанием.
+ * `document.fonts.ready` is no help here: the SVG is drawn by a document of its
+ * own, and the host document's fonts do not count for it. We have no web fonts
+ * anyway — the stacks in the styles end with a system typeface.
  */
 const WEBKIT = typeof navigator !== 'undefined' && /Apple/.test(navigator.vendor ?? '')
 const fontPause = () => (WEBKIT ? new Promise((r) => setTimeout(r, 250)) : Promise.resolve())
 
-/** Собранный SVG, прочитанный браузером как картинка. */
+/** The assembled SVG, read by the browser as a picture. */
 function loadSvg(svg: string): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
 		const img = new Image()
@@ -391,24 +391,24 @@ function loadSvg(svg: string): Promise<HTMLImageElement> {
 		}
 		img.onerror = () => {
 			URL.revokeObjectURL(url)
-			reject(new Error('браузер не прочитал собранный SVG'))
+			reject(new Error('the browser could not read the assembled SVG'))
 		}
 		img.src = url
 	})
 }
 
 /**
- * PNG с холста. Возвращается вместе с масштабом, которым получился: он не
- * всегда тот, что просили, и человеку об этом стоит сказать — картинка в 0,6×
- * это не то же самое, что в 2×.
+ * A PNG from the canvas. Returned together with the scale it came out at: it is
+ * not always the one asked for, and that is worth telling a person — a picture at
+ * 0.6× is not the same thing as one at 2×.
  */
 export async function toPng(svg: string, want = PNG_SCALE): Promise<{ blob: Blob; scale: number }> {
 	const img = await loadSvg(svg)
 	await fontPause()
 	for (const scale of pngLadder(img.width, img.height, want)) {
 		const c = document.createElement('canvas')
-		// Вниз, а не к ближайшему: округление вверх вернуло бы за предел
-		// ровно на той ступени, которую под него и считали.
+		// Down, not to the nearest: rounding up would take us past the limit on
+		// exactly the step that was computed for it.
 		c.width = Math.max(1, Math.floor(img.width * scale))
 		c.height = Math.max(1, Math.floor(img.height * scale))
 		const ctx = c.getContext('2d')
@@ -418,5 +418,5 @@ export async function toPng(svg: string, want = PNG_SCALE): Promise<{ blob: Blob
 		const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/png'))
 		if (blob) return { blob, scale }
 	}
-	throw new Error('канвас не отдал картинку')
+	throw new Error('the canvas gave no picture')
 }

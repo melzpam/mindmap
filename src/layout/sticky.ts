@@ -1,65 +1,65 @@
 import type { Block, Rect } from '../types.ts'
 
 /*
- * Раскладка стикера: раскладывать нечего — узел один, и он же весь блок.
+ * Laying out a sticky: nothing to lay out — one node, and it is the whole block.
  *
- * Поля вокруг текста здесь, в отличие от блока кода, рисует не раскладка,
- * а стили: у стикера рамку заменяет сама бумага, и отступ — её часть,
- * а не зазор до чужой рамки. Значит, замер уже вернул размер вместе
- * с полями, и прибавлять к нему нечего.
+ * The margins around the text here, unlike in a code block, are drawn not by the
+ * layout but by the styles: on a sticky the paper itself replaces the frame, and
+ * the inset is part of it rather than a gap to someone else's frame. So the
+ * measurement already returned the size with the margins, and nothing is added.
  *
- * Ширину задаёт файл (`w=`), а не текст: пустой стикер тоже имеет размер,
- * и ставят его раньше, чем в нём появляются слова. Ширину кладёт в DOM
- * `view`, здесь она уже учтена замером.
+ * The width is set by the file (`w=`), not by the text: an empty sticky has a size
+ * too, and it is put down before words appear in it. The width is put into the DOM
+ * by `view`; here it is already accounted for by the measurement.
  */
 /**
- * Потолок высоты листка.
+ * The ceiling on a sticky's height.
  *
- * Текст, не влезший в коробку на самой мелкой ступени шкалы, раздвигает
- * сам лист: ширина не меняется никогда, растёт только высота, и растёт
- * шагами строки — потому что высота текста это поля плюс целое число строк,
- * а не потому, что её кто-то округляет (docs/sticky-whimsical.md, раздел 4).
+ * Text that does not fit the box on the smallest step of the scale pushes the
+ * sheet itself apart: the width never changes, only the height grows, and it grows
+ * in line steps — because the text's height is the margins plus a whole number of
+ * lines, not because somebody rounds it (docs/sticky-whimsical.md, section 4).
  *
- * Потолок при этом остаётся, но роль у него другая: не «обрезать на экране»,
- * а «дальше не растём». Четыре прежних предела — лист высотой в четыре
- * экрана уже не листок, а полотно, и дальше расти ему незачем. Что не влезло
- * и в него, показывается целиком во всплывающем окне — том же, которым
- * показываются заметки блока.
+ * The ceiling stays, but its role is different: not "crop on screen" but "grow no
+ * further". Four of the former limits — a sheet four screens tall is no longer a
+ * sticky but a canvas, and it has no reason to grow further. What does not fit
+ * even that is shown whole in a popup window — the same one a block's notes are
+ * shown in.
  *
- * Прокрутки внутри листа нет намеренно: холст сам прокручивается
- * и масштабируется колесом, и вложенная прокрутка на нём — ловушка.
+ * There is deliberately no scrolling inside the sheet: the canvas itself scrolls
+ * and zooms with the wheel, and nested scrolling on it is a trap.
  */
 export const STICKY_MAX_H = 1600
 
 /**
- * Потолок листка со встроенным документом — прежние 400, и это не оплошность.
- * Встроенный документ не текст листка, а его предпросмотр: он живёт в своём
- * файле, открывается по нажатию и бывает на сотню строк. Расти ему до
- * полотна незачем — один такой лист накрыл бы собой всю доску, а читают
- * его всё равно не на холсте.
+ * The ceiling of a sticky with an embedded document is the former 400, and that is
+ * no slip. An embedded document is not the sticky's text but its preview: it lives
+ * in its own file, opens on a press and is sometimes a hundred lines long. It has
+ * no reason to grow to a canvas — one such sheet would cover the whole board, and
+ * it is not read on the canvas anyway.
  */
 export const STICKY_EMBED_MAX_H = 400
 
 /**
- * Зазор между листками. Число их: `kpt = 24`, объявленное у них рядом
- * с размером нового листка (docs/sticky-whimsical.md, раздел 9). Им же
- * отодвигается копия листка — так из-под неё виден оригинал.
+ * The gap between stickies. The number is theirs: `kpt = 24`, declared next to
+ * the size of a new sticky (docs/sticky-whimsical.md, section 9). A sticky's copy
+ * is moved aside by the same amount — so the original shows from under it.
  */
 export const STICKY_GAP = 24
 
 /**
- * Сколько раз кандидат на место соседа сдвигается, прежде чем встать
- * где получилось. Число их: до сорока пяти попыток (docs/sticky-whimsical.md,
- * раздел 9). Шаг — тот же зазор, поэтому поиск уходит на 45 × 24 = 1080
- * пикселей, четыре с половиной листка. Дальше искать уже нечего: это
- * не «рядом».
+ * How many times a candidate for a neighbour's place is shifted before it stands
+ * wherever it got to. The number is theirs: up to forty-five attempts
+ * (docs/sticky-whimsical.md, section 9). The step is the same gap, so the search
+ * goes 45 × 24 = 1080 pixels away, four and a half stickies. Further there is
+ * nothing to look for: that is not "nearby".
  */
 export const STICKY_TRIES = 45
 
-/** Сторона листка, с которой нажали «плюс». */
+/** The side of a sticky the "plus" was pressed on. */
 export type StickySide = 't' | 'r' | 'b' | 'l'
 
-/** Углы листка: за них его тянут, меняя размер. */
+/** A sticky's corners: it is dragged by them to change its size. */
 export type StickyCorner = 'tl' | 'tr' | 'br' | 'bl'
 
 export interface SizeLimits {
@@ -70,20 +70,20 @@ export interface SizeLimits {
 }
 
 /**
- * Новая коробка листка, когда его угол увели в точку `to`.
+ * A sticky's new box when its corner is led to the point `to`.
  *
- * Правило целиком взято с замеров (docs/sticky-whimsical.md, раздел 8), и в
- * нём три части. Первая: **противоположный угол стоит на месте** — тянут не
- * коробку, а один её угол, и две стороны из четырёх остаются там, где были.
- * Вторая: **пропорции свободны** — квадрат у листка только по умолчанию, и
- * угол, уведённый на `+100, +40`, даёт именно 340 × 280, а не подогнанный
- * квадрат. Третья: **пределы зажимают сторону, а не точку** — угол, уведённый
- * за противоположный, оставляет коробку на полу 48 × 48, и неподвижный угол
- * при этом не трогается с места; то же сверху, у потолка.
+ * The rule is taken wholly from measurements (docs/sticky-whimsical.md, section
+ * 8), and it has three parts. First: **the opposite corner stays put** — what is
+ * dragged is not the box but one of its corners, and two sides out of four stay
+ * where they were. Second: **the proportions are free** — a sticky is square only
+ * by default, and a corner led by `+100, +40` gives exactly 340 × 280, not a
+ * fitted square. Third: **the limits clamp the side, not the point** — a corner
+ * led past the opposite one leaves the box on the floor of 48 × 48, and the fixed
+ * corner does not budge; the same above, at the ceiling.
  *
- * Стороны округляются до целых, а подвижный край считается от неподвижного:
- * иначе дробь от зума сдвигала бы и ту кромку, которой человек не касался,
- * и обещание «противоположный угол стоит» держалось бы до первого пикселя.
+ * The sides are rounded to whole numbers, and the moving edge is counted from the
+ * fixed one: otherwise a fraction from the zoom would shift the very edge the
+ * person did not touch, and "the opposite corner stays" would hold for one pixel.
  */
 export function sizeByCorner(
 	from: Rect,
@@ -105,18 +105,18 @@ export function sizeByCorner(
 }
 
 /**
- * Шкала кегля листка: кегль и интерлиньяж к нему. Из неё берутся значения
- * `size=` в метке, из неё же автоподбор будет спускаться, пока текст
- * не влезет в коробку.
+ * A sticky's type size scale: the size and the leading for it. The `size=` values
+ * in the marker are taken from it, and the automatic pick goes down it until the
+ * text fits the box.
  *
- * Интерлиньяж — это `4/3` кегля, округлённые до кратного четырём, кроме
- * самой мелкой ступени: на 13 пикселях полтора интервала уже разваливают
- * абзац на строчки, и 16 читается плотнее.
+ * The leading is `4/3` of the size rounded to a multiple of four, except on the
+ * smallest step: at 13 pixels one and a half intervals already fall a paragraph
+ * apart into lines, and 16 reads denser.
  *
- * Сама шкала не придумана: это общая шкала кегля доски Whimsical, снятая
- * с их кода (docs/sticky-whimsical.md, раздел 4). Брать её целиком имеет
- * смысл потому, что ступени в ней выбраны так, чтобы соседние отличались
- * заметно, но не вдвое.
+ * The scale itself is not invented: it is the common type size scale of
+ * Whimsical's board, taken from their code (docs/sticky-whimsical.md, section 4).
+ * Taking it whole makes sense because its steps are chosen so that neighbours
+ * differ noticeably but not twofold.
  */
 export const STICKY_SIZES = [
 	{ fs: 13, lh: 16 },
@@ -127,20 +127,20 @@ export const STICKY_SIZES = [
 	{ fs: 36, lh: 48 },
 ] as const
 
-/** Кегль по имени ступени; `undefined` — такой ступени в шкале нет. */
+/** The size by a step's name; `undefined` — there is no such step in the scale. */
 export const stickySize = (fs: number) => STICKY_SIZES.find((s) => s.fs === fs)
 
 /**
- * Соседняя ступень шкалы: `d` — на сколько ступеней, со знаком.
+ * A neighbouring step of the scale: `d` — by how many steps, with a sign.
  *
- * Кегль приходит с экрана, а там его мог поставить и автоподбор, которому
- * шкала не указ — он выбирает из своих пяти ступеней. Поэтому сначала
- * ищется ближайшая ступень: «на одну крупнее» считается от неё, и шаг
- * всегда остаётся на шкале, а не рядом с ней.
+ * The size arrives from the screen, and there it could have been set by the
+ * automatic pick, which the scale does not rule — it chooses from its own five
+ * steps. So first the nearest step is looked for: "one larger" counts from it,
+ * and the step always stays on the scale rather than beside it.
  *
- * За краями шкалы остаётся край. Серой кнопки у панели нет (почему —
- * в шапке `rail.ts`), и «крупнее» на верхней ступени просто ничего
- * не меняет: это честнее, чем кнопка, которая требует объяснения.
+ * Past the scale's edges the edge remains. The panel has no grey button (why — in
+ * the header of `rail.ts`), and "larger" on the top step simply changes nothing:
+ * that is more honest than a button that demands an explanation.
  */
 export function stepSize(cur: number, d: number): number {
 	let i = 0
@@ -151,37 +151,37 @@ export function stepSize(cur: number, d: number): number {
 }
 
 /**
- * Тесно: прямоугольники пересекаются или стоят ближе, чем зазор.
+ * Tight: the rectangles intersect or stand closer than the gap.
  *
- * Их код говорит только «не кладёт поверх чужого», и этого мало: лист,
- * вставший кромка в кромку с чужим, выглядит ошибкой, а не соседством.
- * Выбор наш, и он же держит ряд ровным — проверено числами в тестах:
- * третий лист, которому мешают первые два, встаёт ровно через зазор
- * за последним, а не вплотную к нему.
+ * Their code only says "does not put one on top of another", and that is not
+ * enough: a sheet standing edge to edge with another looks like a mistake rather
+ * than like adjacency. The choice is ours, and it also keeps the row even —
+ * checked with numbers in the tests: a third sheet blocked by the first two
+ * stands exactly one gap past the last, not flush against it.
  *
- * Ровно зазор — уже не тесно: иначе место, отмеренное самим правилом,
- * оно же и забраковало бы.
+ * Exactly a gap is no longer tight: otherwise the place measured out by the rule
+ * itself would be rejected by that same rule.
  */
 const tight = (a: Rect, b: Rect, gap: number) =>
 	a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap
 
 /**
- * Место для соседнего листка: та же ось, зазор `STICKY_GAP`, а если занято —
- * дальше шагом в тот же зазор, пока не освободится (раздел 9). Занято —
- * это и «ближе, чем зазор», см. `tight`.
+ * A place for a neighbouring sticky: the same axis, a `STICKY_GAP` gap, and if it
+ * is taken — further by a step of the same gap until it is free (section 9).
+ * Taken means "closer than a gap" as well, see `tight`.
  *
- * Шаг — зазор, а не ширина листка, и это выбор: искать надо ближайшее
- * свободное место, а не ближайшую свободную клетку. Зазор при этом равен
- * крупному шагу сетки, поэтому кандидат с сетки не сходит.
+ * The step is a gap, not a sticky's width, and that is a choice: what has to be
+ * found is the nearest free place, not the nearest free cell. The gap equals the
+ * grid's coarse step, so the candidate does not come off the grid.
  *
- * Размеров здесь два, и они правда разные. `from` — то, что видно у листка,
- * от которого создают: отступ считается от его кромки, а вытянуть его мог
- * и текст. `size` — размер будущего листка: он занимает место сам, и вверх
- * его кладут за его собственную высоту, чтобы снизу остался ровно зазор.
+ * There are two sizes here, and they really are different. `from` is what is seen
+ * on the sticky being created from: the inset is counted from its edge, and the
+ * text could have stretched it. `size` is the future sticky's size: it takes room
+ * itself, and upwards it is put its own height away, so exactly a gap stays below.
  *
- * Если заняты все сорок пять, возвращается последнее проверенное место.
- * Отказ создать листок был бы хуже: нажатие осталось бы без ответа,
- * а разъехать два листка — дело одной протяжки.
+ * If all forty-five are taken, the last place checked is returned. Refusing to
+ * create the sticky would be worse: the press would be left without an answer,
+ * while moving two sheets apart is one drag's work.
  */
 export function stickySpot(
 	from: Rect,
@@ -191,8 +191,8 @@ export function stickySpot(
 ): { x: number; y: number } {
 	const dx = side === 'r' ? STICKY_GAP : side === 'l' ? -STICKY_GAP : 0
 	const dy = side === 'b' ? STICKY_GAP : side === 't' ? -STICKY_GAP : 0
-	// Первый кандидат стоит вплотную через зазор и выровнен по оси: вбок —
-	// по верхней кромке, вверх и вниз — по левой.
+	// The first candidate stands flush one gap away and is aligned on the axis:
+	// sideways — by the top edge, up and down — by the left one.
 	const x0 =
 		side === 'r'
 			? from.x + from.w + STICKY_GAP

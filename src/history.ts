@@ -2,16 +2,16 @@ import { parseDoc, serializeDoc } from './md.ts'
 import type { Doc } from './types.ts'
 
 /**
- * История по снимкам markdown.
+ * History as markdown snapshots.
  *
- * Источник правды — текст файла, поэтому снимок документа это и есть его .md.
- * Откат = разобрать текст заново. Это дороже журнала обратных операций
- * (полная пересборка вместо точечной правки), зато не может разойтись с файлом
- * и не требует писать инверсию к каждой команде. На документах, которые человек
- * пишет руками, пересборка занимает единицы миллисекунд.
+ * The source of truth is the file's text, so a document snapshot is its .md.
+ * Undo = parse that text again. That costs more than a log of inverse
+ * operations (a full rebuild instead of a point edit), but it cannot drift
+ * apart from the file and needs no inverse written for every command. On
+ * documents a person types by hand, the rebuild takes single milliseconds.
  *
- * Снимки одинакового текста не копятся, а подряд идущие правки текста одного
- * узла схлопываются по ключу слияния — иначе undo откатывал бы по букве.
+ * Snapshots of identical text do not pile up, and consecutive edits to one
+ * node's text collapse by merge key — otherwise undo would step letter by letter.
  */
 export class History {
 	private past: string[] = []
@@ -20,7 +20,7 @@ export class History {
 	private lastAt = 0
 	private limit = 120
 
-	/** Запомнить состояние ДО изменения. */
+	/** Remember the state BEFORE the change. */
 	push(doc: Doc, mergeKey?: string) {
 		const snap = serializeDoc(doc)
 		const now = performance.now()
@@ -32,7 +32,7 @@ export class History {
 			this.past.length > 0
 		) {
 			this.lastAt = now
-			return // продолжение той же правки — отдельный шаг не нужен
+			return // a continuation of the same edit — no separate step needed
 		}
 		if (this.past[this.past.length - 1] === snap) return
 
@@ -43,7 +43,7 @@ export class History {
 		this.lastAt = now
 	}
 
-	/** Сбрасывает слияние: следующая правка начнёт новый шаг. */
+	/** Resets merging: the next edit starts a new step. */
 	seal() {
 		this.lastKey = null
 	}

@@ -1,85 +1,85 @@
 /*
- * Состав панели над выделением.
+ * What the panel above the selection holds.
  *
- * Панель была плоской: тридцать восемь кнопок в строку у схемы с выделенным
- * блоком — тысяча пикселей при холсте в тысячу. Причина не в количестве
- * возможностей, а в том, что состав собирался склейкой строк по месту: каждая
- * новая возможность дописывала себе кнопку, и остановиться было негде.
+ * The panel was flat: thirty-eight buttons in a row for a diagram with a block
+ * selected — a thousand pixels on a thousand-pixel canvas. Not because there are
+ * so many capabilities, but because the contents were assembled by gluing strings
+ * in place: every new capability appended its own button, with nowhere to stop.
  *
- * Здесь состав — данные: список идентификаторов, где «|» означает разделитель,
- * а `fold:` — свёртку, раскрывающуюся в меню. Что из этого нарисовать и что
- * сделать по нажатию, знает `app.ts`; здесь только правило, что кому показать.
- * Правило проверяется числами, а не глазами, — в том числе главное из них:
- * слотов не больше двенадцати.
+ * Here the contents are data: a list of identifiers where "|" means a separator
+ * and `fold:` a fold that opens into a menu. What to draw out of it and what to
+ * do on a press is known by `app.ts`; here is only the rule of what to show to
+ * whom. The rule is checked with numbers, not with eyes — the main one included:
+ * no more than twelve slots.
  */
 
 export interface Sel {
 	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code' | 'sticky'
-	/** Разновидность доски: у journey вместо отметок оценки настроения. */
+	/** The flavour of board: journey has mood ratings instead of checkmarks. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
-	/** Сколько узлов той же схемы выделено. */
+	/** How many nodes of the same diagram are selected. */
 	count: number
-	/** Схема переведена на ручную раскладку — есть что возвращать кнопкой «Авто». */
+	/** The diagram is on manual layout — "Auto" has something to bring back. */
 	manual: boolean
-	/** Работают пальцем. */
+	/** Working with a finger. */
 	coarse: boolean
 }
 
 /**
- * Предел видимых слотов. Тринадцатый означает, что пора свернуть группу,
- * а не что пора расширить панель.
+ * The limit of visible slots. A thirteenth means it is time to fold a group,
+ * not that it is time to widen the panel.
  */
 export const LIMIT = 12
 
 export function panelSlots(s: Sel): string[] {
-	// У кода панели почти нет: начертание в нём ничего не значит, галочки
-	// и ссылки тем более. Остаётся правка и удаление.
+	// Code has almost no panel: a typeface means nothing in it, checkmarks and links
+	// even less. What is left is editing and deleting.
 	if (s.kind === 'code') return ['edit', '|', 'del']
 
-	// Стикер — лист бумаги, а не узел: в нём правят текст, меняют кегль, цвет
-	// бумаги и ширину. Начертание, галочки и формы к листу отношения не имеют,
-	// а разметка внутри пишется руками, как в любом markdown.
+	// A sticky is a sheet of paper, not a node: in it you edit the text, change the
+	// type size, the paper colour and the width. Typeface, checkmarks and shapes have
+	// nothing to do with a sheet, and the markup inside is written by hand, as in any markdown.
 	//
-	// Кегль стоит шагом «− Авто +», а не свёрткой со шкалой: у них он тоже
-	// шаг, и спрашивают от него почти всегда одно — «на ступень крупнее»,
-	// а не «ровно 18». Дубликат на виду, а не в «…», потому что «…» у листка
-	// нет: ни ветки, ни детей у него не бывает, и прятать в неё нечего.
+	// The type size stands as a "− Auto +" step rather than a fold with a scale:
+	// theirs is a step too, and what is asked of it is almost always one thing —
+	// "a notch bigger", not "exactly 18". Duplicate is in sight rather than in "…",
+	// because a sheet has no "…": it never has a branch or children to hide in one.
 	if (s.kind === 'sticky') {
 		return ['edit', '|', 'size-', 'size', 'size+', '|', 'fold:color', 'narrower', 'wider', '|', 'dup', 'del']
 	}
 
 	const flow = s.kind === 'flow'
 
-	// Пальцу кнопки крупнее, а экран меньше: начертание уезжает целиком
-	// в свёртку, а освободившееся место занимает правка текста — двойной тап
-	// работает, но его на панели не видно, и узнать о нём неоткуда.
+	// A finger gets bigger buttons on a smaller screen: the typeface moves wholly
+	// into the fold, and the freed place is taken by text editing — a double tap
+	// works, but it is not visible on the panel, and there is nowhere to learn of it.
 	const out = s.coarse ? ['edit', 'fold:text'] : ['bold', 'italic', 'fold:text']
 	if (s.kind === 'mindmap') out.push('check', 'fold:color')
 	out.push('link')
 
 	if (flow) {
 		out.push('|', 'fold:shape', 'fold:color')
-		// Равнять нечего, пока выделен один узел.
+		// There is nothing to align while a single node is selected.
 		if (s.count >= 2) out.push('fold:arrange')
 	}
 	if (s.kind === 'gantt') out.push('|', 'tag:done', 'tag:active', 'tag:crit', 'tag:milestone')
-	// Оценка настроения — только у journey, и journey бывает только доской:
-	// `board` стоит и у дорожек, а они схема.
+	// A mood rating belongs to journey only, and journey is only ever a board:
+	// `board` is set for lanes too, and those are a diagram.
 	if (s.kind === 'board' && s.board === 'journey') {
 		out.push('|', 'score:1', 'score:2', 'score:3', 'score:4', 'score:5')
 	}
 
 	out.push('|', 'add')
-	// Удаление остаётся на виду, а дублирование и свёртка ветки уходят в «…»:
-	// у обоих есть клавиша, и зовут их реже. Пальцем иначе удалять было бы
-	// нечем — клавиш нет.
+	// Deleting stays in sight, while duplicating and folding a branch move into "…":
+	// both have a key, and both are called for less often. With a finger there would
+	// be no other way to delete — there are no keys.
 	//
-	// Свёртку отсюда убрало ещё и соседство с «+». Минус рядом с плюсом читался
-	// парой «добавить / убрать» и обещал убрать добавленное, а убирал не узел,
-	// а показ ветки; у свёрнутого узла значок и вовсе становился вторым таким
-	// же плюсом. Само сворачивание никуда не делось: кружок на узле виден, пока
-	// узел выделен, и говорит больше любой кнопки — числом, сколько узлов
-	// спрятано. Панели остаётся не мешать ему.
+	// The fold was also removed from here by standing next to "+". A minus beside a
+	// plus read as the pair "add / remove" and promised to remove what was added,
+	// while it removed not a node but the showing of a branch; on a folded node the
+	// mark even became a second plus just like it. Folding itself stays: the circle
+	// on the node is visible while the node is selected and says more than any
+	// button — in numbers, how many nodes are hidden. The panel just keeps clear.
 	out.push('del', 'fold:extra')
 	return out
 }

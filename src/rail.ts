@@ -1,33 +1,33 @@
 /*
- * Состав левого рельса: что можно положить на холст.
+ * What the left rail holds: what can be put on the canvas.
  *
- * Рейку инструментов мы однажды уже отвергли — и по делу: у Whimsical объект
- * создают мышью, выбрал инструмент и ткнул, а у нас узел это строка файла,
- * и рождается он от структуры. Но из этого следовал только отказ от режимов
- * и от «поставить фигуру куда попало», а не от самого места. Добавить в
- * документ можно ровно две вещи — новый блок и новый элемент внутри блока, —
- * и обе до сих пор жили врозь: типы блоков в выпадающем меню верхней панели,
- * элементы вообще нигде, кроме клавиш Tab и Enter.
+ * We once rejected a tool rail — and rightly: in Whimsical an object is created
+ * with the mouse, you pick a tool and poke, while for us a node is a line of the
+ * file and is born out of structure. But all that followed from this was giving
+ * up modes and "put a shape anywhere", not giving up the place itself. Exactly
+ * two things can be added to the document — a new block and a new element inside
+ * a block — and until now both lived apart: block types in the top panel's
+ * dropdown, elements nowhere at all except the Tab and Enter keys.
  *
- * Рельс собирает их вместе и отвечает на один вопрос: «что я сейчас могу
- * добавить». Верхняя группа не меняется никогда — блок любого типа можно
- * создать всегда, и кнопка типа обязана стоять на одном месте. Нижняя
- * зависит от выделенного: ребёнок бывает только у карты, карточка только
- * у доски. Чего нельзя — того нет: серая кнопка занимает то же место
- * и требует объяснения, почему она серая.
+ * The rail brings them together and answers one question: "what can I add right
+ * now". The upper group never changes — a block of any type can always be
+ * created, and the type button must stand in one place. The lower one depends on
+ * the selection: a child belongs to a map only, a card to a board only. What is
+ * not allowed is not there: a grey button takes up the same place and demands an
+ * explanation of why it is grey.
  *
- * Как и у панели выделения, здесь только правило. Рисует и выполняет app.ts.
+ * As with the selection panel, only the rule is here. app.ts draws and executes.
  */
 
 export interface RailSel {
 	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code' | 'sticky'
-	/** Разновидность доски; у дорожек стоит и при kind: 'flow'. */
+	/** The flavour of board; set for lanes too, together with kind: 'flow'. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
-	/** У выделенного узла есть родитель: значит, есть и сосед, и место над ним. */
+	/** The selected node has a parent: so it has a sibling, and a place above it. */
 	hasParent: boolean
 }
 
-/** Типы блоков в порядке рельса; хвост идентификатора команды `new:*`. */
+/** Block types in rail order; the tail of the `new:*` command identifier. */
 export const BLOCKS = [
 	'map',
 	'flow',
@@ -41,17 +41,17 @@ export const BLOCKS = [
 	'sticky',
 ] as const
 
-/** Род элемента, который добавляется внутрь блока. */
+/** The kind of element that gets added inside a block. */
 export type AddKind = 'child' | 'step' | 'card' | 'task' | 'actor' | 'row' | 'none'
 
 /**
- * Что добавляется в этот блок: от этого зависит и кнопка рельса, и то,
- * что сделает Tab. Решение одно, потому что вопрос один.
+ * What gets added to this block: both the rail button and what Tab does depend on
+ * it. One decision, because it is one question.
  */
 export function addKind(s: Pick<RailSel, 'kind' | 'board'>): AddKind {
-	// Дорожки — это flowchart с subgraph, но ведут себя как доска: следующий
-	// элемент там карточка в той же полосе, а не следующий шаг потока.
-	// В блоке кода и в стикере добавлять нечего: каждый весь один узел.
+	// Lanes are a flowchart with subgraphs, but they behave like a board: the next
+	// element there is a card in the same lane, not the next step of the flow.
+	// In a code block and in a sticky there is nothing to add: each is one whole node.
 	if (s.kind === 'code' || s.kind === 'sticky') return 'none'
 	if (s.kind === 'table') return 'row'
 	if (s.board === 'swimlane' || s.kind === 'board') return 'card'
@@ -62,9 +62,9 @@ export function addKind(s: Pick<RailSel, 'kind' | 'board'>): AddKind {
 }
 
 /**
- * Предел кнопок рельса. Он вертикальный, и упирается не в ширину окна,
- * а в высоту экрана ноутбука: тринадцатая кнопка означает, что группу пора
- * сворачивать, а не что рельс пора удлинять.
+ * The rail's button limit. It is vertical, and it runs not into the window width
+ * but into the height of a laptop screen: a thirteenth button means the group is
+ * due to be folded, not that the rail is due to grow longer.
  */
 export const LIMIT = 12
 
@@ -77,14 +77,14 @@ export function railSlots(sel: RailSel | null): string[] {
 	out.push('|')
 	if (k === 'child') {
 		out.push('add-child')
-		// У корня соседа нет: он один на весь блок, и уровня над ним тоже нет.
+		// A root has no sibling: it is alone in the block, and no level above it either.
 		//
-		// Соседа и родителя прячет свёртка, и это цена десятого типа блока:
-		// типов стало десять, у карты к ним добавлялись три кнопки — выходило
-		// тринадцать, а правило рельса одно: тринадцатая кнопка означает, что
-		// группу пора сворачивать. Свернулась младшая из двух групп, и внутри
-		// неё — то, у чего есть клавиша: Enter и ⇧Tab работают и без рельса,
-		// а Tab на виду, потому что ребёнок — самое частое действие.
+		// The sibling and the parent are hidden by a fold, and that is the price of the
+		// tenth block type: there are ten types now, a map added three buttons to them —
+		// thirteen in all, and the rail has one rule: a thirteenth button means the
+		// group is due to be folded. The junior of the two groups folded, and into it
+		// went what has a key: Enter and ⇧Tab work without the rail, while Tab stays in
+		// sight, because a child is the most frequent action.
 		if (sel.hasParent) out.push('add-more')
 	} else if (k === 'step') out.push('flow-next', 'flow-branch')
 	else if (k === 'card') out.push('board-card')

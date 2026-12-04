@@ -1,69 +1,69 @@
 /*
- * Реестр команд.
+ * The command registry.
  *
- * Одно и то же действие зовут из разных мест: кнопка верхней панели, строка
- * меню, правый клик, ⌘K. Пока действие написано прямо в обработчике нажатия,
- * позвать его больше неоткуда — и каждое новое место либо копирует код, либо
- * заводит свой, слегка другой. Реестр переворачивает это: действие описано
- * один раз — имя, шорткат, когда применимо, что делает, — а поверхности его
- * только показывают.
+ * One and the same action is called from different places: a top-panel button, a
+ * menu line, a right click, ⌘K. While the action is written right inside the
+ * press handler, there is nowhere else to call it from — and every new place
+ * either copies the code or grows its own, slightly different one. The registry
+ * turns this around: the action is described once — name, shortcut, when it
+ * applies, what it does — and the surfaces only show it.
  *
- * Отсюда и правило: команда попадает в реестр после того, как её логика стала
- * именованной функцией. Реестр — это список ссылок, а не место для кода.
+ * Hence the rule: a command enters the registry after its logic has become a
+ * named function. The registry is a list of references, not a place for code.
  */
 
 import { comboName, matchKeys, parseKeys, type KeyPress } from './keys.ts'
 
 export interface Cmd {
 	id: string
-	/** Как называется для человека: подпись кнопки, строка меню, строка ⌘K. */
+	/** What it is called for a person: a button label, a menu line, a ⌘K line. */
 	title: string
 	/**
-	 * Шорткат — и подпись, и привязка разом: по этой строке команду находит
-	 * обработчик нажатий. Две клавиши пишутся через « / », как `Tab / Enter`.
+	 * The shortcut is both a label and a binding at once: the keydown handler finds
+	 * the command by this string. Two keys are written with " / ", as `Tab / Enter`.
 	 */
 	keys?: string
-	/** Подсказка под курсором — когда название не объясняет само. */
+	/** The tooltip under the cursor — when the name does not explain itself. */
 	hint?: string
-	/** Как команду ещё набирают в ⌘K: латиницей, другим словом. */
+	/** How else the command gets typed in ⌘K: another word, an abbreviation. */
 	alt?: string
 	/**
-	 * Когда команда неприменима. Неприменимую не показывают и не выполняют:
-	 * серая кнопка занимает то же место и требует объяснения, почему серая.
+	 * When the command does not apply. One that does not apply is neither shown nor
+	 * run: a grey button takes the same place and demands an explanation of why.
 	 */
 	when?: () => boolean
-	/** Для тумблера: включён ли он сейчас. */
+	/** For a toggle: whether it is on right now. */
 	on?: () => boolean
-	/** Команда не делает дело, а раскрывает меню: кнопке нужна галочка «▾». */
+	/** The command opens a menu instead of doing a deed: the button needs a "▾". */
 	fold?: boolean
 	run: () => void
 }
 
 export class Cmds {
 	private reg = new Map<string, Cmd>()
-	/** Кто занял сочетание клавиш — в порядке регистрации. */
+	/** Who took the key combination — in registration order. */
 	private combos = new Map<string, Cmd[]>()
 
 	/**
-	 * Повторный идентификатор — это ошибка, а не перезапись: иначе две
-	 * поверхности молча начнут звать разные вещи под одним именем.
+	 * A repeated identifier is an error, not an overwrite: otherwise two surfaces
+	 * would quietly start calling different things under one name.
 	 */
 	add(...list: Cmd[]) {
 		for (const c of list) {
-			if (this.reg.has(c.id)) throw new Error(`команда ${c.id} уже зарегистрирована`)
+			if (this.reg.has(c.id)) throw new Error(`command ${c.id} is already registered`)
 			this.claim(c)
 			this.reg.set(c.id, c)
 		}
 	}
 
 	/**
-	 * Сочетание клавиш за командой.
+	 * The key combination behind a command.
 	 *
-	 * Делить клавишу законно: шесть разных «Tab» живут в шести разных видах
-	 * блоков, и `when` разводит их без спора. Незаконно — встать на клавишу
-	 * безусловно, а потом добавить на неё же вторую команду: до второй дело
-	 * никогда не дойдёт, зато в подсказке она будет обещать. Ошибка здесь
-	 * вылетает при сборке реестра, то есть при первом же запуске.
+	 * Sharing a key is legitimate: six different "Tab"s live in six different kinds
+	 * of block, and `when` sorts them out without an argument. What is not
+	 * legitimate is to take a key unconditionally and then add a second command to
+	 * it: the second will never get its turn, yet the hint will promise it. The
+	 * error here is thrown while the registry is built, that is, on the very first run.
 	 */
 	private claim(c: Cmd) {
 		if (!c.keys) return
@@ -71,12 +71,12 @@ export class Cmds {
 			const name = comboName(combo)
 			const taken = this.combos.get(name) ?? []
 			const always = taken.find((t) => !t.when)
-			if (always) throw new Error(`клавиша ${name} уже за «${always.id}» без условий, ${c.id} её не получит`)
+			if (always) throw new Error(`key ${name} already belongs to "${always.id}" unconditionally, ${c.id} will not get it`)
 			this.combos.set(name, [...taken, c])
 		}
 	}
 
-	/** Чья это клавиша: первая применимая команда с такой привязкой. */
+	/** Whose key this is: the first applicable command with such a binding. */
 	byKey(e: KeyPress): Cmd | undefined {
 		for (const c of this.reg.values()) {
 			if (c.keys && matchKeys(c.keys, e) && this.usable(c)) return c
@@ -88,7 +88,7 @@ export class Cmds {
 		return this.reg.get(id)
 	}
 
-	/** Все команды в порядке регистрации. */
+	/** All commands in registration order. */
 	all(): Cmd[] {
 		return [...this.reg.values()]
 	}
@@ -97,7 +97,7 @@ export class Cmds {
 		return c.when?.() !== false
 	}
 
-	/** Выполнить по идентификатору. Неизвестная и неприменимая не выполняются. */
+	/** Run by identifier. An unknown or inapplicable one does not run. */
 	run(id: string): boolean {
 		const c = this.reg.get(id)
 		if (!c || !this.usable(c)) return false
@@ -106,25 +106,25 @@ export class Cmds {
 	}
 }
 
-/** Общий реестр приложения. Отдельный класс — чтобы тесты заводили свой. */
+/** The application's shared registry. A separate class — so tests make their own. */
 export const cmds = new Cmds()
 
-/** Всё, что можно искать в ⌘K: команда, документ, узел. */
+/** Everything that can be searched in ⌘K: a command, a document, a node. */
 export interface Rankable {
 	id: string
 	title: string
-	/** Как это ещё набирают: латиницей, другим словом. */
+	/** How else this gets typed: another word, an abbreviation. */
 	alt?: string
 }
 
 const fold = (s: string) => s.toLocaleLowerCase('ru')
 
 /**
- * Насколько строка подходит запросу: 3 — с неё начинается, 2 — начинается
- * слово, 1 — встречается внутри слова, 0 — не встречается вовсе.
+ * How well a string suits the query: 3 — it starts with it, 2 — a word starts
+ * with it, 1 — it occurs inside a word, 0 — it does not occur at all.
  *
- * Подпоследовательности («нс» → «Новая схема») соблазнительны, но на коротких
- * русских словах дают мусор: под них подходит слишком многое.
+ * Subsequences ("nd" → "New diagram") are tempting, but on short words they give
+ * rubbish: too much matches them.
  */
 function score(title: string, q: string): number {
 	const t = fold(title)
@@ -135,9 +135,9 @@ function score(title: string, q: string): number {
 }
 
 /**
- * Отбор и порядок для ⌘K. Пустой запрос показывает недавнее — именно это
- * делает поле быстрым: в половине случаев нужное уже сверху и набирать
- * ничего не надо.
+ * The picking and the order for ⌘K. An empty query shows the recent ones — that
+ * is exactly what makes the field quick: half the time what is needed is already
+ * at the top and nothing has to be typed.
  */
 export function rank<T extends Rankable>(items: T[], query: string, recent: string[] = []): T[] {
 	const q = fold(query.trim())
@@ -151,8 +151,8 @@ export function rank<T extends Rankable>(items: T[], query: string, recent: stri
 		.map((x, i) => ({
 			x,
 			i,
-			// Совпадение по синониму не должно обходить совпадение по названию:
-			// человек видит название, а не синоним.
+			// A match on a synonym must not outrank a match on the name:
+			// a person sees the name, not the synonym.
 			s: Math.max(score(x.title, q), x.alt ? Math.min(score(x.alt, q), 2) : 0),
 		}))
 		.filter((r) => r.s > 0)

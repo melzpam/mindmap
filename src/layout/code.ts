@@ -1,11 +1,11 @@
 import type { Block, Rect } from '../types.ts'
 
 /*
- * Раскладка блока кода: раскладывать нечего — узел один.
+ * Laying out a code block: there is nothing to lay out — there is one node.
  *
- * Своя функция всё-таки нужна, и не ради трёх строк: это единственное место,
- * где у блока есть поля вокруг содержимого. Их рисует рамка, и без отступа
- * она прошла бы вплотную по буквам.
+ * A function of its own is still needed, and not for the sake of three lines:
+ * this is the only place where a block has margins around its content. The frame
+ * draws them, and without the inset it would run right along the letters.
  */
 
 const PAD = 14

@@ -1,57 +1,57 @@
 /*
- * Прокрутка у края при перетаскивании.
+ * Edge scrolling while dragging.
  *
- * Узел, доведённый до кромки экрана, раньше упирался: дальше его было не
- * унести, пока жест не отпустишь и холст не отвезёшь колесом. Здесь правило,
- * по которому холст едет сам, пока указатель держат у кромки.
+ * A node brought to the edge of the screen used to get stuck: it could be carried
+ * no further until you let the gesture go and moved the canvas with the wheel.
+ * Here is the rule by which it moves on its own while the pointer is held there.
  *
- * Числа — из tldraw (`EdgeScrollManager`, `options.ts`); разбор лежит в
- * docs/tldraw-canvas.md, раздел 2. Это редкий случай, когда чужой код стоит
- * читать: поправка на частоту кадров выясняется только жалобами людей с
- * дисплеем 120 Гц, у которых холст уезжал вдвое быстрее.
+ * The numbers come from tldraw (`EdgeScrollManager`, `options.ts`); the analysis
+ * is in docs/tldraw-canvas.md, section 2. A rare case where someone else's code
+ * is worth reading: the frame-rate correction only comes to light from complaints
+ * by people with a 120 Hz display, whose canvas ran away twice as fast.
  *
- * Поправку на зум мы не переносим, и это не упущение. У них камера живёт в
- * координатах мира, и деление на зум переводит в эти координаты экранные
- * пиксели; на экране скорость от зума в итоге не зависит. Наш `panBy` и так
- * принимает экранные пиксели, так что делить не на что: скорость у нас, как
- * и у них, постоянна на экране — 25 пикселей за кадр 60 Гц.
+ * The zoom correction we do not carry over, and that is not an omission. Their
+ * camera lives in world coordinates, and dividing by the zoom converts screen
+ * pixels into those coordinates; on screen the speed ends up independent of the
+ * zoom. Our `panBy` already takes screen pixels, so there is nothing to divide
+ * by: our speed, like theirs, is constant on screen — 25 pixels per 60 Hz frame.
  */
 
 import type { Rect } from './types.ts'
 
 export const EDGE = {
-	/** Полоса у кромки, экранные пиксели: внутри неё холст едет. */
+	/** The band at the edge, screen pixels: inside it the canvas moves. */
 	band: 8,
-	/** Та же полоса под палец: он сам закрывает кромку, и целиться нечем. */
+	/** The same band for a finger: it covers the edge itself, nothing to aim with. */
 	touch: 12,
-	/** Миллисекунды у кромки до первого шага: случайный заход не дёргает холст. */
+	/** Milliseconds at the edge before the first step: a stray visit must not jerk it. */
 	delay: 200,
-	/** Миллисекунды разгона после задержки: скорость нарастает, а не включается. */
+	/** Milliseconds of ramp-up after the delay: the speed grows, it does not switch on. */
 	ramp: 200,
-	/** Экранных пикселей за кадр 60 Гц на полном ходу. */
+	/** Screen pixels per 60 Hz frame at full speed. */
 	speed: 25,
-	/** Кадр, к которому приведена скорость. У них в коде округлено до 16,7. */
+	/** The frame the speed is normalised to. Their code rounds it to 16.7. */
 	frame: 1000 / 60,
 	/**
-	 * Больше кадров за один раз не отрабатываем. Свёрнутая вкладка не получает
-	 * кадров вовсе и возвращается с `elapsed` в секунды: без зажима холст
-	 * прыгнул бы на тысячи пикселей за один кадр.
+	 * We work off no more frames than this at once. A minimised tab gets no frames
+	 * at all and comes back with `elapsed` in seconds: without the clamp the canvas
+	 * would jump thousands of pixels in a single frame.
 	 */
 	jump: 4,
-	/** Сторона холста, ниже которой пиксель «дороже». */
+	/** The canvas side below which a pixel is "dearer". */
 	small: 1000,
-	/** Во столько раз медленнее на маленьком холсте. */
+	/** How many times slower on a small canvas. */
 	slow: 0.612,
 }
 
 /**
- * Близость указателя к кромкам холста — она же направление, в котором поедет
- * холст: `+1` по оси x значит «содержимое вправо», то есть указатель стоит у
- * левой кромки. Ноль — если до кромки ещё далеко; за кромкой — те же единица
- * и минус единица, дальше расти некуда.
+ * The pointer's closeness to the canvas edges — the same thing as the direction
+ * the canvas will move in: `+1` along x means "content to the right", that is,
+ * the pointer stands at the left edge. Zero if the edge is still far away; past
+ * the edge, the same one and minus one, there is nowhere further to grow.
  *
- * Считается от холста, а не от окна: слева от холста живёт панель документов,
- * и кромка выделения проходит по его краю, а не по краю экрана.
+ * Measured from the canvas, not from the window: the documents panel lives to the
+ * left of the canvas, and the selection edge runs along its border, not the screen's.
  */
 export function edgePull(at: { x: number; y: number }, rect: Rect, touch = false): { x: number; y: number } {
 	const band = touch ? EDGE.touch : EDGE.band
@@ -62,20 +62,20 @@ export function edgePull(at: { x: number; y: number }, rect: Rect, touch = false
 	}
 }
 
-/** Разгон: 0 — ещё рано, 1 — полный ход. `easeInCubic`, как у них. */
+/** Ramp-up: 0 — too early yet, 1 — full speed. `easeInCubic`, as in theirs. */
 export function edgeRate(held: number): number {
 	const t = Math.min(1, Math.max(0, (held - EDGE.delay) / EDGE.ramp))
 	return t * t * t
 }
 
 /**
- * Сколько экранных пикселей сдвинуть холст за этот кадр: ровно то, что потом
- * уходит в `panBy`.
+ * How many screen pixels to move the canvas this frame: exactly what then goes
+ * into `panBy`.
  *
- * `held` — сколько указатель уже у кромки, `elapsed` — сколько прошло с
- * прошлого кадра. Маленький холст едет медленнее: у них условие на «сторону»,
- * и мы читаем это как бóльшую сторону — у ноутбука 1600 × 900 мéньшая тоже
- * меньше тысячи, а телефон он от этого не становится.
+ * `held` — how long the pointer has been at the edge, `elapsed` — how long since
+ * the previous frame. A small canvas moves slower: their condition is on "the
+ * side", and we read that as the larger side — on a 1600 × 900 laptop the smaller
+ * one is under a thousand as well, and that does not make it a phone.
  */
 export function edgeStep(
 	pull: { x: number; y: number },

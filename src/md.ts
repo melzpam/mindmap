@@ -5,23 +5,23 @@ import { colorFromFill, swatchOf } from './palette.ts'
 import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
 
 /**
- * Документ — это обычный .md файл. В нём могут жить схемы двух видов:
+ * A document is an ordinary .md file. Diagrams of two kinds can live in it:
  *
- *   ## Карта
- *   - Ветка
- *     - Лист
+ *   ## Map
+ *   - Branch
+ *     - Leaf
  *
- *   ## Алгоритм
+ *   ## Algorithm
  *   ```mermaid
  *   flowchart TD
- *     A([Старт]) --> B{Готово?}
- *     B -->|да| C[Выход]
- *     B -->|нет| A
+ *     A([Start]) --> B{Done?}
+ *     B -->|yes| C[Exit]
+ *     B -->|no| A
  *   ```
  *
- * Вложенный список становится mindmap, блок mermaid — алгоритмической схемой.
- * Файл остаётся читаемым глазами и рендерится в GitHub и Obsidian — поэтому
- * здесь понимается подмножество mermaid, а не собственный синтаксис.
+ * A nested list becomes a mindmap, a mermaid block an algorithmic diagram.
+ * The file stays readable by eye and renders on GitHub and in Obsidian — so what
+ * is understood here is a subset of mermaid rather than a syntax of our own.
  */
 
 let seq = 0
@@ -52,7 +52,7 @@ export function makeNode(
 		h: 0,
 		extent: 0,
 		order: 0,
-		// Новый узел рождается в точке родителя и оттуда «вырастает».
+		// A new node is born at its parent's point and "grows" out of it.
 		ax: parent ? parent.ax + parent.aw / 2 : 0,
 		ay: parent ? parent.ay + parent.ah / 2 : 0,
 		aw: 0,
@@ -70,39 +70,39 @@ function makeEdge(from: Node, to: Node, label = '', style: EdgeStyle = 'solid', 
 	return { id: uid('e'), uid: '', from, to, label, style, arrow, bend: [] }
 }
 
-// ───────────────────────────── mindmap: вложенный список ─────────────────────
+// ───────────────────────────── mindmap: a nested list ────────────────────────
 
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
-/** `- [ ] текст` и `- [x] текст` — штатный синтаксис списка задач. */
+/** `- [ ] text` and `- [x] text` — the standard task list syntax. */
 const TASK = /^\[([ xX])\]\s+(.*)$/
 
 /**
- * `- Риски <!-- mm: color=clay line=thick -->` — свойства ветки, которым
- * в списке негде лежать: у пункта нет ни атрибутов, ни директив.
+ * `- Risks <!-- mm: color=clay line=thick -->` — a branch's properties, which
+ * have nowhere to lie in a list: an item has neither attributes nor directives.
  *
- * Носитель — комментарий HTML: в markdown он законен, в GitHub и Obsidian
- * невидим, а для нас это данные. Та же граница, что у `%% pos` внутри
+ * The carrier is an HTML comment: in markdown it is legal, on GitHub and in
+ * Obsidian invisible, and for us it is data. The same border as with `%% pos` inside
  * mermaid.
  *
- * Форма взята у markmap, где тот же приём называется «магическим
- * комментарием» (`<!-- markmap: fold -->` на пункте списка). Пространство
- * имён и `ключ=значение` вместо короткого `<!--c:clay-->` стоят нескольких
- * лишних знаков, но читаются без документации, не сталкиваются с чужим
- * комментарием в чужом документе и оставляют место следующим ключам.
+ * The form is taken from markmap, where the same trick is called a "magic
+ * comment" (`<!-- markmap: fold -->` on a list item). A namespace and
+ * `key=value` instead of a short `<!--c:clay-->` cost a few extra signs, but
+ * they read without documentation, do not collide with someone else's comment
+ * in someone else's document, and leave room for the next keys.
  */
 const MARK = /\s*<!--\s*mm:\s*([^>]*?)\s*-->\s*$/
 
 /**
- * Содержимое метки — в пары. Ключи здесь не толкуются: у пункта списка свой
- * набор, у стикера свой, а правило записи и жалоба на его нарушение общие,
- * иначе два места начнут расходиться в мелочах.
+ * The marker's contents into pairs. The keys are not interpreted here: a list
+ * item has its own set, a sticky its own, while the writing rule and the complaint
+ * about breaking it are shared, or two places will drift apart in details.
  */
 function markPairs(body: string): { key: string; val: string }[] {
 	const out: { key: string; val: string }[] = []
 	for (const pair of body.split(/\s+/)) {
 		const eq = pair.indexOf('=')
 		if (eq < 0) {
-			if (pair) warn(`<!-- mm: ${pair} --> — свойство пишется как ключ=значение`)
+			if (pair) warn(`<!-- mm: ${pair} --> — a property is written as key=value`)
 			continue
 		}
 		out.push({ key: pair.slice(0, eq), val: pair.slice(eq + 1) })
@@ -111,18 +111,18 @@ function markPairs(body: string): { key: string; val: string }[] {
 }
 
 /*
- * Замечания разбора. Собираются в один список на документ, потому что
- * вопрос у человека один: «что из написанного мной не приняли». Молчать
- * тут нельзя: метку легко написать с опечаткой, и без ответа она выглядит
- * как не работающая возможность.
+ * The parser's remarks. Collected into one list per document, because a person
+ * has one question: "what of what I wrote was not accepted". Keeping quiet here
+ * is not allowed: a marker is easy to mistype, and with no answer it looks like
+ * a capability that does not work.
  */
 let warnings: string[] = []
 const warn = (msg: string) => {
-	// Одно и то же замечание на двадцати строках — это одно замечание.
+	// One and the same remark on twenty lines is one remark.
 	if (!warnings.includes(msg) && warnings.length < 40) warnings.push(msg)
 }
 
-/** `line=` — начертание линии к родителю. Сплошная метки не пишет: она по умолчанию. */
+/** `line=` — the line style to the parent. Solid writes no marker: it is the default. */
 const WIRE: Record<string, EdgeStyle> = { dash: 'dashed', thick: 'thick' }
 const WIRE_MARK: Partial<Record<EdgeStyle, string>> = { dashed: 'line=dash', thick: 'line=thick' }
 
@@ -133,7 +133,7 @@ function indentWidth(s: string): number {
 }
 
 function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
-	const root = makeNode(title || 'Карта', null)
+	const root = makeNode(title || 'Map', null)
 	const nodes: Node[] = [root]
 	const edges: Edge[] = []
 	const stack: { indent: number; node: Node }[] = [{ indent: -Infinity, node: root }]
@@ -144,8 +144,8 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 	for (const line of lines) {
 		const m = BULLET.exec(line)
 		if (!m) {
-			// Строка без маркера, вдвинутая под текст предыдущего пункта, —
-			// это его продолжение. Так markdown и задаёт многострочный пункт.
+			// A line with no marker, indented under the previous item's text, is its
+			// continuation. That is how markdown itself spells a multi-line item.
 			const indent = indentWidth(line.match(/^\s*/)![0])
 			if (last && line.trim() && indent >= lastContent) {
 				last.text += `\n${line.trim()}`
@@ -157,9 +157,9 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		const parent = stack[stack.length - 1]!.node
 
 		let text = m[2]!.trim()
-		// Метка снимается до разбора галочки: она стоит в конце строки
-		// и иначе уехала бы в текст пункта. Руками могли написать и две
-		// подряд, поэтому снимаем справа налево, пока снимается.
+		// The marker is taken off before the checkbox is parsed: it stands at the end
+		// of the line and would otherwise go into the item's text. Two in a row could
+		// have been written by hand, so we take them off right to left while we can.
 		let tint = ''
 		let wire: EdgeStyle = 'solid'
 		for (;;) {
@@ -169,8 +169,8 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 				if (key === 'color') tint ||= val
 				else if (key === 'line') {
 					if (WIRE[val]) wire = WIRE[val]!
-					else warn(`<!-- mm: line=${val} --> — не знаю такой линии`)
-				} else warn(`<!-- mm: ${key}=… --> — не знаю такого свойства`)
+					else warn(`<!-- mm: line=${val} --> — I do not know such a line style`)
+				} else warn(`<!-- mm: ${key}=… --> — I do not know such a property`)
 			}
 			text = text.slice(0, mk.index).trimEnd()
 		}
@@ -184,8 +184,8 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		edges.push(makeEdge(parent, node, '', wire, false))
 		stack.push({ indent, node })
 		last = node
-		// Колонка, с которой начинается текст пункта: продолжение должно
-		// стоять не левее её, иначе это уже новый пункт верхнего уровня.
+		// The column the item's text starts at: a continuation must stand no further
+		// left than it, otherwise it is already a new top-level item.
 		lastContent = indent + m[0]!.length - m[1]!.length - m[2]!.length
 	}
 
@@ -208,9 +208,9 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 	}
 }
 
-// ───────────────────────────── flow: подмножество mermaid ────────────────────
+// ───────────────────────────── flow: a subset of mermaid ─────────────────────
 
-/** `A[Текст]`, `B{Развилка}`, `C([Старт])`, одинокое `D`. */
+/** `A[Text]`, `B{Fork}`, `C([Start])`, a lone `D`. */
 function parseNodeSpec(spec: string): { id: string; text: string; shape: NodeShape } | null {
 	const s = spec.trim()
 	if (!s) return null
@@ -219,8 +219,8 @@ function parseNodeSpec(spec: string): { id: string; text: string; shape: NodeSha
 	const id = m[1]!
 	const rest = m[2]!.trim()
 
-	// В подписях mermaid перенос строки пишется как <br/>: это его штатный
-	// способ, и так подпись остаётся многострочной и в GitHub.
+	// In mermaid labels a line break is written as <br/>: that is its standard way,
+	// and so the label stays multi-line on GitHub too.
 	const unquote = (t: string) =>
 		t.trim().replace(/^"(.*)"$/s, '$1').replace(/<br\s*\/?>/gi, '\n').trim()
 
@@ -241,7 +241,7 @@ function parseNodeSpec(spec: string): { id: string; text: string; shape: NodeSha
 	return { id, text: id, shape: 'round' }
 }
 
-/** Порядок важен: `-.->`` ищем раньше, чем `-->`, иначе пунктир распадётся. */
+/** The order matters: `-.->` is looked for before `-->`, or the dash line falls apart. */
 const CONN = /\s*(-\.-+>|-\.-+|={2,}>|={2,}|-{2,}>|-{2,})(?:\|([^|]*)\|)?\s*/g
 
 function connStyle(tok: string): { style: EdgeStyle; arrow: boolean } {
@@ -252,9 +252,9 @@ function connStyle(tok: string): { style: EdgeStyle; arrow: boolean } {
 }
 
 /**
- * `%% pos <имя> <x> <y>` — позиция, выставленная руками.
- * Это обычный комментарий mermaid: файл остаётся валидным и так же рисуется
- * в GitHub и Obsidian, просто там координаты игнорируются.
+ * `%% pos <name> <x> <y>` — a position set by hand.
+ * This is an ordinary mermaid comment: the file stays valid and renders the same
+ * way on GitHub and in Obsidian, the coordinates simply being ignored there.
  */
 const POS = /^%%\s*pos\s+([\w\u0400-\u04FF-]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*$/
 
@@ -270,7 +270,7 @@ const POS = /^%%\s*pos\s+([\w\u0400-\u04FF-]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*$/
 const BEND =
 	/^%%\s*bend\s+([\w\u0400-\u04FF-]+)\s+([\w\u0400-\u04FF-]+)(?:\s+#(\d+))?\s+(-?[\d.]+(?:\s+-?[\d.]+)*)\s*$/
 
-/** `style n1 fill:#23344f,stroke:#3b82f6` — штатная директива mermaid. */
+/** `style n1 fill:#23344f,stroke:#3b82f6` — a standard mermaid directive. */
 const STYLE = /^style\s+([\w\u0400-\u04FF-]+)\s+(.+)$/i
 
 function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
@@ -289,13 +289,13 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		if (!parsed) return null
 		const existing = byId.get(parsed.id)
 		if (existing) {
-			// Форма и текст задаются там, где узел объявлен развёрнуто.
+			// The shape and the text are set where the node is declared in full.
 			if (parsed.text !== parsed.id) existing.text = parsed.text
 			if (parsed.shape !== 'round') existing.shape = parsed.shape
 			return existing
 		}
 		const node = makeNode(parsed.text, null, parsed.shape, parsed.id)
-		// Узел принадлежит той дорожке, где его впервые упомянули.
+		// A node belongs to the lane it was first mentioned in.
 		if (lane >= 0) node.lane = lane
 		byId.set(parsed.id, node)
 		nodes.push(node)
@@ -304,11 +304,11 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 
 	for (const raw of lines) {
 		const t = raw.trim()
-		// Строка с нашей меткой, которая не разобралась, — почти всегда
-		// опечатка, и промолчать о ней хуже всего: человек решит, что
-		// возможности нет.
+		// A line with our marker that did not parse is almost always a typo, and
+		// keeping quiet about it is the worst thing: the person will decide the
+		// capability is not there.
 		if (/^%%\s*(pos|bend)\b/.test(t) && !POS.test(t) && !BEND.test(t)) {
-			warn(`не разобрал: ${t.slice(0, 48)}`)
+			warn(`could not parse: ${t.slice(0, 48)}`)
 		}
 		const posM = POS.exec(raw.trim())
 		if (posM) {
@@ -319,7 +319,7 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		if (bendM) {
 			const nums = bendM[4]!.trim().split(/\s+/).map(Number)
 			const pts: { x: number; y: number }[] = []
-			// Нечётный хвост отбрасываем: половина точки — не точка.
+			// An odd tail is dropped: half a point is not a point.
 			for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i]!, y: nums[i + 1]! })
 			if (pts.length) {
 				bends.push({ from: bendM[1]!, to: bendM[2]!, nth: Number(bendM[3] ?? 1), pts })
@@ -347,8 +347,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 			if (decl.fill) colors.set(styleM[1]!, colorFromFill(decl.fill, decl.stroke))
 			continue
 		}
-		// subgraph — это дорожка: так swimlane пишут в mermaid и сегодня,
-		// поэтому собственного синтаксиса для него заводить не надо.
+		// A subgraph is a lane: that is how a swimlane is written in mermaid even now,
+		// so there is no need to invent a syntax of our own for it.
 		const sg = /^subgraph\s+(.+)$/i.exec(line)
 		if (sg) {
 			const name = sg[1]!.replace(/^[\w-]+\s*\[(.*)\]$/, '$1').replace(/^"(.*)"$/, '$1').trim()
@@ -362,8 +362,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		}
 		if (/^(classDef|class|linkStyle|click)\b/i.test(line)) continue
 
-		// Подписи у mermaid пишутся двумя способами: `A -- да --> B` и
-		// `A -. да .-> B`. Приводим оба к канону `A -->|да| B`.
+		// Mermaid labels are written in two ways: `A -- yes --> B` and
+		// `A -. yes .-> B`. We bring both to the canonical `A -->|yes| B`.
 		const norm = line
 			.replace(/-\.\s*([^.|]+?)\s*\.(-*>)/g, '-.-$2|$1|')
 			.replace(/--\s+([^->|][^->]*?)\s+(-{2,}>|-{2,})/g, '$2|$1|')
@@ -381,7 +381,7 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		parts.push(norm.slice(last))
 
 		if (conns.length === 0) {
-			ensure(norm) // одиночное объявление узла
+			ensure(norm) // a lone node declaration
 			continue
 		}
 
@@ -403,8 +403,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		n.mx = p.x
 		n.my = p.y
 	}
-	// Маршрут ищет свою связь по именам концов, а среди нескольких связей
-	// одной пары — по порядку объявления: тому же, в котором их считали выше.
+	// A route finds its edge by the names of its ends, and among several edges of
+	// one pair — by declaration order: the same one they were counted in above.
 	for (const b of bends) {
 		const same = edges.filter((e) => e.from.key === b.from && e.to.key === b.to)
 		const target = same[b.nth - 1]
@@ -433,22 +433,22 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 	}
 }
 
-// ───────────────────────────── документ целиком ──────────────────────────────
+// ───────────────────────────── the whole document ────────────────────────────
 
 const FENCE = /^```\s*(mermaid|flow|flowchart|graph)\s*$/i
 
-/** Любая ограда кода. Что внутри — решает `FENCE`: mermaid или просто код. */
+/** Any code fence. What is inside is decided by `FENCE`: mermaid or just code. */
 const ANY_FENCE = /^```(.*)$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 
 /*
- * Начальный блок документа — то, что в markdown называют frontmatter.
+ * The document's opening block — what in markdown is called frontmatter.
  *
- * Полного YAML здесь нет и не будет: нам нужны четыре ключа со значениями
- * из списка, и разбирать ради них чужой формат целиком значило бы принести
- * в проект парсер больше самого проекта. Читаем ровно `mm:` и вдвинутые
- * под ним `ключ: значение`; всё остальное в блоке — чужое, и мы его
- * не трогаем, но и не теряем: строки остаются в файле как были.
+ * There is no full YAML here and there will not be: we need four keys with values
+ * from a list, and parsing a whole foreign format for their sake would mean
+ * bringing into the project a parser bigger than the project. We read exactly
+ * `mm:` and the `key: value` pairs indented under it; everything else in the block
+ * is foreign, and we neither touch nor lose it: the lines stay in the file as they were.
  */
 const VIEW_VALUES: Record<string, readonly string[]> = {
 	skin: ['dark', 'light'],
@@ -457,13 +457,13 @@ const VIEW_VALUES: Record<string, readonly string[]> = {
 	lines: ['curvy', 'angular'],
 }
 
-/** Разобрать начальный блок. Возвращает вид и номер строки за ним. */
+/** Parse the opening block. Returns the view and the number of the line after it. */
 function parseFront(lines: string[]): { view: DocView; end: number } {
 	const view: DocView = {}
 	if (lines[0]?.trim() !== '---') return { view, end: 0 }
 	let end = 1
 	while (end < lines.length && lines[end]!.trim() !== '---') end++
-	if (end >= lines.length) return { view, end: 0 } // не закрыт — это не блок
+	if (end >= lines.length) return { view, end: 0 } // not closed — this is no block
 	let inside = false
 	for (let i = 1; i < end; i++) {
 		const line = lines[i]!
@@ -471,18 +471,18 @@ function parseFront(lines: string[]): { view: DocView; end: number } {
 			inside = true
 			continue
 		}
-		// Невдвинутый ключ закрывает наш раздел: дальше чужие настройки.
+		// An unindented key closes our section: foreign settings follow.
 		if (inside && !/^\s/.test(line) && line.trim()) inside = false
 		if (!inside) continue
-		// Ключ — что угодно без пробелов и двоеточия: незнакомое слово должно
-		// получить замечание, а не пройти мимо из-за того, что оно не латиницей.
+		// A key is anything without spaces or a colon: an unfamiliar word must get a
+		// remark rather than pass by because it is not written in Latin letters.
 		const m = /^\s+([^\s:]+)\s*:\s*(.+?)\s*$/.exec(line)
 		if (!m) continue
 		const key = m[1]!
 		const val = m[2]!.replace(/^['"]|['"]$/g, '')
 		const allowed = VIEW_VALUES[key]
-		if (!allowed) warn(`mm: ${key} — не знаю такой настройки вида`)
-		else if (!allowed.includes(val)) warn(`mm: ${key}: ${val} — можно ${allowed.join(', ')}`)
+		if (!allowed) warn(`mm: ${key} — I do not know such a view setting`)
+		else if (!allowed.includes(val)) warn(`mm: ${key}: ${val} — allowed: ${allowed.join(', ')}`)
 		else (view as Record<string, string>)[key] = val
 	}
 	return { view, end: end + 1 }
@@ -496,22 +496,22 @@ export function parseDoc(md: string): Doc {
 	let docTitle = ''
 	let heading = ''
 
-	// Начальный блок пропускаем целиком: он уже разобран, а в прозу ему
-	// нельзя — иначе настройки вида станут заметкой первой схемы.
+	// The opening block is skipped whole: it is already parsed, and it must not go
+	// into the prose — the view settings would become the first diagram's note.
 	let i = front.end
-	// Где стоит строка заголовка: по ней блок потом переименовывают и вместе
-	// с ней удаляют. Сам заголовок в границы блока не входит — его пишет
-	// не `serializeBlock`, а общий обход документа.
+	// Where the heading line stands: the block is later renamed by it and deleted
+	// together with it. The heading itself is not within the block's bounds — it is
+	// written not by `serializeBlock` but by the document's general walk.
 	let headingAt = -1
 
 	/*
-	 * Текст, не ставший ни схемой, ни узлом, становится заметкой блока,
-	 * рядом с которым написан. Правило одно: после заголовка проза относится
-	 * к тому, что заголовок вводит, то есть к СЛЕДУЮЩЕМУ блоку; без заголовка
-	 * между ними — к ПРЕДЫДУЩЕМУ, как замечание к только что нарисованному.
+	 * Text that became neither a diagram nor a node becomes the note of the block it
+	 * is written next to. The rule is one: after a heading, prose belongs to what the
+	 * heading introduces, that is, to the NEXT block; with no heading between them —
+	 * to the PREVIOUS one, as a remark on what has just been drawn.
 	 *
-	 * Поэтому заголовок обнуляет «текущий блок»: пока его нет, проза копится
-	 * и достаётся тому, кто появится следом.
+	 * So a heading resets "the current block": while there is none, prose piles up
+	 * and goes to whoever appears next.
 	 */
 	let cur: Block | null = null
 	let pending: string[] = []
@@ -521,9 +521,9 @@ export function parseDoc(md: string): Doc {
 		if (t) b.note = b.note ? `${b.note}\n\n${t}` : t
 	}
 	/**
-	 * Блок родился. Прозу, которая ждала, он забирает себе только если
-	 * ждала она после заголовка: без заголовка между нею и предыдущим блоком
-	 * это замечание к предыдущему, а не вступление к этому.
+	 * A block was born. The prose that was waiting goes to it only if it was waiting
+	 * after a heading: with no heading between it and the previous block it is a
+	 * remark on the previous one, not an introduction to this one.
 	 */
 	const born = (b: Block) => {
 		if (pending.length) addNote(cur ?? b, pending.join('\n'))
@@ -536,9 +536,9 @@ export function parseDoc(md: string): Doc {
 
 		const h = HEADING.exec(line)
 		if (h) {
-			// Проза перед заголовком принадлежала предыдущему блоку, и, если
-			// его не было, пропадает: относить её к тому, что начнётся после
-			// чужого заголовка, было бы враньём.
+			// Prose before a heading belonged to the previous block, and if there was
+			// none, it vanishes: relating it to what starts after someone else's heading
+			// would be a lie.
 			if (cur && pending.length) addNote(cur, pending.join('\n'))
 			pending = []
 			cur = null
@@ -558,10 +558,10 @@ export function parseDoc(md: string): Doc {
 			i++
 			const body: string[] = []
 			while (i < lines.length && !/^```/.test(lines[i]!.trim())) body.push(lines[i++]!)
-			if (i < lines.length) i++ // закрывающий ```
+			if (i < lines.length) i++ // the closing ```
 			const blk = mermaid
-				? parseMermaidBlock(body, heading || 'Схема', start, i)
-				: parseCode(body, fence[1] ?? '', heading || 'Код', start, i)
+				? parseMermaidBlock(body, heading || 'Diagram', start, i)
+				: parseCode(body, fence[1] ?? '', heading || 'Code', start, i)
 			blk.srcTitle = heading ? headingAt : -1
 			blocks.push(blk)
 			born(blk)
@@ -574,7 +574,7 @@ export function parseDoc(md: string): Doc {
 			const start = i
 			const body: string[] = []
 			while (i < lines.length && TABLE_ROW.test(lines[i]!)) body.push(lines[i++]!)
-			const tb = parseTable(body, heading || 'Таблица', start, i)
+			const tb = parseTable(body, heading || 'Table', start, i)
 			tb.srcTitle = heading ? headingAt : -1
 			blocks.push(tb)
 			born(tb)
@@ -586,16 +586,16 @@ export function parseDoc(md: string): Doc {
 		if (BULLET.test(line)) {
 			const start = i
 			const body: string[] = []
-			// Блок карты — это не только строки с маркером: вдвинутые строки
-			// без маркера продолжают предыдущий пункт и должны попасть сюда же,
-			// иначе разбор оборвётся на первой из них.
+			// A map block is not only the lines with a marker: indented lines with no
+			// marker continue the previous item and must get in here too, otherwise the
+			// parsing breaks off on the first of them.
 			const partOfList = (l: string | undefined) =>
 				l !== undefined && (BULLET.test(l) || /^\s+\S/.test(l))
 			while (i < lines.length && (partOfList(lines[i]) || !lines[i]!.trim())) {
 				if (!lines[i]!.trim() && !partOfList(lines[i + 1])) break
 				body.push(lines[i++]!)
 			}
-			const mm = parseMindmap(body, heading || docTitle || 'Карта', start, i)
+			const mm = parseMindmap(body, heading || docTitle || 'Map', start, i)
 			mm.srcTitle = heading ? headingAt : -1
 			blocks.push(mm)
 			born(mm)
@@ -617,33 +617,33 @@ export function parseDoc(md: string): Doc {
 				headingAt = -1
 				continue
 			}
-			// Цитата без метки — проза, какой и была: уйдёт в заметку блока.
+			// A quote with no marker is prose, as it was: it goes into the block's note.
 			for (let k = start; k < i; k++) pending.push(lines[k]!)
 			continue
 		}
 
-		// Всё остальное — проза. Пустые строки держим только между строками
-		// текста: ведущие и хвостовые всё равно срежет `addNote`.
+		// Everything else is prose. Empty lines are kept only between lines of text:
+		// leading and trailing ones will be trimmed by `addNote` anyway.
 		if (line.trim() || pending.length) pending.push(line)
 		i++
 	}
 	if (cur && pending.length) addNote(cur, pending.join('\n'))
 
 	assignUids(blocks)
-	// Чем блок был в файле и чем стал после разбора. По этой паре `serializeDoc`
-	// потом решает, можно ли вернуть строки дословно; зачем — в `types.ts`.
-	// Цена — одна лишняя запись каждого блока при открытии файла.
+	// What the block was in the file and what it became after parsing. By this pair
+	// `serializeDoc` later decides whether the lines can be returned verbatim; why —
+	// in `types.ts`. The price is one extra write per block when a file is opened.
 	for (const b of blocks) {
 		b.srcLines = lines.slice(b.srcStart, b.srcEnd)
 		b.srcCanon = serializeBlock(b).join('\n')
 	}
-	return { title: docTitle || 'Без названия', blocks, lines, warnings, view: front.view }
+	return { title: docTitle || 'Untitled', blocks, lines, warnings, view: front.view }
 }
 
 /**
- * Проставляет устойчивые идентификаторы. Вызывается после любого изменения
- * структуры: у карты uid зависит от места в дереве, поэтому перенос узла его
- * меняет — это правильно, перенесённый узел и должен считаться «другим местом».
+ * Sets stable identifiers. Called after any change of structure: in a map a uid
+ * depends on the place in the tree, so moving a node changes it — and that is
+ * right, a moved node should count as being "in another place".
  */
 export function assignUids(blocks: Block[]) {
 	blocks.forEach((b, bi) => {
@@ -656,9 +656,9 @@ export function assignUids(blocks: Block[]) {
 		} else {
 			for (const n of b.nodes) n.uid = `b${bi}:${n.key || n.id}`
 		}
-		// Между одной парой узлов может быть несколько связей — в sequence это
-		// норма (два ответа подряд от A к U). Пара в uid тогда не уникальна,
-		// и элементы DOM начинают переиспользоваться не теми рёбрами.
+		// There can be several edges between one pair of nodes — in a sequence that is
+		// the norm (two answers in a row from A to U). The pair in a uid is then not
+		// unique, and DOM elements start being reused by the wrong edges.
 		const seen = new Map<string, number>()
 		for (const e of b.edges) {
 			const pair = `b${bi}|${e.from.uid}>${e.to.uid}`
@@ -669,9 +669,9 @@ export function assignUids(blocks: Block[]) {
 	})
 }
 
-// ───────────────────────────── обратно в markdown ────────────────────────────
+// ───────────────────────────── back to markdown ──────────────────────────────
 
-/** Текст узла схемы в том виде, в каком он уходит в файл. */
+/** A diagram node's text in the form it goes into the file in. */
 const flowText = (t: string) => t.replace(/\n/g, '<br/>')
 
 const WRAP: Record<NodeShape, [string, string]> = {
@@ -697,7 +697,7 @@ function fmtDate(t: number): string {
 
 export function serializeBlock(b: Block, indent = '  '): string[] {
 	if (b.kind === 'table') return serializeTable(b)
-	// Код возвращается дословно: в нём значим каждый пробел.
+	// Code is returned verbatim: in it every space matters.
 	if (b.kind === 'code') return [`\`\`\`${b.lang ?? ''}`, ...(b.nodes[0]?.text ?? '').split('\n'), '```']
 	if (b.kind === 'sticky') {
 		const mark = ['kind=sticky']
@@ -707,8 +707,8 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		if (b.height) mark.push(`h=${b.height}`)
 		if (b.size) mark.push(`size=${b.size}`)
 		if (b.embed) mark.push('embed=yes')
-		// Тело возвращается дословно, как у кода: что человек написал внутри,
-		// то и остаётся, вместе с пустыми строками и своими отступами.
+		// The body is returned verbatim, as with code: what a person wrote inside
+		// stays, together with the empty lines and their own indents.
 		const body = (b.nodes[0]?.text ?? '').split('\n')
 		return [`> <!-- mm: ${mark.join(' ')} -->`, ...body.map((l) => (l ? `> ${l}` : '>'))]
 	}
@@ -790,23 +790,23 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 
 	if (b.kind === 'mindmap' && b.root) {
 		const out: string[] = []
-		// Начертание линии — свойство ребра, а пишем мы узлы: собираем
-		// соответствие один раз, чтобы не искать ребро на каждый пункт.
+		// The line style is an edge's property, while we write nodes: we collect the
+		// correspondence once, so as not to look for an edge on every item.
 		const wireTo = new Map(b.edges.map((e) => [e.to, e.style]))
 		const walkTree = (n: Node, level: number) => {
 			for (const c of n.children) {
 				const pad = indent.repeat(level)
 				const box = c.checked === undefined ? '' : c.checked ? '[x] ' : '[ ] '
-				// Метки уезжают в конец первой строки: продолжение пункта —
-				// это его текст, и служебному там не место.
+				// Markers go to the end of the first line: a continuation of an item
+				// is its text, and service parts have no place there.
 				const props = [c.color ? `color=${c.color}` : '', WIRE_MARK[wireTo.get(c) ?? 'solid'] ?? '']
 					.filter(Boolean)
 					.join(' ')
 				const mark = props ? ` <!-- mm: ${props} -->` : ''
 				const [head, ...rest] = c.text.split('\n')
 				out.push(`${pad}- ${box}${head}${mark}`)
-				// Продолжение вдвигается до колонки текста, иначе при чтении
-				// оно станет отдельным пунктом.
+				// A continuation is indented to the text column, otherwise on reading
+				// it becomes a separate item.
 				for (const line of rest) out.push(`${pad}  ${box ? '    ' : ''}${line}`)
 				walkTree(c, level + 1)
 			}
@@ -822,8 +822,8 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 			? n.key || n.id
 			: (declared.add(n.key || n.id),
 				`${n.key || n.id}${WRAP[n.shape][0]}${flowText(n.text)}${WRAP[n.shape][1]}`)
-	// Дорожки объявляются первыми: иначе узел попадёт в файл раньше своей
-	// группы и при следующем чтении потеряет дорожку.
+	// Lanes are declared first: otherwise a node gets into the file before its
+	// group and loses its lane on the next read.
 	;(b.lanes ?? []).forEach((name, i) => {
 		const inLane = b.nodes.filter((n) => !n.dummy && n.lane === i)
 		if (inLane.length === 0) return
@@ -844,7 +844,7 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		out.push(`  ${l} ${connToken(e)} ${r}`)
 	}
 	for (const n of b.nodes) {
-		// Пустышки живут только внутри раскладки; в файле им делать нечего.
+		// Placeholders live only inside the layout; in a file they have nothing to do.
 		if (n.dummy || declared.has(nameOf(n))) continue
 		out.push(`  ${nameOf(n)}${WRAP[n.shape][0]}${flowText(n.text)}${WRAP[n.shape][1]}`)
 	}
@@ -852,8 +852,8 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		if (n.dummy || !n.color) continue
 		const sw = swatchOf(n.color)
 		if (!sw) continue
-		// `color:` намеренно не пишем: цвет текста задаёт шкура, а не файл,
-		// иначе подпись застывала бы светлой и пропадала на светлой бумаге.
+		// `color:` is deliberately not written: the text's colour is set by the skin,
+		// not by the file, or a label would freeze light and vanish on light paper.
 		out.push(`  style ${nameOf(n)} fill:${sw.fill},stroke:${sw.stroke}`)
 	}
 	if (b.manual) {
@@ -861,8 +861,8 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 			if (n.dummy || n.mx === undefined || n.my === undefined) continue
 			out.push(`  %% pos ${nameOf(n)} ${Math.round(n.mx)} ${Math.round(n.my)}`)
 		}
-		// Счётчик идёт по всем связям пары, а не только по гнутым: номер должен
-		// значить то же самое, что при чтении, — который по счёту это `a --> b`.
+		// The counter goes over all of a pair's edges, not only the bent ones: the
+		// number must mean what it does on reading — which `a --> b` in order this is.
 		const nth = new Map<string, number>()
 		for (const e of b.edges) {
 			const pair = `${nameOf(e.from)}\u0000${nameOf(e.to)}`
@@ -878,8 +878,8 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 }
 
 /**
- * Строки блока для записи: свои из файла, пока блок не правили, иначе новая
- * запись. Что при этом сберегается — в `Block.srcLines`.
+ * The block's lines for writing: its own from the file while the block was not
+ * edited, otherwise a new write. What that preserves — in `Block.srcLines`.
  */
 function blockLines(b: Block): string[] {
 	const now = serializeBlock(b)
@@ -887,21 +887,21 @@ function blockLines(b: Block): string[] {
 }
 
 /**
- * Переписывает в исходном тексте только те строки, что принадлежат схемам.
+ * Rewrites in the source text only those lines that belong to diagrams.
  *
- * `drop` — блок или блоки, которых в записи не будет: так удаляется схема
- * и так же уходит листок, у которого удалили единственный узел. Списком —
- * потому что выделить и удалить можно несколько разом, а убрать блок из
- * `doc.blocks` недостаточно: его строки тогда попадут в запись как чужой
- * текст между блоками, и блок вернётся при следующем разборе.
+ * `drop` — the block or blocks that will not be in the write: that is how a
+ * diagram is deleted, and how a sticky whose only node was deleted goes away. A
+ * list — because several can be selected and deleted at once, and removing a
+ * block from `doc.blocks` is not enough: its lines would then get into the write
+ * as foreign text between blocks, and the block would return on the next parse.
  */
 export function serializeDoc(doc: Doc, drop?: Block | Block[]): string {
 	const gone = new Set<Block>(Array.isArray(drop) ? drop : drop ? [drop] : [])
 	const out: string[] = []
 	let cursor = 0
 	for (const b of [...doc.blocks].sort((a, b2) => a.srcStart - b2.srcStart)) {
-		// Выброшенный блок уходит вместе со своим заголовком: без этого
-		// от удалённой схемы остаётся пустой `## Заголовок`.
+		// A dropped block goes away together with its heading: without this an empty
+		// `## Heading` is left over from the deleted diagram.
 		const from = gone.has(b) && b.srcTitle >= 0 ? b.srcTitle : b.srcStart
 		out.push(...doc.lines.slice(cursor, from))
 		if (!gone.has(b)) out.push(...blockLines(b))
@@ -912,12 +912,12 @@ export function serializeDoc(doc: Doc, drop?: Block | Block[]): string {
 }
 
 /**
- * Переименовать блок прямо в исходнике.
+ * Rename a block right in the source.
  *
- * Заголовок в границы блока не входит, поэтому `serializeBlock` его не пишет
- * и правка идёт по строке файла. Блоку без своего заголовка строка заводится,
- * и тогда всё, что ниже, съезжает на две строки — поэтому границы остальных
- * блоков поправляются здесь же.
+ * The heading is not within the block's bounds, so `serializeBlock` does not write
+ * it and the edit goes by the file's line. For a block with no heading of its own
+ * a line is created, and then everything below moves down by two lines — which is
+ * why the other blocks' bounds are fixed up right here.
  */
 export function setBlockTitle(doc: Doc, b: Block, title: string) {
 	b.title = title
@@ -936,9 +936,9 @@ export function setBlockTitle(doc: Doc, b: Block, title: string) {
 	b.srcTitle = at
 }
 
-// ───────────────────────────── правка схем ───────────────────────────────────
+// ───────────────────────────── editing diagrams ──────────────────────────────
 
-/** Свободное имя узла внутри блока — попадёт в .md как `n3[Текст]`. */
+/** A free node name inside a block — it goes into the .md as `n3[Text]`. */
 export function freshKey(b: Block): string {
 	const used = new Set(b.nodes.map((n) => n.key))
 	let i = 1
@@ -979,9 +979,9 @@ export function removeFlowNode(b: Block, n: Node) {
 }
 
 /**
- * Пересобирает производные данные дерева после переноса узла: глубину,
- * сторону и рёбра. Рёбра карты не хранятся отдельно от структуры — они
- * и есть вложенность, поэтому проще перестроить их целиком, чем чинить.
+ * Rebuilds the tree's derived data after a node is moved: the depth, the side and
+ * the edges. A map's edges are not stored apart from the structure — they are the
+ * nesting itself, so rebuilding them whole is simpler than repairing them.
  */
 export function rebuildTree(b: Block) {
 	if (b.kind !== 'mindmap' || !b.root) return
@@ -1001,7 +1001,7 @@ export function rebuildTree(b: Block) {
 	b.edges = edges
 }
 
-/** Узел и всё, что под ним, — чтобы не уронить ветку саму в себя. */
+/** A node and everything under it — so as not to drop a branch into itself. */
 export function subtreeUids(n: Node): Set<string> {
 	const out = new Set<string>()
 	const walkTree = (x: Node) => {
@@ -1015,10 +1015,10 @@ export function subtreeUids(n: Node): Set<string> {
 // ───────────────────────────── sequenceDiagram ───────────────────────────────
 
 /**
- * Имя участника может содержать дефис, но не может им кончаться — иначе
- * в записи без пробелов `B-->>A: текст` жадное имя съедает первый дефис
- * стрелки и участником становится «B-». Пробелы mermaid не требует, значит
- * и нам нельзя на них рассчитывать.
+ * A participant's name may contain a hyphen but may not end with one — otherwise
+ * in a space-free `B-->>A: text` a greedy name eats the arrow's first hyphen and
+ * the participant becomes "B-". Mermaid does not require spaces, so we must not
+ * count on them either.
  */
 const SEQ_ID = '[A-Za-z0-9_Ѐ-ӿ](?:[A-Za-z0-9_Ѐ-ӿ-]*[A-Za-z0-9_Ѐ-ӿ])?'
 const SEQ_MSG = new RegExp(
@@ -1050,7 +1050,7 @@ function parseSequence(lines: string[], title: string, srcStart: number, srcEnd:
 			part(p[2]!, p[3]?.trim())
 			continue
 		}
-		// Блочные конструкции пока не рисуем рамкой, но и не ломаемся на них.
+		// Block constructs are not framed yet, but we do not break on them either.
 		if (/^(loop|alt|else|opt|par|and|critical|break|rect|end|activate|deactivate|autonumber|box)\b/i.test(line)) continue
 		if (/^note\b/i.test(line)) continue
 
@@ -1106,7 +1106,7 @@ function parseGantt(lines: string[], title: string, srcStart: number, srcEnd: nu
 			continue
 		}
 
-		// `Название :id, 2026-01-01, 30d` — всё после двоеточия это параметры.
+		// `Name :id, 2026-01-01, 30d` — everything after the colon is parameters.
 		const colon = line.indexOf(':')
 		if (colon < 0) continue
 		const name = line.slice(0, colon).trim()
@@ -1199,7 +1199,7 @@ function parseMermaidMindmap(lines: string[], title: string, srcStart: number, s
 		let body = line.trim().replace(/::icon\([^)]*\)/g, '').replace(/:::\S+/g, '').trim()
 		if (!body) continue
 
-		//形: id((текст)), id[текст], id(текст), id{{текст}}
+		// shapes: id((text)), id[text], id(text), id{{text}}
 		let shape: NodeShape = 'round'
 		const table: [RegExp, NodeShape][] = [
 			[/^[\wЀ-ӿ-]*\(\(([\s\S]*)\)\)$/, 'circle'],
@@ -1254,7 +1254,7 @@ function parseMermaidMindmap(lines: string[], title: string, srcStart: number, s
 	}
 }
 
-/** Выбор разбора по первому значимому слову блока. */
+/** The choice of parser by the block's first significant word. */
 export function parseMermaidBlock(
 	body: string[],
 	title: string,
@@ -1270,14 +1270,14 @@ export function parseMermaidBlock(
 	return parseFlow(body, title, srcStart, srcEnd)
 }
 
-// ───────────────────────────── блок кода ────────────────────────────────────
+// ───────────────────────────── a code block ─────────────────────────────────
 
 /**
- * Блок кода — это весь кусок как есть, одним узлом.
+ * A code block is the whole piece as it is, as one node.
  *
- * Разбирать его нечего и не надо: код тем и код, что значение имеет каждый
- * пробел. Поэтому текст едет в узел дословно, а язык из открывающей строки
- * запоминается отдельно, чтобы вернуть его на место при записи.
+ * There is nothing to parse in it and no need: code is code precisely because
+ * every space matters. So the text goes into the node verbatim, while the language
+ * from the opening line is remembered apart, to put it back when writing.
  */
 function parseCode(body: string[], lang: string, title: string, srcStart: number, srcEnd: number): Block {
 	const n = makeNode(body.join('\n'), null, 'rect', 'code')
@@ -1301,82 +1301,82 @@ function parseCode(body: string[], lang: string, title: string, srcStart: number
 	}
 }
 
-// ───────────────────────────── стикер ───────────────────────────────────────
+// ───────────────────────────── a sticky ─────────────────────────────────────
 
 /*
- * Стикер — цитата с меткой:
+ * A sticky is a quote with a marker:
  *
  *     > <!-- mm: kind=sticky color=plum at=1240,-320 -->
- *     > ### Маркетинг
+ *     > ### Marketing
  *     > 1. ASO, SEO
  *
- * Почему цитата, а не своя ограда и не свой заголовок — разбор целиком
- * в docs/plan-sticky.md. Коротко: цитата рендерится везде и показывает там
- * ровно то, чем является, комментарий в рендере невидим, а списки внутри
- * остаются обычным markdown.
+ * Why a quote rather than a fence or a heading of our own — the whole analysis is
+ * in docs/plan-sticky.md. In short: a quote renders everywhere and shows there
+ * exactly what it is, a comment is invisible in a render, and the lists inside
+ * stay ordinary markdown.
  *
- * Условие, без которого формат трогать нельзя: цитата БЕЗ метки остаётся
- * прозой и уходит в заметку блока, как было. Ни один уже написанный документ
- * от появления стикеров не меняет смысла.
+ * The condition without which the format must not be touched: a quote WITHOUT a
+ * marker stays prose and goes into the block's note, as before. Not one already
+ * written document changes its meaning because stickies appeared.
  */
 
 const QUOTE = /^ {0,3}>\s?(.*)$/
-/** Место: два числа через запятую без пробела — метка делится по пробелам. */
+/** A place: two numbers with a comma and no space — a marker splits on spaces. */
 const AT = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/
 
 /*
- * Ширина. По умолчанию 240 — сторона квадрата, которым лист появляется
- * (высота ставится тем же числом), и число не наше: это их размер нового
- * листка. Нижний предел 48 — тоже их, и он не «разумный минимум», а тот,
- * ниже которого лист перестаёт быть листом: в 48 пикселях ещё помещается
- * слово, в 40 уже нет.
+ * The width. 240 by default — the side of the square a sheet appears as (the
+ * height is set to the same number), and the number is not ours: it is their size
+ * for a new sticky. The lower limit of 48 is theirs too, and it is not a
+ * "reasonable minimum" but the one below which a sheet stops being a sheet: in 48
+ * pixels a word still fits, in 40 it no longer does.
  *
- * Шаг кнопок «уже» и «шире» — 48, пятая часть умолчания: от 240 он за
- * четыре нажатия приводит ровно на пол, а не мимо него, и ложится на сетку
- * (docs/sticky-whimsical.md, раздел 8). Прежние 40 не делали ни того, ни
- * другого: с 240 они уводили на 200, а пол перескакивали — 80 упиралось
- * в 48 зажимом, то есть кнопка нажималась, а число приходило не её.
+ * The step of the "narrower" and "wider" buttons is 48, a fifth of the default:
+ * from 240 it brings you in four presses exactly to the floor rather than past it,
+ * and it lands on the grid (docs/sticky-whimsical.md, section 8). The former 40
+ * did neither: from 240 they led to 200, and they jumped over the floor — 80 ran
+ * into 48 by clamping, that is, the button was pressed but the number was not its.
  */
 export const STICKY_W = { min: 48, def: 240, max: 720, step: 48 }
 
 /*
- * Пределы высоты. Верхние — те же потолки, которыми раскладка останавливает
- * рост листа, и взяты они оттуда намеренно: высота в файле, которую раскладка
- * тут же урежет, — это запись, не совпадающая с тем, что видно, а такого
- * формат не допускает. Потолков два, потому что их два и в раскладке:
- * у листка со встроенным документом он свой, вчетверо ниже. Нижний предел
- * общий с шириной: сторона у листа одна и та же мера, и пол у неё один.
+ * The height limits. The upper ones are the same ceilings the layout stops a
+ * sheet's growth with, and they are taken from there deliberately: a height in
+ * the file that the layout would immediately cut down is a record not matching
+ * what is seen, and the format does not allow that. There are two ceilings
+ * because the layout has two: a sticky with an embedded document has its own,
+ * four times lower. The floor is shared with the width: a side is one measure.
  */
 export const STICKY_H = { min: STICKY_W.min, max: STICKY_MAX_H, embed: STICKY_EMBED_MAX_H }
 
 /**
- * Имя стикеру даёт первая строка тела: заголовок — его текстом, обычная
- * строка — началом. Имя нужно не для вида: по нему блок ищут в ⌘K, его же
- * показывают в режиме показа и по нему блок переименовывают.
+ * A sticky's name is given by the first line of its body: a heading by its text,
+ * an ordinary line by its beginning. The name is not for show: the block is found
+ * by it in ⌘K, shown by it in presentation mode and renamed by it.
  */
 function stickyTitle(body: string[]): string {
 	const first = body.find((l) => l.trim()) ?? ''
-	// Стикер со встроенным документом — это одна ссылка в теле; именем ему
-	// служит её текст, а не исходник со скобками.
+	// A sticky with an embedded document is one link in the body; its name is that
+	// link's text rather than the source with the brackets.
 	const link = stripLink(first)
 	if (link) return link.text
 	const h = HEADING.exec(first.trim())
 	const t = (h ? h[2]! : first).trim().replace(/\s+/g, ' ')
-	if (!t) return 'Стикер'
+	if (!t) return 'Sticky'
 	return t.length > 40 ? `${t.slice(0, 40)}…` : t
 }
 
 /**
- * Цитата → стикер, либо null, если это обычная цитата. `raw` — строки уже
- * без `>`; метка обязана стоять первой строкой, иначе её пришлось бы искать
- * по всему телу и находить в тексте, который метку просто цитирует.
+ * A quote → a sticky, or null if this is an ordinary quote. `raw` is the lines
+ * already without `>`; the marker must stand on the first line, otherwise it
+ * would have to be hunted all over the body and found in text that quotes it.
  */
 function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: number): Block | null {
 	const mk = MARK.exec(raw[0] ?? '')
 	if (!mk) return null
 	const pairs = markPairs(mk[1]!)
 	if (!pairs.some((p) => p.key === 'kind' && p.val === 'sticky')) {
-		warn('<!-- mm: … --> в цитате без kind=sticky — цитата осталась заметкой')
+		warn('<!-- mm: … --> in a quote without kind=sticky — the quote stayed a note')
 		return null
 	}
 	let color = ''
@@ -1389,31 +1389,31 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 		if (key === 'kind') continue
 		else if (key === 'color') {
 			if (swatchOf(val)) color = val
-			else warn(`<!-- mm: color=${val} --> — не знаю такого цвета`)
+			else warn(`<!-- mm: color=${val} --> — I do not know such a colour`)
 		} else if (key === 'at') {
 			const m = AT.exec(val)
 			if (m) at = { x: +m[1]!, y: +m[2]! }
-			else warn(`<!-- mm: at=${val} --> — место пишется как at=x,y, без пробела`)
+			else warn(`<!-- mm: at=${val} --> — a place is written as at=x,y, with no space`)
 		} else if (key === 'w') {
 			const n = Number(val)
 			if (Number.isFinite(n) && n > 0) width = clampW(n)
-			else warn(`<!-- mm: w=${val} --> — ширина пишется числом пикселей`)
+			else warn(`<!-- mm: w=${val} --> — the width is written as a number of pixels`)
 		} else if (key === 'h') {
 			const n = Number(val)
-			// Зажимается не здесь: потолок зависит от `embed=`, а оно в метке
-			// может стоять и после `h=`. Порядок записей в метке свободный,
-			// и разбор не вправе делать вид, что это не так.
+			// It is not clamped here: the ceiling depends on `embed=`, and that can
+			// stand in the marker after `h=` too. The order of entries in a marker is
+			// free, and the parser has no right to pretend otherwise.
 			if (Number.isFinite(n) && n > 0) height = n
-			else warn(`<!-- mm: h=${val} --> — высота пишется числом пикселей`)
+			else warn(`<!-- mm: h=${val} --> — the height is written as a number of pixels`)
 		} else if (key === 'size') {
-			// `auto` — то же самое, что отсутствие записи: кегль подбирается сам.
-			// Слово принимается потому, что его естественно написать руками,
-			// и вычёркивать его из файла за это было бы невежливо.
+			// `auto` is the same thing as no entry at all: the size is picked by itself.
+			// The word is accepted because it is natural to write it by hand, and
+			// striking it out of the file for that would be impolite.
 			if (val === 'auto') size = undefined
 			else if (stickySize(Number(val))) size = Number(val)
-			else warn(`<!-- mm: size=${val} --> — кегль берётся из шкалы: ${SIZE_LIST} или auto`)
+			else warn(`<!-- mm: size=${val} --> — the type size comes from the scale: ${SIZE_LIST} or auto`)
 		} else if (key === 'embed') embed = val !== 'no'
-		else warn(`<!-- mm: ${key}=… --> — не знаю такого свойства`)
+		else warn(`<!-- mm: ${key}=… --> — I do not know such a property`)
 	}
 	if (height !== undefined) height = clampH(height, embed)
 	const body = raw.slice(1)
@@ -1447,23 +1447,23 @@ export const clampW = (n: number) => Math.min(STICKY_W.max, Math.max(STICKY_W.mi
 export const clampH = (n: number, embed = false) =>
 	Math.min(embed ? STICKY_H.embed : STICKY_H.max, Math.max(STICKY_H.min, Math.round(n)))
 
-/** Ступени шкалы одной строкой — для замечания о кривом `size=`. */
+/** The scale's steps in one line — for the remark about a crooked `size=`. */
 const SIZE_LIST = STICKY_SIZES.map((s) => s.fs).join(', ')
 
-// ───────────────────────────── таблица ──────────────────────────────────────
+// ───────────────────────────── a table ──────────────────────────────────────
 
 /**
- * Таблица markdown — это уже сетка со строками и колонками, и своего
- * синтаксиса ей не нужно: заголовок, разделитель, строки. Поэтому она едет
- * в файл как была и обратима без единой служебной записи.
+ * A markdown table is already a grid with rows and columns, and it needs no syntax
+ * of its own: a header, a separator, rows. So it goes into the file as it was and
+ * is reversible without a single service entry.
  *
- * Узел здесь — ячейка: `lane` это строка (нулевая — шапка), `col` — колонка.
- * Тот же приём, что у доски, поэтому и правка ячейки работает сама собой.
+ * A node here is a cell: `lane` is the row (zero — the header), `col` the column.
+ * The same trick as on a board, so editing a cell works by itself.
  */
 const TABLE_ROW = /^\s*\|(.*)\|\s*$/
 const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/
 
-/** Разбить строку таблицы на ячейки. Экранированная `\|` ячейку не делит. */
+/** Split a table row into cells. An escaped `\|` does not split a cell. */
 function tableCells(line: string): string[] {
 	const m = TABLE_ROW.exec(line)
 	const body = m ? m[1]! : line
@@ -1483,15 +1483,15 @@ function tableCells(line: string): string[] {
 	return out
 }
 
-/** Таблица начинается здесь: строка с трубами, а под ней разделитель. */
+/** A table starts here: a line with pipes, and a separator under it. */
 export function isTableStart(line: string, next: string | undefined): boolean {
 	return TABLE_ROW.test(line) && next !== undefined && TABLE_RULE.test(next) && next.includes('-')
 }
 
 function parseTable(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
 	const nodes: Node[] = []
-	// Разделитель сохраняем как есть: в нём записано выравнивание колонок,
-	// и переписывать его своими дефисами значило бы терять `:---:`.
+	// The separator is kept as it is: the columns' alignment is written in it, and
+	// rewriting it with our own hyphens would mean losing `:---:`.
 	const columns = tableCells(lines[1] ?? '')
 	const rows = [lines[0]!, ...lines.slice(2)]
 	rows.forEach((raw, r) => {
@@ -1522,7 +1522,7 @@ function parseTable(lines: string[], title: string, srcStart: number, srcEnd: nu
 	}
 }
 
-/** Обратно в markdown: та же таблица, с тем же разделителем. */
+/** Back to markdown: the same table, with the same separator. */
 function serializeTable(b: Block): string[] {
 	const rows = new Map<number, string[]>()
 	let cols = b.columns?.length ?? 0
@@ -1539,7 +1539,7 @@ function serializeTable(b: Block): string[] {
 	const order = [...rows.keys()].sort((a, c) => a - c)
 	order.forEach((r, i) => {
 		out.push(line(rows.get(r)!))
-		// Разделитель идёт сразу за шапкой и только там.
+		// The separator comes right after the header and only there.
 		if (i === 0) out.push(line(Array.from({ length: cols }, (_, c) => b.columns?.[c] || '---')))
 	})
 	return out
@@ -1548,14 +1548,14 @@ function serializeTable(b: Block): string[] {
 // ───────────────────────────── kanban ────────────────────────────────────────
 
 /**
- * Родной синтаксис mermaid: отступ задаёт вложенность, верхний уровень —
- * колонки, вложенный — карточки.
+ * Mermaid's native syntax: the indent sets the nesting, the top level is the
+ * columns, the nested one the cards.
  *
  *   kanban
- *     Сделать
- *       t1[Задача]
- *     В работе
- *       t2[Другая]
+ *     To do
+ *       t1[A task]
+ *     In progress
+ *       t2[Another]
  */
 function parseKanban(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
 	const nodes: Node[] = []
@@ -1607,16 +1607,16 @@ function parseKanban(lines: string[], title: string, srcStart: number, srcEnd: n
 // ───────────────────────────── journey ───────────────────────────────────────
 
 /**
- * Родной синтаксис mermaid:
+ * Mermaid's native syntax:
  *
  *   journey
- *     title Мой день
- *     section Утро
- *       Проснуться: 5: Я
- *       Завтрак: 3: Я, Кот
+ *     title My day
+ *     section Morning
+ *       Wake up: 5: Me
+ *       Breakfast: 3: Me, Cat
  *
- * Оценка 1–5 — это настроение; по ней строится кривая, без которой journey
- * ничем не отличается от обычной таблицы.
+ * A rating of 1–5 is the mood; the curve is built from it, and without it a
+ * journey differs in nothing from an ordinary table.
  */
 function parseJourney(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
 	const nodes: Node[] = []
@@ -1644,7 +1644,7 @@ function parseJourney(lines: string[], title: string, srcStart: number, srcEnd: 
 		const n = makeNode(parts[0]!, null, 'rect', `j${nodes.length + 1}`)
 		const score = Number(parts[1])
 		if (Number.isFinite(score)) n.score = Math.min(5, Math.max(1, score))
-		if (parts[2]) n.ganttSection = parts[2] // актёры — показываем подписью
+		if (parts[2]) n.ganttSection = parts[2] // actors — shown as a caption
 		n.col = columns.length
 		n.lane = 0
 		columns.push(section)
@@ -1675,27 +1675,27 @@ function parseJourney(lines: string[], title: string, srcStart: number, srcEnd: 
 }
 
 /**
- * Якорь заголовка — такой же, как делает GitHub: нижний регистр, пробелы
- * в дефисы, знаки препинания прочь. Кириллица остаётся как есть: GitHub
- * и Obsidian её в якорях держат.
+ * A heading's anchor — the same as GitHub makes: lower case, spaces into hyphens,
+ * punctuation away. Non-Latin letters stay as they are: GitHub and Obsidian keep
+ * them in anchors.
  */
 export const slug = (s: string) =>
 	s
 		.toLocaleLowerCase('ru')
 		.trim()
 		.replace(/[^\p{L}\p{N} _-]+/gu, '')
-		// Каждый пробел — свой дефис, как у GitHub: схлопывать их было бы
-		// красивее, но тогда ссылка перестанет совпадать с его якорем.
+		// Every space gets its own hyphen, as on GitHub: collapsing them would be
+		// prettier, but then the link would stop matching its anchor.
 		.replace(/ /g, '-')
 
 /**
- * Куда ведёт внутренняя ссылка.
+ * Where an internal link leads.
  *
- * `#алгоритм-публикации` — на блок, и это обычный якорь заголовка: он
- * работает в любой читалке markdown. `#алгоритм-публикации--check` — ещё
- * и на узел внутри него; для чужой читалки это просто несуществующий якорь,
- * то есть ссылка мягко вырождается в ссылку на документ. Та же граница,
- * что у `%% pos`: для mermaid он комментарий, для нас — координаты.
+ * `#publishing-algorithm` — to a block, and this is an ordinary heading anchor: it
+ * works in any markdown reader. `#publishing-algorithm--check` — to a node inside
+ * it as well; for a foreign reader that is simply a non-existent anchor, that is,
+ * the link degrades softly into a link to the document. The same border as with
+ * `%% pos`: for mermaid it is a comment, for us — coordinates.
  */
 export function findAnchor(doc: Doc, href: string): { block: Block; node: Node | null } | null {
 	const raw = href.replace(/^#/, '').trim()

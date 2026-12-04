@@ -1,29 +1,30 @@
 /*
- * Что приложение помнит о человеке.
+ * What the application remembers about the person.
  *
- * Одиннадцать ключей `localStorage` лежали прямо в `app.ts` строковыми
- * литералами: имя ключа писалось на месте чтения и ещё раз на месте записи,
- * значение по умолчанию повторялось рядом с каждым чтением, а узнать, что
- * именно приложение о человеке помнит, можно было только обойдя файл поиском
- * по слову `localStorage`.
+ * Eleven `localStorage` keys sat right in `app.ts` as string literals: the key
+ * name was written at the point of reading and once more at the point of
+ * writing, the default was repeated next to every read, and the only way to
+ * learn what exactly the application remembers about the person was to walk the
+ * file searching for the word `localStorage`.
  *
- * Здесь каждая настройка объявлена один раз: имя, допустимые значения
- * и то, с которым приложение открывается впервые. Чужое значение в хранилище
- * при этом не ошибка — кто угодно мог его туда положить, — а просто не наше
- * дело: его место занимает значение по умолчанию. Прежние приведения типом
- * (`getItem('mm-lines') as 'curvy' | 'angular'`) такое значение пропускали
- * внутрь как своё.
+ * Here every setting is declared once: its name, the allowed values and the one
+ * the application opens with the first time. A foreign value in storage is not
+ * an error — anyone could have put it there — it is simply none of our
+ * business: the default takes its place. The old type assertions
+ * (`getItem('mm-lines') as 'curvy' | 'angular'`) let such a value through as
+ * one of ours.
  *
- * Документы сюда не входят, они в `store.ts`: здесь настройки вида, а не
- * содержимое. Граница простая — всё, что помнится про холст, а не про схему.
+ * Documents do not belong here, they live in `store.ts`: these are view settings,
+ * not content. The line is simple: what is remembered about the canvas, not the
+ * diagram.
  */
 
 import type { StorageLike } from './store.ts'
 
 /**
- * Настройки с выбором из списка. Первое значение — то, которое человек увидит,
- * если ничего не выбирал. Отдельного поля «по умолчанию» нет намеренно: его
- * пришлось бы держать в ногу со списком, а первое значение разойтись не может.
+ * Settings chosen from a list. The first value is the one the person sees if they
+ * never chose: there is deliberately no separate "default" field — it would have
+ * to be kept in step with the list, while the first value cannot drift.
  */
 const CHOICE = {
 	skin: ['dark', 'light'],
@@ -34,7 +35,7 @@ const CHOICE = {
 	exportSkin: ['as-is', 'light', 'dark'],
 } as const
 
-/** Тумблеры: значение здесь — с каким приложение открывается впервые. */
+/** Toggles: the value here is the one the application opens with the first time. */
 const FLAG = {
 	grid: false,
 	haptics: true,
@@ -47,9 +48,9 @@ export type Choice<K extends ChoiceKey> = (typeof CHOICE)[K][number]
 export type FlagKey = keyof typeof FLAG
 
 /**
- * Имя настройки и ключ в хранилище — одно и то же, записанное двумя обычаями:
- * `exportSkin` ↔ `mm-export-skin`. Переводится правилом, а не таблицей,
- * потому что таблица разошлась бы — ровно так, как расходились клавиши.
+ * A setting's name and its storage key are one and the same thing written in two
+ * conventions: `exportSkin` ↔ `mm-export-skin`. Translated by a rule, not by a
+ * table, because a table would drift — exactly the way the keys drifted.
  */
 export const keyOf = (name: string) => `mm-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`
 
@@ -81,13 +82,13 @@ export class Prefs {
 		this.write(key, value ? 'on' : 'off')
 	}
 
-	/** Недавние команды для ⌘K: идентификаторы, свежий первым. */
+	/** Recent commands for ⌘K: identifiers, the freshest first. */
 	recent(): string[] {
 		try {
 			const v = JSON.parse(this.read('cmdRecent') || '[]') as unknown
 			return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 		} catch {
-			// Испорченный JSON — то же самое, что пустая память.
+			// Corrupted JSON — the same thing as an empty memory.
 			return []
 		}
 	}
@@ -105,15 +106,15 @@ export class Prefs {
 	}
 
 	/**
-	 * Записать не получается в приватном окне и при переполненной квоте.
-	 * Настройка тогда живёт до конца сеанса, и это то же решение, что
-	 * в `store.ts`: не помнить плохо, но несравнимо лучше, чем упасть.
+	 * Writing fails in a private window and on a full quota. The setting then lives
+	 * until the end of the session, and that is the same decision as in `store.ts`:
+	 * remembering nothing is bad, but incomparably better than crashing.
 	 */
 	private write(name: string, value: string) {
 		try {
 			this.io.setItem(keyOf(name), value)
 		} catch {
-			/* некуда помнить — переживём */
+			/* nowhere to remember — we will live */
 		}
 	}
 }

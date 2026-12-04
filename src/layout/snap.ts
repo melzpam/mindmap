@@ -1,29 +1,29 @@
 /*
- * Прилипание при ручном переносе.
+ * Snapping while moving by hand.
  *
- * Пока схему раскладывает алгоритм, она аккуратна сама по себе. Первый же
- * перенос руками переводит блок в ручной режим — и дальше узлы встают на
- * глаз, то есть почти ровно и потому заметно криво. Прилипание убирает
- * именно этот разрыв: узел, который человек ведёт почти вровень с соседом,
- * дотягивается до него сам.
+ * While a diagram is laid out by the algorithm, it is tidy by itself. The very
+ * first move by hand puts the block into manual mode — and from then on the nodes
+ * stand by eye, that is, almost level and therefore visibly crooked. Snapping
+ * removes exactly that gap: a node a person leads almost flush with its neighbour
+ * reaches it by itself.
  *
- * Считается это по шести линиям у каждого прямоугольника: три по горизонтали
- * (левый край, центр, правый) и три по вертикали. Совпадение ищется между
- * любой парой — левый край может встать по центру соседа, если человек ведёт
- * именно туда.
+ * It is computed by six lines on every rectangle: three horizontally (the left
+ * edge, the centre, the right one) and three vertically. A match is looked for
+ * between any pair — a left edge may line up with a neighbour's centre, if that
+ * is where the person is leading.
  */
 
 import type { Rect } from '../types.ts'
 
 export interface Guide {
-	/** Вдоль какой оси тянется линия: 'x' — вертикальная, 'y' — горизонтальная. */
+	/** Which axis the line runs along: 'x' — vertical, 'y' — horizontal. */
 	axis: 'x' | 'y'
-	/** Координата линии. */
+	/** The line's coordinate. */
 	at: number
-	/** Отрезок, который линия покрывает по другой оси. */
+	/** The segment the line covers along the other axis. */
 	from: number
 	to: number
-	/** Размер зазора. Есть только у меток интервала, у выравнивания его нет. */
+	/** The gap's size. Only interval labels have it, alignment ones do not. */
 	label?: string
 }
 
@@ -33,15 +33,15 @@ export interface Snap {
 	guides: Guide[]
 }
 
-/** Найденный ритм: насколько подвинуть и какие зазоры показать. */
+/** The rhythm found: how far to move and which gaps to show. */
 interface Spacing {
 	delta: number
 	guides: Guide[]
 }
 
-/** Сетка холста: шаг и допуск прилипания. */
+/** The canvas grid: the step and the snapping tolerance. */
 export interface Grid {
-	/** Шаг в мировых единицах — ровно тот, с которым нарисованы точки. */
+	/** The step in world units — exactly the one the dots are drawn with. */
 	step: number
 	tol: number
 }
@@ -52,15 +52,15 @@ const lines = (r: Rect, axis: 'x' | 'y') =>
 const span = (r: Rect, axis: 'x' | 'y'): [number, number] =>
 	axis === 'x' ? [r.y, r.y + r.h] : [r.x, r.x + r.w]
 
-/** Начало, размер и конец прямоугольника вдоль оси, по которой считаем. */
+/** The start, size and end of a rectangle along the axis we are computing. */
 const lo = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.x : r.y)
 const size = (r: Rect, axis: 'x' | 'y') => (axis === 'x' ? r.w : r.h)
 const hi = (r: Rect, axis: 'x' | 'y') => lo(r, axis) + size(r, axis)
 
 /**
- * Те, кто стоит с ведомым в одном ряду — перекрывается с ним по другой оси.
- * Расстояние до узла, разъехавшегося поперёк, ничего не говорит ни о ритме,
- * ни о зазоре: мерить его значит мерить пустоту между разными рядами.
+ * Those standing in one row with the led node — overlapping it along the other
+ * axis. The distance to a node that has moved off sideways says nothing about the
+ * rhythm or the gap: measuring it means measuring the void between rows.
  */
 function rowOf(m: Rect, others: Rect[], axis: 'x' | 'y') {
 	const [mc0, mc1] = span(m, axis)
@@ -71,8 +71,8 @@ function rowOf(m: Rect, others: Rect[], axis: 'x' | 'y') {
 }
 
 /**
- * Ближайшие соседи по ряду до и после ведомого. Касание считается соседством:
- * допуск в полпикселя закрывает округление раскладки.
+ * The nearest neighbours in the row before and after the led node. Touching
+ * counts as adjacency: half a pixel of tolerance covers the layout's rounding.
  */
 function neighbours(m: Rect, row: Rect[], axis: 'x' | 'y') {
 	const before = row.filter((o) => hi(o, axis) <= lo(m, axis) + 0.5)
@@ -84,8 +84,8 @@ function neighbours(m: Rect, row: Rect[], axis: 'x' | 'y') {
 }
 
 /**
- * Метка зазора: линия поперёк оси замера с числом посередине. Подпись и делает
- * её меткой — по ней вид отличает замер от линии выравнивания.
+ * A gap label: a line across the measuring axis with a number in the middle. The
+ * caption makes it a label — by it the view tells a measure from an alignment line.
  */
 const gapGuide = (axis: 'x' | 'y', at: number, from: number, to: number): Guide => ({
 	axis: axis === 'x' ? 'y' : 'x',
@@ -96,16 +96,16 @@ const gapGuide = (axis: 'x' | 'y', at: number, from: number, to: number): Guide 
 })
 
 /**
- * Притяжение к сетке. Тянется начало прямоугольника, а не центр и не три
- * линии сразу: размеры узлов шагу не кратны, так что на сетку в любом случае
- * встаёт один край, — и пусть это будет тот, по которому узлы и равняют.
+ * Attraction to the grid. The rectangle's start is pulled, not its centre and not
+ * three lines at once: node sizes are not multiples of the step, so one edge ends
+ * up on the grid in any case — let it be the one the nodes are lined up by.
  */
 function toGrid(v: number, g: Grid): number {
 	const delta = Math.round(v / g.step) * g.step - v
 	return Math.abs(delta) <= g.tol ? delta : 0
 }
 
-/** Лучшее совпадение по одной оси: насколько подвинуть и к какой линии. */
+/** The best match along one axis: how far to move and to which line. */
 function along(moving: Rect, others: Rect[], tol: number, axis: 'x' | 'y') {
 	let best: { delta: number; at: number } | null = null
 	for (const o of others) {
@@ -113,16 +113,16 @@ function along(moving: Rect, others: Rect[], tol: number, axis: 'x' | 'y') {
 			for (const b of lines(o, axis)) {
 				const delta = b - a
 				if (Math.abs(delta) > tol) continue
-				// При равной близости выигрывает первая найденная: порядок узлов
-				// стабилен, поэтому и выбор не мигает между кадрами.
+				// At equal closeness the first one found wins: the node order is
+				// stable, so the choice does not flicker between frames.
 				if (!best || Math.abs(delta) < Math.abs(best.delta) - 1e-9) best = { delta, at: b }
 			}
 		}
 	}
 	if (!best) return null
 
-	// Линию рисуем через всех, кто на ней стоит, а не только через ближайшего:
-	// именно это и показывает, по чему выравнивание произошло.
+	// We draw the line through everyone standing on it, not only through the nearest:
+	// that is exactly what shows what the alignment happened by.
 	const moved: Rect =
 		axis === 'x' ? { ...moving, x: moving.x + best.delta } : { ...moving, y: moving.y + best.delta }
 	let from = span(moved, axis)[0]
@@ -137,25 +137,25 @@ function along(moving: Rect, others: Rect[], tol: number, axis: 'x' | 'y') {
 }
 
 /**
- * Равные интервалы. Два случая, и оба про ритм, а не про линию:
+ * Equal intervals. Two cases, and both about rhythm rather than a line:
  *
- * — узел ведут между двумя соседями: он встаёт так, чтобы зазор слева
- *   сравнялся с зазором справа;
- * — соседи есть только с одной стороны: узел подхватывает шаг, который эта
- *   пара уже задала, и встаёт за ней в ту же клетку.
+ * — a node is led between two neighbours: it stands so that the gap on the left
+ *   equals the gap on the right;
+ * — there are neighbours on one side only: the node picks up the step that pair
+ *   has already set, and stands behind it in the same cell.
  *
- * Считаются только те, кто стоит с ведомым в одном ряду: расстояние до узла,
- * разъехавшегося поперёк, ничего не говорит о ритме.
+ * Only those standing in one row with the led node count: the distance to a node
+ * that has moved off sideways says nothing about the rhythm.
  */
 function spacing(m: Rect, others: Rect[], tol: number, axis: 'x' | 'y'): Spacing | null {
 	const row = rowOf(m, others, axis)
 	if (row.length < 2) return null
 	const { left, right } = neighbours(m, row, axis)
 
-	// Обе метки идут по одной линии, иначе они не читаются как один замер.
-	// Линия эта — дальний край ведомого узла, а не его середина: по середине
-	// метка легла бы ровно на связь, которая в схеме слева направо идёт как
-	// раз там. Отступ от края добавляет вид: он должен быть экранным.
+	// Both labels go along one line, otherwise they do not read as one measure.
+	// That line is the led node's far edge, not its middle: along the middle the
+	// label would lie right on the edge, which in a left-to-right diagram runs
+	// exactly there. The inset from the edge is added by the view: it is screen-sized.
 	const mark = (from: number, to: number) => gapGuide(axis, span(m, axis)[1], from, to)
 
 	if (left && right) {
@@ -173,7 +173,7 @@ function spacing(m: Rect, others: Rect[], tol: number, axis: 'x' | 'y'): Spacing
 
 	const side = left ?? right
 	if (!side) return null
-	// Пару, задавшую шаг, ищем дальше по ряду — за ближайшим соседом.
+	// The pair that set the step is looked for further along the row, past the nearest.
 	const rest = row.filter((o) =>
 		left ? hi(o, axis) <= lo(side, axis) + 0.5 : lo(o, axis) >= hi(side, axis) - 0.5
 	)
@@ -196,21 +196,21 @@ function spacing(m: Rect, others: Rect[], tol: number, axis: 'x' | 'y'): Spacing
 }
 
 /**
- * Куда дотянуть узел и какие линии при этом показать.
+ * Where to pull the node and which lines to show while doing it.
  *
- * `tol` — в тех же единицах, что и прямоугольники. Вызывающая сторона делит
- * экранный допуск на масштаб: прилипание должно ощущаться одинаково и на
- * общем плане, и вблизи.
+ * `tol` is in the same units as the rectangles. The caller divides the screen
+ * tolerance by the zoom: snapping must feel the same both in a wide view and
+ * close up.
  */
 export function snap(moving: Rect, others: Rect[], tol: number, grid?: Grid | null): Snap {
 	const x = along(moving, others, tol, 'x')
 	const y = along(moving, others, tol, 'y')
-	// Интервал — подсказка второго ряда: по оси, где выравнивание нашло линию,
-	// решает оно. Иначе два прилипания тянули бы узел каждое в свою сторону.
+	// The interval is a second-rank hint: along the axis where alignment found a
+	// line, alignment decides. Or two snaps would pull the node each its own way.
 	const sx = x ? null : spacing(moving, others, tol, 'x')
 	const sy = y ? null : spacing(moving, others, tol, 'y')
-	// Сетка — третьим номером и по той же причине: ровно по соседу лучше, чем
-	// ровно по сетке. Линию она не рисует — точки холста и есть эта линия.
+	// The grid comes third and for the same reason: flush with a neighbour is better
+	// than flush with the grid. It draws no line — the canvas dots are that line.
 	const gx = grid && !x && !sx ? toGrid(moving.x, grid) : 0
 	const gy = grid && !y && !sy ? toGrid(moving.y, grid) : 0
 	return {
@@ -223,15 +223,15 @@ export function snap(moving: Rect, others: Rect[], tol: number, grid?: Grid | nu
 }
 
 /**
- * Замер: расстояния до ближайших соседей с четырёх сторон.
+ * A measurement: the distances to the nearest neighbours on four sides.
  *
- * Прилипание отвечает на вопрос «куда встать», замер — на вопрос «а где я
- * сейчас». Поэтому он ничего не двигает и ничего не ищет в допуске: берёт
- * соседей по ряду и по колонке и возвращает готовые метки зазоров — те же,
- * которыми показываются равные интервалы, потому что это то же самое знание.
+ * Snapping answers the question "where to stand", a measurement the question
+ * "where am I now". So it moves nothing and looks for nothing within a tolerance:
+ * it takes the neighbours in the row and the column and returns ready gap labels —
+ * the same ones equal intervals are shown with, because this is the same knowledge.
  *
- * Соседи вплотную (зазор меньше пикселя) метки не получают: мерить там нечего,
- * а линия нулевой длины на экране выглядит как мусор.
+ * Neighbours flush against us (a gap under a pixel) get no label: there is nothing
+ * to measure there, and a line of zero length looks like rubbish on screen.
  */
 export function measure(target: Rect, others: Rect[]): Guide[] {
 	const out: Guide[] = []

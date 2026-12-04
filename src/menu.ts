@@ -1,37 +1,37 @@
 /*
- * Одно выпадающее меню на всё приложение.
+ * One dropdown menu for the whole application.
  *
- * Меню нужно уже четырём местам — библиотеке документов, верхней панели,
- * панели выделения и правому клику, — а четыре похожих меню разойдутся
- * в мелочах быстрее, чем их успеют написать: одно закроется по Esc, другое
- * нет; одно подвернётся у края экрана, другое вылезет за него.
+ * A menu is already needed in four places — the document library, the top panel,
+ * the selection panel and the right click — and four similar menus will drift in
+ * details faster than they can be written: one closes on Esc, another does not;
+ * one tucks itself in at the screen edge, another runs past it.
  *
- * Поэтому меню здесь одно, и одно оно физически: открытым может быть ровно
- * одно окно — то же решение, что у Whimsical, где это отдельное состояние
- * `active-submenu`. Содержимое задаётся данными, а не разметкой: вызывающая
- * сторона описывает строки и получает обратно идентификатор выбранного.
- * Про команды, холст и документ меню не знает ничего.
+ * So there is one menu here, and it is one physically: exactly one window can be
+ * open — the same decision as in Whimsical, where this is a separate
+ * `active-submenu` state. The contents are given by data, not by markup: the
+ * caller describes the lines and gets back the identifier of the chosen one.
+ * About commands, the canvas and the document the menu knows nothing.
  */
 
 import { escapeHtml } from './inline.ts'
 import type { Rect, Size } from './types.ts'
 
-/** Строка меню. */
+/** A menu line. */
 export type MenuItem =
 	| {
 			kind: 'cmd'
 			id: string
 			title: string
-			/** Второй путь к тому же самому: шорткат или markdown-сокращение. */
+			/** A second path to the same thing: a shortcut or a markdown shorthand. */
 			hint?: string
-			/** Тумблер включён. */
+			/** The toggle is on. */
 			on?: boolean
 			danger?: boolean
-			/** Опасное действие подтверждается этой же строкой, текст — отсюда. */
+			/** A dangerous action is confirmed by this same line, the text from here. */
 			confirm?: string
 	  }
 	| {
-			/** Выбор одного из нескольких: рисуется сегментами в одну строку. */
+			/** A choice of one of several: drawn as segments in a single line. */
 			kind: 'pick'
 			id: string
 			title: string
@@ -40,9 +40,9 @@ export type MenuItem =
 	  }
 	| {
 			/**
-			 * Палитра значков: формы, цвета, выравнивания. Отдельный вид строки,
-			 * потому что выбирают их глазами, а не по названию, — списком из
-			 * одиннадцати подписей никто не пользуется.
+			 * A palette of marks: shapes, colours, alignments. A separate kind of line,
+			 * because they are chosen by eye rather than by name — a list of eleven
+			 * labels is of no use to anyone.
 			 */
 			kind: 'grid'
 			id: string
@@ -54,28 +54,28 @@ export type MenuItem =
 
 export interface MenuPick {
 	id: string
-	/** У строки-выбора — что выбрали. */
+	/** For a choice line — what was chosen. */
 	value?: string
 }
 
-/** Зазор между якорем и меню и отступ от края экрана. */
+/** The gap between the anchor and the menu, and the inset from the screen edge. */
 const GAP = 4
 const EDGE = 8
 
 /**
- * Куда поставить меню: под якорем, если влезает, над ним, если внизу места
- * нет, и в любом случае не за краем экрана.
+ * Where to put the menu: under the anchor if it fits, above it if there is no
+ * room below, and in any case not past the screen edge.
  *
- * Счёт отдельно от DOM, потому что ошибаются тут именно в арифметике: меню
- * у нижней кнопки уезжает за экран, а у правой — за правый край, и поймать
- * это глазами можно только на том размере окна, на котором смотрели.
+ * Counted apart from the DOM, because the mistakes here are arithmetic ones: the
+ * menu of a bottom button runs off the screen, that of a right one past the right
+ * edge, and by eye that is caught only at the window size you happened to use.
  */
 export function place(anchor: Rect, menu: Size, screen: Size, gap = GAP): { x: number; y: number } {
 	const x = Math.max(EDGE, Math.min(anchor.x, screen.w - menu.w - EDGE))
 	const below = anchor.y + anchor.h + gap
 	const above = anchor.y - menu.h - gap
-	// Низ предпочтительнее: меню раскрывается от кнопки вниз, как ожидают.
-	// Верх — только когда внизу не помещается целиком.
+	// The bottom is preferred: the menu opens downwards from the button, as expected.
+	// The top — only when it does not fit below in full.
 	const y =
 		below + menu.h <= screen.h - EDGE
 			? below
@@ -90,9 +90,9 @@ let items: MenuItem[] = []
 let onPick: ((p: MenuPick) => void) | null = null
 let anchorEl: Element | null = null
 /**
- * Якорь, по которому меню только что закрылось. Нажатие мимо закрывает меню
- * раньше, чем до кнопки дойдёт клик, — без этой памяти повторное нажатие
- * по той же кнопке открывало бы меню заново вместо того, чтобы гасить его.
+ * The anchor the menu has just closed from. A press outside closes the menu
+ * before the click reaches the button — without this memory, pressing the same
+ * button again would reopen the menu instead of putting it out.
  */
 let justClosed: Element | null = null
 
@@ -102,15 +102,15 @@ function ensure(): HTMLElement {
 	if (el) return el
 	const box = document.createElement('div')
 	box.className = 'mm-menu'
-	// Внутрь приложения, а не в body: шкура живёт классом на `#app`, и меню
-	// за его пределами осталось бы без цветов.
+	// Inside the application, not into body: the skin lives as a class on `#app`, and
+	// a menu outside it would be left with no colours.
 	box.tabIndex = -1
 	;(document.getElementById('app') ?? document.body).appendChild(box)
 	box.addEventListener('click', onClick)
 	document.addEventListener('pointerdown', onOutside, true)
 	window.addEventListener('keydown', onKey, true)
-	// Меню стоит в экранных координатах: после смены размеров окна оно
-	// указывало бы не на свою кнопку.
+	// The menu stands in screen coordinates: after the window is resized it would
+	// point at something other than its own button.
 	window.addEventListener('resize', () => closeMenu())
 	el = box
 	return box
@@ -120,7 +120,7 @@ export function menuOpen(): boolean {
 	return !!el?.classList.contains('on')
 }
 
-/** Открыть меню у кнопки (или у прямоугольника — для правого клика). */
+/** Open a menu at a button (or at a rectangle — for a right click). */
 export function openMenu(anchor: Element | Rect, list: MenuItem[], pick: (p: MenuPick) => void) {
 	const box = ensure()
 	if (anchor instanceof Element && justClosed === anchor) return
@@ -134,8 +134,8 @@ export function openMenu(anchor: Element | Rect, list: MenuItem[], pick: (p: Men
 	const p = place(r, { w: m.width, h: m.height }, { w: window.innerWidth, h: window.innerHeight })
 	box.style.left = `${p.x}px`
 	box.style.top = `${p.y}px`
-	// Фокус на само окно, а не на первую строку: подсвечивать первую строку
-	// при открытии мышью не за что. Стрелка перейдёт на неё сама.
+	// Focus on the window itself, not on the first line: there is nothing to
+	// highlight the first line for when it was opened with a mouse. An arrow will.
 	box.focus()
 }
 
@@ -152,7 +152,7 @@ function row(it: MenuItem, i: number): string {
 	if (it.kind === 'rule') return '<hr>'
 	if (it.kind === 'head') return `<div class="mm-menu-head">${escapeHtml(it.title)}</div>`
 	if (it.kind === 'grid') {
-		// Значки — наша же разметка из таблиц форм и выравниваний, не чужой ввод.
+		// Marks are our own markup from the shape and alignment tables, not foreign input.
 		const cells = it.options
 			.map(
 				(o) =>
@@ -170,8 +170,8 @@ function row(it: MenuItem, i: number): string {
 			.join('')
 		return `<div class="mm-menu-row"><span>${escapeHtml(it.title)}</span><span class="mm-menu-seg">${opts}</span></div>`
 	}
-	// Галочка и шорткат делят одну колонку справа: у тумблеров шортката почти
-	// не бывает, а когда бывает — помещаются оба.
+	// A checkmark and a shortcut share one column on the right: toggles almost never
+	// have a shortcut, and when they do — both fit.
 	const hint = [it.on ? '✓' : '', it.hint ?? ''].filter(Boolean).join(' ')
 	return (
 		`<button data-i="${i}"${it.danger ? ' class="danger"' : ''}>${escapeHtml(it.title)}` +
@@ -186,16 +186,16 @@ function onClick(e: MouseEvent) {
 	const it = items[Number(btn.dataset.i)]
 	if (!it || it.kind === 'head' || it.kind === 'rule') return
 	if (it.kind === 'cmd' && it.confirm && !btn.classList.contains('armed')) {
-		// Подтверждение той же строкой: окно браузера на телефоне закрывает
-		// пол-экрана, и отменить его уже нельзя.
+		// Confirmation by the same line: the browser's own window covers half the
+		// screen on a phone, and it can no longer be dismissed.
 		btn.classList.add('armed')
 		btn.textContent = it.confirm
 		return
 	}
 	const pick: MenuPick = { id: it.id, value: btn.dataset.v }
 	const cb = onPick
-	// Сначала закрываемся, потом зовём: обработчик вправе открыть следующее
-	// меню, и закрытие после вызова погасило бы как раз его.
+	// First we close, then we call: the handler is free to open the next menu, and
+	// closing after the call would put out exactly that one.
 	closeMenu()
 	cb?.(pick)
 }
@@ -211,8 +211,8 @@ function onOutside(e: PointerEvent) {
 
 function onKey(e: KeyboardEvent) {
 	if (!menuOpen() || !el) return
-	// Пока меню открыто, клавиши принадлежат ему: иначе стрелка уедет в холст
-	// и переставит выделение под открытым меню, а ⌫ удалит узел.
+	// While the menu is open, the keys belong to it: otherwise an arrow would go
+	// into the canvas and move the selection under the open menu, and ⌫ delete a node.
 	e.stopPropagation()
 	const btns = [...el.querySelectorAll('button')] as HTMLButtonElement[]
 	const i = btns.indexOf(document.activeElement as HTMLButtonElement)
@@ -228,5 +228,5 @@ function onKey(e: KeyboardEvent) {
 		e.preventDefault()
 		btns[i < 0 ? btns.length - 1 : (i - 1 + btns.length) % btns.length]!.focus()
 	}
-	// Enter и пробел нажимают кнопку сами — своего кода им не нужно.
+	// Enter and space press the button themselves — they need no code of their own.
 }

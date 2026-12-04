@@ -1,21 +1,21 @@
 /*
- * Украшения блока на холсте.
+ * A block's decorations on the canvas.
  *
- * Раскладка каждого типа диаграммы считает украшения в своих координатах,
- * от нуля, — так проще и так они проверяются по отдельности. На холсте блоки
- * стоят друг под другом, поэтому перед отрисовкой всё украшение целиком
- * сдвигается на место блока. Здесь только это смещение: единственное место,
- * где перечислены все виды украшений и то, какие числа в каждом из них
- * означают точку.
+ * The layout of every diagram type computes its decorations in its own
+ * coordinates, from zero — that is simpler and that way they are checked
+ * separately. On the canvas the blocks stand one under another, so before drawing
+ * the whole decoration is shifted to the block's place. Only that shift is here:
+ * the single place where all the kinds of decoration are listed together with
+ * which numbers mean a point in each of them.
  *
- * Отдельным файлом — потому что до этого путь (кривая настроения у journey)
- * сдвигался не как остальные, а трансформом при отрисовке: два механизма для
- * одного, и ни один из них не был проверен числами. Теперь механизм один.
+ * A file of its own — because until now one path (journey's mood curve) was
+ * shifted not like the rest but by a transform while drawing: two mechanisms for
+ * one thing, and neither of them checked with numbers. Now the mechanism is one.
  */
 
 import type { Deco } from '../types.ts'
 
-/** Сдвигает украшения блока на его место на холсте. Правит их на месте. */
+/** Shifts a block's decorations to its place on the canvas. Edits them in place. */
 export function shiftDeco(deco: Deco[], dx: number, dy: number) {
 	for (const d of deco) {
 		if (d.kind === 'vline') {
@@ -27,14 +27,14 @@ export function shiftDeco(deco: Deco[], dx: number, dy: number) {
 			d.x1 += dx
 			d.x2 += dx
 		} else if (d.kind === 'path') {
-			// Путь задан точками, а не готовой строкой `d`, ровно для этого.
+			// The path is given by points rather than a ready `d` string, exactly for this.
 			for (const p of d.pts) {
 				p.x += dx
 				p.y += dy
 			}
 		} else {
-			// Полоса, рамка, подпись и точка: у всех левый верхний угол или
-			// сама точка лежат в `x`/`y`, а размеры от смещения не зависят.
+			// A band, a frame, a caption and a point: all of them have their top left
+			// corner or the point itself in `x`/`y`, and sizes do not depend on the shift.
 			d.x += dx
 			d.y += dy
 		}

@@ -1,19 +1,19 @@
 /**
- * Палитра узлов и веток.
+ * The palette of nodes and branches.
  *
- * Делится надвое по одному признаку — попадает ли цвет в файл.
+ * It splits in two by one sign — whether the colour gets into the file.
  *
- * Цвет узла схемы попадает: он пишется директивой mermaid
- * `style n1 fill:…,stroke:…` и должен выглядеть прилично и на светлой бумаге,
- * и на тёмной. Один цвет не может дать 3:1 против обеих, поэтому заливка
- * задаётся с прозрачностью (смешивается с той бумагой, что под ней),
- * а обводка идёт в полную силу — она читается на фоне собственной заливки.
+ * A diagram node's colour does: it is written as the mermaid directive
+ * `style n1 fill:…,stroke:…` and must look decent on light paper and on dark
+ * alike. One colour cannot give 3:1 against both, so the fill is set with
+ * transparency (it mixes with whatever paper is underneath), while the stroke
+ * goes at full strength — it reads against its own fill.
  *
- * Цвет ветки карты в файл не попадает: он выводится из номера ветки. Значит,
- * его можно держать разным для светлой и тёмной шкуры — что и сделано, иначе
- * средние тона провалились бы по контрасту сразу на обеих.
+ * A map branch's colour does not get into the file: it follows from the branch
+ * number. So it can be kept different for the light and the dark skin — which is
+ * what is done, otherwise the mid tones would fail contrast on both at once.
  *
- * Тона взяты из палитры серий diagram-design: приглушённые, редакторские.
+ * The tones are taken from the diagram-design series palette: muted, editorial.
  */
 
 export type Skin = 'dark' | 'light'
@@ -24,15 +24,15 @@ export interface Swatch {
 }
 
 /**
- * Бумага стикера: к заливке и тону добавляются чернила. Отдельным типом,
- * а не третьим полем в `Swatch`: у цвета узла схемы чернил нет — там текст
- * лежит на бумаге холста, а не на заливке.
+ * A sticky's paper: ink is added to the fill and the tone. As a separate type,
+ * not as a third field in `Swatch`: a diagram node's colour has no ink — there
+ * the text lies on the canvas's paper, not on the fill.
  */
 export interface Paper extends Swatch {
 	ink: string
 }
 
-/** Заливка с прозрачностью 0x33 ≈ 20% — в пределах 0.18–0.22 из гайда. */
+/** A fill with transparency 0x33 ≈ 20% — within the guide's 0.18–0.22. */
 const tint = (hex: string): Swatch => ({ fill: `${hex}33`, stroke: hex })
 
 export const PALETTE: Record<string, Swatch> = {
@@ -50,7 +50,7 @@ export const PALETTE: Record<string, Swatch> = {
 
 export const PALETTE_NAMES = Object.keys(PALETTE)
 
-/** Имя цвета или произвольный `#rrggbb` → конкретные значения. */
+/** A colour name or an arbitrary `#rrggbb` → concrete values. */
 export function swatchOf(color: string | undefined): Swatch | null {
 	if (!color) return null
 	const named = PALETTE[color]
@@ -61,7 +61,7 @@ export function swatchOf(color: string | undefined): Swatch | null {
 
 const norm = (h: string) => h.trim().toLowerCase()
 
-/** Обратное сопоставление: обводка из файла → имя цвета, если это наш. */
+/** The reverse match: a stroke from the file → a colour name, if it is ours. */
 export function colorFromFill(fill: string, stroke?: string): string {
 	const probe = norm(stroke ?? fill).slice(0, 7)
 	for (const [name, sw] of Object.entries(PALETTE)) {
@@ -71,9 +71,9 @@ export function colorFromFill(fill: string, stroke?: string): string {
 }
 
 /**
- * Цвета веток: по кругу от номера ветки первого уровня, поддерево наследует.
- * Два набора, потому что ветка — это голая линия на бумаге, и 3:1 против
- * светлой и тёмной одновременно один тон не даёт.
+ * Branch colours: around the circle from the first-level branch number, a subtree
+ * inherits. Two sets, because a branch is a bare line on paper, and one tone does
+ * not give 3:1 against light and dark at the same time.
  */
 const BRANCHES: Record<Skin, string[]> = {
 	dark: ['#7fa9d8', '#c98bbd', '#d9a05b', '#6fbdb4', '#cfc06a', '#d98f72', '#a99ad6', '#8fbd7f'],
@@ -85,60 +85,60 @@ export const branchColor = (i: number, skin: Skin = 'dark') => {
 	return list[((i % list.length) + list.length) % list.length]!
 }
 
-/** Толщина ветки убывает с глубиной — так читается иерархия. */
+/** A branch's thickness falls off with depth — that is how hierarchy reads. */
 export const branchWidth = (depth: number) => Math.max(2, 9 - (depth - 1) * 2.4)
 
 /**
- * Толщина ветки в `classic` — вдвое с лишним тоньше: 4, 2.5, 1.75, 1.4.
+ * A branch's thickness in `classic` — more than twice as thin: 4, 2.5, 1.75, 1.4.
  *
- * Тоньше не из вкуса: в «ветках» это линия МЕЖДУ узлами, а в classic она же
- * проходит под подписью, и прежние девять пикселей читались бы как заливка,
- * а не как ветка. Формула взята у markmap, где она проверена годами.
+ * Thinner not out of taste: in "branches" this is the line BETWEEN nodes, while
+ * in classic the same line runs under the label, and the former nine pixels would
+ * read as a fill. The formula comes from markmap, where years have proven it.
  */
 export const classicWidth = (depth: number) => 1 + 3 / 2 ** depth
 
 /*
- * Стикер: лист цветной бумаги, а не подложка под текстом.
+ * A sticky: a sheet of coloured paper, not a backing under the text.
  *
- * Везде у нас тон идёт 20-процентной заливкой по бумаге, но стикер лежит
- * НА холсте, и бледной карточкой он читаться перестаёт. Поэтому заливка
- * у него сплошная, а буквы светлые — как у Whimsical (docs/sticky-whimsical.md,
- * раздел 2). Кромка при этом не нужна: сплошной тон сам себе край.
+ * Everywhere else our tone goes as a 20-percent fill over the paper, but a sticky
+ * lies ON the canvas, and as a pale card it stops reading. So its fill is solid
+ * and the letters are light — as in Whimsical (docs/sticky-whimsical.md,
+ * section 2). No edge is needed then: a solid tone is its own border.
  *
- * Тон в полную силу взять всё равно нельзя: против светлых чернил десять
- * наших тонов дают от 2,9 до 5,6, то есть половина не проходит 4,5. Мид-тон
- * и не должен: он ровно посередине. Поэтому тон не берётся как есть,
- * а приводится к одной светлоте — умножается на долю, при которой контраст
- * с чернилами ровно 4,5. Доля своя у каждого тона: мустард темнеет, слейт
- * светлеет. Выходит семейство, где все десять бумаг одинаково держат букву
- * и различаются только тоном; у них палитра доски устроена так же — `oklch`
- * с одной светлотой на всю тему и разной насыщенностью.
+ * The tone still cannot be taken at full strength: against light ink our ten
+ * tones give from 2.9 to 5.6, that is, half of them do not pass 4.5. Nor should
+ * the mid tone: it is exactly in the middle. So the tone is not taken as it is
+ * but brought to one lightness — multiplied by the fraction at which the contrast
+ * with the ink is exactly 4.5. Every tone has its own fraction: mustard darkens,
+ * slate lightens. The result is a family where all ten papers hold a letter
+ * equally and differ only in tone; their board palette is built the same way —
+ * `oklch` with one lightness for the whole theme and different saturations.
  *
- * Бумага и чернила одни на обе шкуры, и это решено числами, а не вкусом.
- * У них набор зависит от темы (светлая 60 % светлоты, тёмная 50 %), но
- * причина в их холсте: он почти чёрный, и лист в полную светлоту на нём
- * светится. Наш тёмный холст — `#2d3142`, заметно светлее. Бумага, взятая
- * на 4,5 против букв, даёт 4,5 против светлого холста и 2,6 против тёмного,
- * то есть видна на обоих. Затемнить её «как у них» значит утопить в тёмном
- * холсте (1,7), а осветлить — потерять букву. Выбора между шкурами тут нет.
+ * The paper and the ink are one for both skins, and that is decided by numbers,
+ * not by taste. Theirs depends on the theme (light 60 % lightness, dark 50 %),
+ * but the reason is their canvas: it is almost black, and a sheet at full
+ * lightness glows on it. Our dark canvas is `#2d3142`, noticeably lighter. Paper
+ * taken at 4.5 against the letters gives 4.5 against the light canvas and 2.6
+ * against the dark one, so it is visible on both. Darkening it "as theirs" drowns
+ * it in the dark canvas (1.7), lightening it loses the letter. No choice here.
  */
 
 /**
- * Чернила стикера: тот же светлый тон, что `--ink` тёмной шкуры. Светлые
- * в обеих шкурах, потому что бумага в обеих одна и та же.
+ * A sticky's ink: the same light tone as the dark skin's `--ink`. Light in both
+ * skins, because the paper is one and the same in both.
  */
 export const STICKY_INK = '#f5f5f5'
 
-/** Контраст бумаги с чернилами: порог текста из системы, ровно по нему. */
+/** The paper's contrast with the ink: the system's text threshold, exactly. */
 export const STICKY_CONTRAST = 4.5
 
-/** Цвет стикера, которому его не назначили. */
+/** The colour of a sticky that was never given one. */
 export const STICKY_DEFAULT = 'mustard'
 
 const rgb = (hex: string) => [0, 1, 2].map((i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16))
 const toHex = (v: number[]) => `#${v.map((c) => c.toString(16).padStart(2, '0')).join('')}`
 
-/** Относительная яркость по WCAG — та же формула, что в проверке контраста. */
+/** Relative luminance by WCAG — the same formula as in the contrast check. */
 function lum(v: number[]): number {
 	const c = v.map((x) => {
 		const s = x / 255
@@ -154,19 +154,19 @@ function contrast(a: number[], b: number[]): number {
 }
 
 /**
- * Бумага стикера: тон, умноженный на долю, при которой контраст с чернилами
- * ровно `STICKY_CONTRAST`.
+ * A sticky's paper: the tone multiplied by the fraction at which the contrast
+ * with the ink is exactly `STICKY_CONTRAST`.
  *
- * Долю ищем делением отрезка: обратить формулу яркости — сумму трёх степеней
- * 2,4 — алгеброй нельзя, а двадцати четырёх делений хватает с запасом.
- * Контраст проверяется у уже ОКРУГЛЁННОЙ бумаги, иначе округление до байта
- * уводило бы готовый цвет на сотую ниже порога, и проверке пришлось бы
- * прощать эту сотую.
+ * The fraction is found by bisection: inverting the luminance formula — a sum of
+ * three powers of 2.4 — is not possible with algebra, and twenty-four bisections
+ * are more than enough. The contrast is checked on paper that is ALREADY ROUNDED,
+ * otherwise rounding to a byte would take the finished colour a hundredth below
+ * the threshold, and the check would have to forgive that hundredth.
  *
- * Сверху долю ограничивает 255: умножать канал дальше некуда. Если упёрлись
- * в предел, бумага осталась темнее нужной — то есть контраст только ВЫШЕ
- * порога. Поэтому порог держится для любого цвета, а не только для наших
- * десяти: `color=#ffffff` станет серым, `#000000` останется чёрным.
+ * From above the fraction is limited by 255: there is nowhere further to multiply
+ * a channel. If the limit was reached, the paper stayed darker than needed — that
+ * is, the contrast is only ABOVE the threshold. So the threshold holds for any
+ * colour, not only our ten: `color=#ffffff` becomes grey, `#000000` stays black.
  */
 function stickyPaper(hex: string): string {
 	const tone = rgb(hex)
@@ -182,7 +182,7 @@ function stickyPaper(hex: string): string {
 	return toHex(at(lo))
 }
 
-/** Бумага стикера, его тон и чернила, которые на этой бумаге читаются. */
+/** A sticky's paper, its tone and the ink that reads on that paper. */
 export function stickySwatch(color: string | undefined): Paper {
 	const sw = swatchOf(color) ?? PALETTE[STICKY_DEFAULT]!
 	const hex = sw.stroke.slice(0, 7)

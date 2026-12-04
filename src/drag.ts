@@ -1,79 +1,79 @@
 /*
- * Решения жестов.
+ * Gesture decisions.
  *
- * Перетаскиваний в приложении шестнадцать видов, и живут они в `app.ts`:
- * обработчик `pointermove` — плоская череда `if (drag.kind === …) return`,
- * где каждая ветка двигает узел, полосу, точку изгиба или камеру. Двигать —
- * дело исполнения, и оно остаётся там: без DOM, холста и камеры эти ветки
- * ничего не значат.
+ * There are sixteen kinds of drag in the application, and they live in `app.ts`:
+ * the `pointermove` handler is a flat run of `if (drag.kind === …) return`, where
+ * every branch moves a node, a bar, a bend point or the camera. Moving is a
+ * matter of execution, and it stays there: without the DOM, the canvas and the
+ * camera those branches mean nothing.
  *
- * А вот решения внутри них ни DOM, ни камеры не требуют. «Клик это или
- * перенос», «какой жест начинает нажатие вот здесь», «куда ляжет узел
- * карты», «какая ячейка под точкой», «на сколько суток сдвинули полосу» —
- * это правила, которые можно записать числами и проверить числами. Здесь
- * они и записаны, по одному на функцию, как в `rail.ts` и `panel.ts`.
+ * The decisions inside them, though, need neither the DOM nor the camera. "Is
+ * this a click or a drag", "which gesture does a press right here begin", "where
+ * will a map node land", "which cell is under the point", "by how many days was
+ * the bar moved" — these are rules that can be written in numbers and checked
+ * with numbers. Here they are, one per function, as in `rail.ts` and `panel.ts`.
  *
- * Отсюда и граница: сюда не попадает ничего, что знает про `view`, `doc`
- * или событие мыши. На входе — числа и прямоугольники, на выходе — решение.
+ * Hence the border: nothing that knows about `view`, `doc` or a mouse event gets
+ * in here. In come numbers and rectangles, out comes a decision.
  */
 
 import { TOUCH_SLOP, type Pt } from './gesture.ts'
 import type { BlockKind, Cell } from './types.ts'
 
 /**
- * Нажатие ушло дальше порога — значит, это перенос, а не клик.
+ * The press went past the threshold — so this is a drag, not a click.
  *
- * Сумма отклонений, а не расстояние: по диагонали порог срабатывает чуть
- * раньше, и это ровно то, что нужно. Палец идёт не по прямой, и на диагонали
- * настоящее расстояние набегает медленнее, чем человеку кажется.
+ * The sum of the deviations, not the distance: on a diagonal the threshold trips
+ * a little earlier, and that is exactly right. A finger does not go in a straight
+ * line, and on a diagonal the real distance builds up slower than it feels.
  */
 export const past = (from: Pt, to: Pt, slop: number) =>
 	Math.abs(to.x - from.x) + Math.abs(to.y - from.y) >= slop
 
-/** Порог протяжки для мыши: она не дрожит, и клик у неё точный. */
+/** The drag threshold for a mouse: it does not shake, and its click is exact. */
 export const MOUSE_SLOP = 5
 
 /**
- * Порог протяжки по мелким кнопкам холста: «плюсам» на кромке узла, точкам
- * изгиба связи, хваталкам сообщений.
+ * The drag threshold on the canvas's small buttons: the "pluses" at a node's
+ * edge, an edge's bend points, the grips of messages.
  *
- * Вдвое с лишним больше обычного пальцевого — у tldraw 25 против 6, с
- * комментарием в коде, что с панели на телефоне протягивают случайно. У нас
- * причина та же, только острее: «плюс» у карты и у листка протяжкой не делает
- * ничего, связь рисуется только в схеме. Палец, уехавший на «плюсе» на
- * пятнадцать пикселей, терял нажатие целиком — узел не появлялся, и человек
- * жал второй раз.
+ * More than twice the ordinary finger one — tldraw has 25 against 6, with a
+ * comment in the code that on a phone people drag off the panel by accident. Ours
+ * is the same reason, only sharper: on a map and on a sticky the "plus" does
+ * nothing when dragged, an edge is drawn only in a diagram. A finger that slid
+ * fifteen pixels on a "plus" lost the press entirely — no node appeared, and the
+ * person pressed a second time.
  */
 export const BUTTON_SLOP = 25
 
 /**
- * Какой порог взять этому нажатию. Пальцу больше, чем мыши; пальцу на мелкой
- * кнопке — больше, чем пальцу на холсте. Мыши хватает одного числа: по кнопке
- * она не съезжает, а если съехала — человек и правда повёл.
+ * Which threshold this press takes. A finger gets more than a mouse; a finger on
+ * a small button more than a finger on the canvas. One number is enough for a
+ * mouse: it does not slide off a button, and if it did — the person did move it.
  */
 export const dragSlop = (touch: boolean, button = false) =>
 	touch ? (button ? BUTTON_SLOP : TOUCH_SLOP) : MOUSE_SLOP
 
-/** Что начинает нажатие на узле. `null` — ничего: такой узел не тянут. */
+/** What a press on a node begins. `null` — nothing: such a node is not dragged. */
 export type Grab = 'sticky' | 'card' | 'bar' | 'barResize' | 'reorder' | 'move' | null
 
 export interface Grabbed {
 	kind: BlockKind
-	/** Дорожки — это схема, но карточки в ней раскладывает доска. */
+	/** Lanes are a diagram, but the cards in them are laid out by a board. */
 	swimlane?: boolean
-	/** У узла карты есть родитель: корень по дереву не переставляют. */
+	/** A map node has a parent: a root is not re-parented in the tree. */
 	hasParent?: boolean
-	/** Схвачено за правый край полосы Ганта — её растягивают, а не везут. */
+	/** Grabbed by the right edge of a Gantt bar — it is stretched, not carried. */
 	atRightEdge?: boolean
 }
 
 /**
- * Какой жест начинается, зависит от того, что вид блока вообще позволяет
- * менять. У стикера есть место на холсте — он единственный, кто двигается
- * целым листом. У доски есть ячейки — карточка меняет ячейку, а не
- * координату. У Ганта есть время — полоса едет по нему и растягивается.
- * У карты есть дерево — узел меняет родителя. У схемы есть координаты —
- * узел едет, куда положили. Корню карты менять нечего: он один.
+ * Which gesture begins depends on what the kind of block allows changing at all.
+ * A sticky has a place on the canvas — it is the only one that moves as a whole
+ * sheet. A board has cells — a card changes its cell, not its coordinate. A Gantt
+ * chart has time — a bar travels along it and stretches. A map has a tree — a node
+ * changes its parent. A diagram has coordinates — a node goes where it was put.
+ * A map's root has nothing to change: it is alone.
  */
 export function grabKind(g: Grabbed): Grab {
 	if (g.kind === 'sticky') return 'sticky'
@@ -85,14 +85,14 @@ export function grabKind(g: Grabbed): Grab {
 }
 
 /**
- * Куда встанет перетаскиваемый узел карты.
+ * Where a dragged map node will stand.
  *
- * Правило взято у Whimsical: верхняя и нижняя трети узла означают «стать
- * соседом до/после», середина — «стать ребёнком». Выше узла доля
- * отрицательная, ниже — больше единицы, и оба случая сами попадают
- * в «перед» и «после». У корня соседа быть не может: «перед корнем»
- * означало бы второй корень, поэтому над ним любая зона читается
- * как «ребёнок».
+ * The rule is taken from Whimsical: the upper and lower thirds of a node mean
+ * "become the sibling before/after", the middle means "become a child". Above
+ * the node the fraction is negative, below it greater than one, and both cases
+ * fall into "before" and "after" by themselves. A root cannot have a sibling:
+ * "before the root" would mean a second root, so above it any zone reads as
+ * "a child".
  */
 export type DropMode = 'child' | 'before' | 'after'
 
@@ -103,9 +103,9 @@ export function dropMode(target: { y: number; h: number; hasParent: boolean }, w
 }
 
 /**
- * Ячейка доски под мировой точкой. Ячейки не перекрываются, поэтому первая
- * подходящая и есть ответ; мимо всех — это «никуда», и карточка останется
- * там, где была.
+ * The board cell under a world point. Cells do not overlap, so the first one that
+ * fits is the answer; past them all means "nowhere", and the card stays where it
+ * was.
  */
 export function cellAt(cells: Cell[], wx: number, wy: number): Cell | null {
 	for (const c of cells) {
@@ -115,25 +115,25 @@ export function cellAt(cells: Cell[], wx: number, wy: number): Cell | null {
 }
 
 /**
- * Какой по счёту в ячейке станет отпущенная карточка: столько соседей, чья
- * середина выше точки. Считается по серединам, а не по верхним краям, чтобы
- * карточка вставала туда, куда её видно отпущенной, а не на полкарточки выше.
+ * Which place in the cell a dropped card takes: as many as the neighbours whose
+ * middle is above the point. Counted by middles, not by top edges, so that a card
+ * lands where it is seen when dropped, not half a card higher.
  */
 export const cardSlot = (peers: { y: number; h: number }[], wy: number) =>
 	peers.filter((p) => p.y + p.h / 2 < wy).length
 
-/** На сколько суток сдвинули полосу Ганта: шаг жеста — день, не пиксель. */
+/** By how many days a Gantt bar moved: the gesture's step is a day, not a pixel. */
 export const barDays = (x0: number, x: number, pxDay: number) => Math.round((x - x0) / (pxDay || 1))
 
 /**
- * Новый конец полосы при растяжке. Короче суток полосы не бывает: полоса
- * нулевой длины неотличима от вехи, а веха — это другое дело, и ставят её
- * не мышью.
+ * The bar's new end when stretched. A bar is never shorter than a day: a bar of
+ * zero length is indistinguishable from a milestone, and a milestone is another
+ * matter, not set with a mouse.
  */
 export const barEnd = (start: number, end: number, days: number, day: number) =>
 	Math.max(start + day, end + days * day)
 
-/** Рамка выделения по двум точкам: тянуть можно в любую сторону. */
+/** A selection frame from two points: it can be dragged in any direction. */
 export function marquee(a: Pt, b: Pt) {
 	return {
 		x: Math.min(a.x, b.x),

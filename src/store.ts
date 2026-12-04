@@ -1,22 +1,22 @@
 /*
- * Библиотека документов: что открыто, что лежит рядом и как это сгруппировано.
+ * The document library: what is open, what lies nearby and how it is grouped.
  *
- * Текст документа — по-прежнему markdown и по-прежнему источник правды.
- * Хранилище добавляет к нему ровно две вещи, которых в тексте быть не может:
- * список документов и проекты, по которым они разложены. Это та же граница,
- * что уже проведена для шкуры и свёрнутых веток, — состояние приложения
- * живёт отдельно от содержания файла.
+ * A document's text is still markdown and still the source of truth. The storage
+ * adds exactly two things to it that cannot be in the text: the list of documents
+ * and the projects they are laid out in. This is the same border already drawn
+ * for the skin and the folded branches — the application's state lives apart from
+ * the file's content.
  *
- * Заголовок документа не хранится, а выводится из первой строки-заголовка:
- * иначе он разъехался бы с текстом при первой же правке. В индексе лежит
- * его копия — чтобы нарисовать список, не разбирая каждый документ.
+ * A document's title is not stored but derived from the first heading line:
+ * otherwise it would drift apart from the text on the very first edit. The index
+ * holds a copy of it — to draw the list without parsing every document.
  */
 
 export interface DocMeta {
 	id: string
-	/** Копия заголовка из текста; пересчитывается при каждой записи. */
+	/** A copy of the title from the text; recomputed on every write. */
 	title: string
-	/** Проект, в котором лежит документ; null — «Без проекта». */
+	/** The project the document lies in; null — "No project". */
 	project: string | null
 	updated: number
 }
@@ -33,7 +33,7 @@ export interface Lib {
 	current: string | null
 }
 
-/** Минимум от localStorage — ровно то, что нужно, и что легко подменить в тесте. */
+/** The minimum of localStorage — just what is needed, and easy to fake in a test. */
 export interface StorageLike {
 	getItem(key: string): string | null
 	setItem(key: string, value: string): void
@@ -51,7 +51,7 @@ const docKey = (id: string) => `mm-doc-${id}`
 let seq = 0
 const freshId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`
 
-/** Заголовок документа: первый markdown-заголовок, иначе первая живая строка. */
+/** A document's title: the first markdown heading, else the first live line. */
 export function titleOf(md: string): string {
 	const lines = md.split('\n')
 	for (const line of lines) {
@@ -62,13 +62,13 @@ export function titleOf(md: string): string {
 		const t = line.trim().replace(/^[-*+][ \t]+/, '')
 		if (t) return t.length > 60 ? `${t.slice(0, 60)}…` : t
 	}
-	return 'Без названия'
+	return 'Untitled'
 }
 
 /**
- * Переименование правит сам текст, а не метку рядом с ним. Иначе список
- * показывал бы одно, а документ начинался с другого — и неясно, что из этого
- * правда.
+ * Renaming edits the text itself, not a label beside it. Otherwise the list would
+ * show one thing while the document started with another — and it would be
+ * unclear which of them is the truth.
  */
 export function retitle(md: string, title: string): string {
 	const lines = md.split('\n')
@@ -81,18 +81,18 @@ export function retitle(md: string, title: string): string {
 export class Store {
 	lib: Lib
 	/**
-	 * Зовётся, когда библиотека перестала записываться. Поле, а не параметр
-	 * конструктора: хранилище поднимается первым, раньше панели, в которой
-	 * показывают сообщение, — и на первом запуске уже пишет в него пример.
-	 * Поэтому приложение сначала спрашивает `live`, а потом подписывается.
+	 * Called when the library has stopped being written. A field, not a constructor
+	 * parameter: the storage comes up first, before the panel the message is shown
+	 * in — and on the first run it already writes the example into it. So the
+	 * application asks `live` first and subscribes afterwards.
 	 */
 	onStuck: (() => void) | null = null
-	/* Поле объявлено отдельно: node запускает .ts срезанием типов, а параметр
-	   конструктора с модификатором — это уже не типы, а генерация кода. */
+	/* The field is declared separately: node runs .ts by stripping types, and a
+	   constructor parameter with a modifier is no longer types but code generation. */
 	private io: StorageLike
-	/** Сорвалась ли последняя запись: по этому различают переход от состояния. */
+	/** Whether the last write failed: this is how a transition is told from a state. */
 	private stuck = false
-	/** Легло ли всё, что нужно текущей правке; итог подводит `flush`. */
+	/** Whether all the current edit needs has landed; `flush` sums it up. */
 	private ok = true
 
 	constructor(io: StorageLike) {
@@ -100,7 +100,7 @@ export class Store {
 		this.lib = this.load()
 	}
 
-	/** Пишется ли библиотека на диск. Ложь — места нет, всё живёт в памяти. */
+	/** Whether the library is written to disk. False — no room, all lives in memory. */
 	get live(): boolean {
 		return !this.stuck
 	}
@@ -111,8 +111,8 @@ export class Store {
 			const raw = this.io.getItem(INDEX)
 			if (!raw) return empty
 			const v = JSON.parse(raw) as Partial<Lib>
-			// Индекс пишем мы сами, но читаем из чужих рук: пользователь мог
-			// править его в консоли, а старая версия — записать другое.
+			// We write the index ourselves, but read it from someone else's hands: the
+			// user could have edited it in the console, an old version written something else.
 			return {
 				docs: Array.isArray(v.docs) ? v.docs.filter((d) => d && typeof d.id === 'string') : [],
 				projects: Array.isArray(v.projects) ? v.projects.filter((p) => p && typeof p.id === 'string') : [],
@@ -124,9 +124,9 @@ export class Store {
 	}
 
 	/**
-	 * Запись в хранилище не должна валить приложение. В приватном окне и при
-	 * переполнении квоты setItem бросает — и тогда библиотека продолжает жить
-	 * в памяти до конца сеанса, а не уносит с собой весь холст.
+	 * A write to storage must not bring the application down. In a private window
+	 * and on a full quota setItem throws — and then the library goes on living in
+	 * memory until the end of the session instead of taking the whole canvas away.
 	 */
 	private put(key: string, value: string) {
 		try {
@@ -137,13 +137,13 @@ export class Store {
 	}
 
 	/**
-	 * Индекс пишется последним в любой правке — здесь и подводится её итог.
+	 * The index is written last in any edit — and here its result is summed up.
 	 *
-	 * Молчать о сорвавшейся записи нельзя: человек правил бы документ, который
-	 * больше не сохраняется, и узнал бы об этом, только закрыв вкладку. Но
-	 * говорить на каждую правку тоже нельзя — на длинном тексте сообщение
-	 * сыпалось бы раз в секунду. Поэтому говорят на переход, один раз; если
-	 * место появилось и запись наладилась, следующий срыв объявят заново.
+	 * Keeping quiet about a failed write is not allowed: a person would be editing a
+	 * document that is no longer saved and would learn of it only by closing the tab.
+	 * But speaking on every edit is not allowed either — on a long text the message
+	 * would pour out once a second. So it speaks on a transition, once; if room
+	 * appeared and writing recovered, the next failure will be announced anew.
 	 */
 	private flush() {
 		this.put(INDEX, JSON.stringify(this.lib))
@@ -158,7 +158,7 @@ export class Store {
 		return this.lib.docs.find((d) => d.id === id)
 	}
 
-	/** Документы по проектам: сначала проекты по порядку, в конце — вне проектов. */
+	/** Documents by project: projects in order first, outside projects at the end. */
 	groups(): Group[] {
 		const recent = (a: DocMeta, b: DocMeta) => b.updated - a.updated
 		const out: Group[] = this.lib.projects.map((project) => ({
@@ -196,7 +196,7 @@ export class Store {
 	}
 
 	rename(id: string, title: string): string {
-		const md = retitle(this.text(id), title.trim() || 'Без названия')
+		const md = retitle(this.text(id), title.trim() || 'Untitled')
 		this.write(id, md)
 		return md
 	}
@@ -212,7 +212,7 @@ export class Store {
 		try {
 			this.io.removeItem(docKey(id))
 		} catch {
-			/* нечего удалять */
+			/* nothing to delete */
 		}
 		this.flush()
 	}
@@ -226,7 +226,7 @@ export class Store {
 
 	addProject(name: string): string {
 		const id = freshId('p')
-		this.lib.projects.push({ id, name: name.trim() || 'Проект' })
+		this.lib.projects.push({ id, name: name.trim() || 'Project' })
 		this.flush()
 		return id
 	}
@@ -238,7 +238,7 @@ export class Store {
 		this.flush()
 	}
 
-	/** Проект уходит, документы остаются: удалять их заодно никто не просил. */
+	/** The project goes, the documents stay: nobody asked to delete them with it. */
 	removeProject(id: string) {
 		this.lib.projects = this.lib.projects.filter((p) => p.id !== id)
 		for (const d of this.lib.docs) if (d.project === id) d.project = null

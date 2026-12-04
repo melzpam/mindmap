@@ -1,11 +1,11 @@
 import type { Block, Deco, Node, Rect } from '../types.ts'
 
 /**
- * Раскладка диаграммы последовательности.
+ * Laying out a sequence diagram.
  *
- * Участники стоят в ряд сверху, вниз от каждого идёт линия жизни, сообщения
- * занимают строки в порядке записи. Это не граф: вертикаль здесь — время,
- * поэтому ни слои, ни дерево не подходят, и считается всё напрямую.
+ * The participants stand in a row at the top, a lifeline goes down from each,
+ * messages take rows in the order written. This is not a graph: the vertical here
+ * is time, so neither layers nor a tree fit, and everything is computed directly.
  */
 
 const HEAD_GAP = 48
@@ -18,8 +18,8 @@ export function layoutSequence(block: Block): Rect {
 	const parts = block.nodes.filter((n) => !n.dummy)
 	if (parts.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
 
-	// Колонки: ширина участника плюс зазор. Сообщение самому себе требует
-	// места справа от своей колонки, иначе петля наедет на соседа.
+	// Columns: a participant's width plus a gap. A message to itself needs room to
+	// the right of its own column, otherwise the loop runs onto the neighbour.
 	const selfCount = new Map<Node, number>()
 	for (const e of block.edges) {
 		if (e.from === e.to) selfCount.set(e.from, (selfCount.get(e.from) ?? 0) + 1)
@@ -56,10 +56,10 @@ export function layoutSequence(block: Block): Rect {
 }
 
 /**
- * Координаты сообщения: горизонтальная стрелка на своей строке.
+ * A message's coordinates: a horizontal arrow on its own row.
  *
- * Отсчёт идёт от самих участников (их `ay` уже в мировых координатах), а не от
- * нуля блока — иначе сообщения уехали бы к началу холста, пока блок смещён вниз.
+ * Counted from the participants themselves (their `ay` is already in world
+ * coordinates): from the block's zero the messages would run off to the canvas top.
  */
 export function sequenceGeom(block: Block, edge: { from: Node; to: Node; row?: number }) {
 	const parts = block.nodes.filter((n) => !n.dummy)
@@ -72,14 +72,14 @@ export function sequenceGeom(block: Block, edge: { from: Node; to: Node; row?: n
 }
 
 
-/** Низ полосы участников в мировых координатах — от него считаются строки. */
+/** The bottom of the participants' band in world coordinates — rows count from it. */
 function headBottomOf(block: Block): number {
 	let h = 0
 	for (const p of block.nodes) if (!p.dummy) h = Math.max(h, p.ay + p.ah)
 	return h
 }
 
-/** Горизонтальный размах диаграммы — ширина черты места вставки. */
+/** The diagram's horizontal span — the width of the insertion mark's line. */
 export function sequenceSpan(block: Block) {
 	let min = Infinity
 	let max = -Infinity
@@ -92,9 +92,9 @@ export function sequenceSpan(block: Block) {
 }
 
 /**
- * Номер места вставки по вертикали: 0 — перед первым сообщением,
- * n — после последнего. Считается по границам между строками, а не по их
- * серединам, иначе сообщение не удаётся положить в самый конец.
+ * The insertion place's number down the page: 0 — before the first message,
+ * n — after the last. Counted by the borders between rows, not by their middles,
+ * otherwise a message cannot be put at the very end.
  */
 export function sequenceSlotAt(block: Block, worldY: number): number {
 	const top = headBottomOf(block) + HEAD_GAP
@@ -102,7 +102,7 @@ export function sequenceSlotAt(block: Block, worldY: number): number {
 	return Math.min(block.edges.length, Math.max(0, raw))
 }
 
-/** Высота черты для места вставки с данным номером. */
+/** The height of the insertion mark for the given number. */
 export function sequenceSlotY(block: Block, slot: number): number {
 	return headBottomOf(block) + HEAD_GAP + slot * ROW_H
 }

@@ -1,19 +1,19 @@
 import type { Block, Cell, Deco, Node, Rect } from '../types.ts'
 
 /**
- * Раскладка доски: строки × колонки с карточками в ячейках.
+ * Laying out a board: rows × columns with cards in the cells.
  *
- * Один движок закрывает несколько типов, потому что у них общая форма,
- * а различается только то, откуда берутся измерения:
+ * One engine covers several types, because they share a form and differ only in
+ * where the dimensions come from:
  *
- *   swimlane  — строки это дорожки (кто делает), колонки это шаги потока;
- *   kanban    — строк нет, колонки это состояния, карточки копятся в стопку;
- *   story map — колонки это активности, строки это релизы;
- *   journey   — колонки это шаги, одна строка карточек плюс кривая настроения.
+ *   swimlane  — the rows are lanes (who does it), the columns are flow steps;
+ *   kanban    — no rows, the columns are states, the cards pile up in a stack;
+ *   story map — the columns are activities, the rows are releases;
+ *   journey   — the columns are steps, one row of cards plus the mood curve.
  *
- * Ширину колонки задаёт самая широкая карточка в ней, высоту строки — самая
- * высокая стопка. Поэтому ячейки не равновелики: подгонять их под один размер
- * означало бы гнать пустое место ради симметрии.
+ * A column's width is set by the widest card in it, a row's height by the tallest
+ * stack. So the cells are not equal: fitting them to one size would mean driving
+ * empty space for the sake of symmetry.
  */
 
 const HEADER_H = 32
@@ -31,7 +31,7 @@ export function layoutBoard(block: Block): Rect {
 	const nCols = Math.max(1, columns.length)
 	if (nodes.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
 
-	// Раскладываем по ячейкам, сохраняя порядок записи внутри каждой.
+	// We lay them out by cells, keeping the written order inside each.
 	const cell: Node[][][] = Array.from({ length: nRows }, () =>
 		Array.from({ length: nCols }, () => [] as Node[])
 	)
@@ -96,8 +96,8 @@ export function layoutBoard(block: Block): Rect {
 		}
 	}
 
-	// Прямоугольники ячеек нужны перетаскиванию: по ним ищется, куда ляжет
-	// карточка. Считаются здесь, потому что только тут известны колонки и строки.
+	// The cells' rectangles are needed by dragging: where a card will land is looked
+	// up by them. Computed here, because only here are the columns and rows known.
 	const cells: Cell[] = []
 	for (let r = 0; r < nRows; r++) {
 		for (let c = 0; c < nCols; c++) {
@@ -108,7 +108,7 @@ export function layoutBoard(block: Block): Rect {
 
 	const deco: Deco[] = []
 
-	// Полосы строк чередуются — так взгляд не теряет дорожку на широкой доске.
+	// The row bands alternate — so the eye does not lose a lane on a wide board.
 	for (let r = 0; r < nRows; r++) {
 		deco.push({
 			kind: 'band',
@@ -122,9 +122,9 @@ export function layoutBoard(block: Block): Rect {
 			deco.push({ kind: 'text', x: 12, y: rowY[r]! + 20, text: lanes[r]!, anchor: 'start' })
 		}
 	}
-	// Заголовок печатается один раз на группу подряд идущих одинаковых колонок
-	// и центрируется по всей группе — иначе «Приход, Приход» читается как две
-	// разные стадии.
+	// A heading is printed once per group of identical neighbouring columns and is
+	// centred over the whole group — otherwise "Arrival, Arrival" reads as two
+	// different stages.
 	for (let c = 0; c < nCols; c++) {
 		if (!columns[c]) continue
 		if (c > 0 && columns[c] === columns[c - 1]) continue
@@ -140,7 +140,7 @@ export function layoutBoard(block: Block): Rect {
 	if (lanes.length) deco.push({ kind: 'vline', x: laneW - COL_GAP / 2, y1: headerH, y2: totalH })
 	if (columns.length) deco.push({ kind: 'hline', y: headerH, x1: 0, x2: totalW })
 
-	// Кривая настроения: journey без неё читается как обычная таблица.
+	// The mood curve: without it a journey reads as an ordinary table.
 	if (block.board === 'journey') {
 		const pts = nodes
 			.filter((n) => n.score !== undefined)
@@ -152,8 +152,8 @@ export function layoutBoard(block: Block): Rect {
 				x: n.x + n.w / 2,
 				y: top + band - ((n.score! - 1) / 4) * band,
 			})
-			// Раскладка говорит, через какие точки идёт кривая; как её провести
-			// в SVG, знает вид. Точками она ещё и сдвигается вместе с блоком.
+			// The layout says which points the curve goes through; how to draw it in
+			// SVG is known by the view. By points it also shifts along with the block.
 			const curve = pts.map(at)
 			deco.push({ kind: 'path', pts: curve, accent: true })
 			for (const q of curve) deco.push({ kind: 'dot', x: q.x, y: q.y, r: 4 })

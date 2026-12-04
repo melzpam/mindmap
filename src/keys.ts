@@ -1,17 +1,17 @@
 /*
- * Клавиши как данные.
+ * Keys as data.
  *
- * У команды в реестре есть строка шортката — `⌘⇧Z`, `⇧Space`, `F2`. Пока
- * настоящая привязка жила отдельно, длинным `switch` в обработчике нажатий,
- * две записи об одном и том же неизбежно разошлись: ⌘D, ⌘F, ⌘A и ⌫ работали
- * с клавиатуры, но команд с такими именами в реестре не было, и ⌘K их
- * не находил.
+ * A command in the registry has a shortcut string — `⌘⇧Z`, `⇧Space`, `F2`. While
+ * the real binding lived apart, in a long `switch` inside the keydown handler,
+ * two records of one thing inevitably drifted: ⌘D, ⌘F, ⌘A and ⌫ worked from the
+ * keyboard, but no commands by those names existed in the registry, and ⌘K could
+ * not find them.
  *
- * Поэтому строка `keys` и есть привязка. Разбирают её здесь, а обработчик
- * в приложении остался один — он спрашивает у реестра, чья это клавиша.
+ * So the `keys` string is the binding. It is parsed here, and the handler in the
+ * application stayed single — it asks the registry whose key this is.
  */
 
-/** Нажатие — ровно то, что от события нужно. Тесту не нужен браузер. */
+/** A press — exactly what is needed from the event. A test needs no browser. */
 export interface KeyPress {
 	key: string
 	metaKey?: boolean
@@ -21,23 +21,23 @@ export interface KeyPress {
 }
 
 export interface Combo {
-	/** Клавиша в нижнем регистре: `d`, `enter`, `f2`, пробел — ` `. */
+	/** The key in lower case: `d`, `enter`, `f2`, space — ` `. */
 	key: string
-	/** ⌘ на маке, Ctrl на остальных: различать их незачем, это одна роль. */
+	/** ⌘ on a Mac, Ctrl elsewhere: no reason to tell them apart, it is one role. */
 	mod: boolean
 	shift: boolean
 	alt: boolean
 }
 
 /**
- * Имя клавиши к одному виду. Delete и Backspace здесь одно и то же: на
- * ноутбуке Apple клавиша одна, на полной клавиатуре их две, а дело у них
- * общее — убрать выделенное.
+ * A key name brought to one form. Delete and Backspace are the same thing here:
+ * on an Apple laptop there is one key, on a full keyboard there are two, and
+ * their business is shared — remove what is selected.
  */
 function normKey(s: string): string {
-	// Пробел проверяется до обрезки, иначе от него ничего не остаётся: имя этой
-	// клавиши в событии — сам пробел, и `trim` превращал его в пустую строку.
-	// В записи шортката пробел пишут словом, `Space`.
+	// Space is checked before trimming, otherwise nothing is left of it: the name of
+	// this key in the event is a space itself, and `trim` turned it into an empty
+	// string. In a shortcut record a space is written as a word, `Space`.
 	if (s === ' ') return ' '
 	const k = s.trim().toLowerCase()
 	if (k === 'space') return ' '
@@ -46,8 +46,8 @@ function normKey(s: string): string {
 }
 
 /**
- * `⌘⇧Z` → `{ key: 'z', mod: true, shift: true }`. Неразбираемая строка —
- * это не привязка: `null` значит «показать, но не слушать».
+ * `⌘⇧Z` → `{ key: 'z', mod: true, shift: true }`. An unparsable string is not a
+ * binding: `null` means "show it, but do not listen".
  */
 export function parseCombo(keys: string): Combo | null {
 	let s = keys.trim()
@@ -64,9 +64,9 @@ export function parseCombo(keys: string): Combo | null {
 }
 
 /**
- * Запись шортката может называть две клавиши через « / »: на доске и в Ганте
- * «следующий» добавляют и Tab, и Enter, и честнее показать обе, чем умолчать
- * об одной.
+ * A shortcut record may name two keys with " / ": on a board and in a Gantt chart
+ * "next" is added by both Tab and Enter, and showing both is more honest than
+ * keeping quiet about one.
  */
 export function parseKeys(keys: string): Combo[] {
 	return keys
@@ -75,7 +75,7 @@ export function parseKeys(keys: string): Combo[] {
 		.filter((c): c is Combo => c !== null)
 }
 
-/** Это нажатие — та самая клавиша? Модификаторы сверяются точно: ⌘Z не ⌘⇧Z. */
+/** Is this press that very key? Modifiers match exactly: ⌘Z is not ⌘⇧Z. */
 export function matchKeys(keys: string, e: KeyPress): boolean {
 	return parseKeys(keys).some(
 		(c) =>
@@ -87,8 +87,8 @@ export function matchKeys(keys: string, e: KeyPress): boolean {
 }
 
 /**
- * Имя сочетания — чтобы сравнивать привязки между собой. `⌘⇧z` и `⇧⌘Z` —
- * одно и то же сочетание, записанное по-разному.
+ * The combination's name — for comparing bindings with each other. `⌘⇧z` and
+ * `⇧⌘Z` are one and the same combination written two ways.
  */
 export function comboName(c: Combo): string {
 	return `${c.mod ? '⌘' : ''}${c.shift ? '⇧' : ''}${c.alt ? '⌥' : ''}${c.key}`

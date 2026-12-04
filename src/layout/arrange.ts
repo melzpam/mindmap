@@ -1,18 +1,18 @@
 /*
- * Выравнивание и распределение выделенного.
+ * Aligning and distributing the selection.
  *
- * Обе операции возвращают смещения, а не новые координаты: двигает узлы
- * приложение, одним шагом истории на всё выделение. По шагу на узел означало
- * бы, что отмена разбирает групповое действие по частям.
+ * Both operations return offsets rather than new coordinates: the nodes are moved
+ * by the application, in one history step for the whole selection. A step per node
+ * would mean that undo takes a group action apart piece by piece.
  *
- * Работает это только по схеме в ручном режиме: в карте место узла задаёт
- * дерево, и двигать его руками нечем.
+ * This works only on a diagram in manual mode: in a map a node's place is set by
+ * the tree, and there is nothing to move it by hand with.
  */
 
 import { union } from '../rect.ts'
 import type { Rect } from '../types.ts'
 
-/** Край или ось общего габарита, по которой равняемся. */
+/** The edge or axis of the common bounding box we align to. */
 export type AlignEdge = 'l' | 'r' | 'cx' | 't' | 'b' | 'cy'
 
 export interface Shift {
@@ -22,7 +22,7 @@ export interface Shift {
 
 const still = (rects: Rect[]): Shift[] => rects.map(() => ({ dx: 0, dy: 0 }))
 
-/** Выровнять по краю или оси общего габарита группы. */
+/** Align to an edge or axis of the group's common bounding box. */
 export function align(rects: Rect[], edge: AlignEdge): Shift[] {
 	const b = union(rects)
 	if (!b || rects.length < 2) return still(rects)
@@ -45,12 +45,12 @@ export function align(rects: Rect[], edge: AlignEdge): Shift[] {
 }
 
 /**
- * Разложить с равными зазорами между габаритами.
+ * Lay out with equal gaps between the bounding boxes.
  *
- * Равняются именно зазоры, а не расстояния между центрами: у узлов разной
- * ширины равные центры дают разные промежутки, и глаз видит кривизну.
- * Крайние остаются на месте — распределение прибирает промежутки, а не
- * раздвигает группу.
+ * It is the gaps that are equalised, not the distances between centres: with
+ * nodes of different widths equal centres give different gaps, and the eye sees
+ * crookedness. The outer ones stay in place — distributing tidies the gaps, it
+ * does not spread the group apart.
  */
 export function distribute(rects: Rect[], axis: 'x' | 'y'): Shift[] {
 	const out = still(rects)
@@ -58,8 +58,8 @@ export function distribute(rects: Rect[], axis: 'x' | 'y'): Shift[] {
 
 	const lo = (r: Rect) => (axis === 'x' ? r.x : r.y)
 	const size = (r: Rect) => (axis === 'x' ? r.w : r.h)
-	// Порядок берётся по координате, а не по порядку выделения: человек
-	// выделяет как попало, а раскладывать надо слева направо.
+	// The order is taken by coordinate, not by selection order: a person selects
+	// any which way, while laying out has to go left to right.
 	const order = rects.map((_, i) => i).sort((a, b) => lo(rects[a]!) - lo(rects[b]!))
 	const first = rects[order[0]!]!
 	const last = rects[order[order.length - 1]!]!
@@ -80,15 +80,15 @@ export function distribute(rects: Rect[], axis: 'x' | 'y'): Shift[] {
 export type Dir = 'l' | 'r' | 'u' | 'd'
 
 /**
- * Ближайший узел в сторону стрелки — чем ходят по схеме, где дерева нет.
+ * The nearest node in the arrow's direction — how a diagram with no tree is walked.
  *
- * Ищется в конусе, а не в полосе напротив: строго напротив соседа может
- * не оказаться вовсе, а глазами человек всё равно видит «вон тот, правее
- * и выше». Конус в сорок пять градусов — это и есть «в ту сторону».
+ * Looked for in a cone rather than in the band straight ahead: straight ahead
+ * there may be no neighbour at all, while by eye a person still sees "that one,
+ * further right and up". A forty-five degree cone is exactly "in that direction".
  *
- * Внутри конуса выигрывает ближайший, но отклонение вбок считается вдвое
- * дороже движения вперёд: иначе «направо» то и дело уводило бы по диагонали,
- * хотя прямо справа кто-то есть.
+ * Inside the cone the nearest one wins, but a sideways deviation counts twice as
+ * dear as forward movement: otherwise "right" would keep leading off diagonally
+ * even though somebody is directly to the right.
  */
 export function nearest(from: Rect, others: Rect[], dir: Dir): number {
 	const cx = from.x + from.w / 2
@@ -111,14 +111,14 @@ export function nearest(from: Rect, others: Rect[], dir: Dir): number {
 }
 
 /**
- * Убрать пустоты: сдвинуть слои так, чтобы между ними был штатный зазор.
+ * Remove the voids: shift the layers so that the standard gap is between them.
  *
- * Нужно только ручной раскладке — автоматическая перестроится сама. После
- * удаления пары узлов в схеме остаётся дыра, и выравнивать её руками тоскливо.
+ * Needed only by the manual layout — the automatic one rebuilds itself. After a
+ * couple of nodes are deleted a hole is left, and levelling it by hand is dreary.
  *
- * Слой — это узлы, пересекающиеся вдоль оси потока: они стоят «в одной
- * колонке» и двигаться должны вместе, иначе развалится то, что человек уже
- * выстроил. Поперёк оси не двигаем ничего: там порядок его, а не наш.
+ * A layer is the nodes that overlap along the flow axis: they stand "in one
+ * column" and have to move together, otherwise what a person has already built
+ * falls apart. Across the axis we move nothing: there the order is theirs, not ours.
  */
 export function compact(rects: Rect[], axis: 'x' | 'y', gap: number): Shift[] {
 	const lo = (r: Rect) => (axis === 'x' ? r.x : r.y)
@@ -140,8 +140,8 @@ export function compact(rects: Rect[], axis: 'x' | 'y', gap: number): Shift[] {
 		}
 	}
 
-	// Первый слой остаётся на месте: сдвигать всю схему незачем, человек
-	// поставил её туда, где она ему нужна.
+	// The first layer stays in place: there is no reason to shift the whole diagram,
+	// a person put it where they need it.
 	let at = Math.max(...layers[0]!.map((i) => hi(rects[i]!)))
 	for (const layer of layers.slice(1)) {
 		const from = Math.min(...layer.map((i) => lo(rects[i]!)))
@@ -156,17 +156,17 @@ export function compact(rects: Rect[], axis: 'x' | 'y', gap: number): Shift[] {
 }
 
 /**
- * Цель переноса: ближайший к точке прямоугольник. Внутри расстояние ноль,
- * снаружи — до ближайшего края; `reach` — предел, за которым цели нет вовсе.
+ * A drop target: the rectangle nearest to the point. Inside, the distance is zero,
+ * outside — to the nearest edge; `reach` is the limit past which there is no target.
  *
- * Отдельная функция, а не ветка `nearest`, потому что вопрос другой: там
- * «кто в эту сторону», здесь «кто под курсором или ближе всех к нему».
+ * A separate function rather than a branch of `nearest`, because the question is
+ * different: there it is "who is in that direction", here "who is under the cursor".
  *
- * Выбор именно ближайшего — это и есть суть. Раньше цель искалась перебором
- * «попал ли курсор в прямоугольник, расширенный на пару десятков пикселей»,
- * и побеждал последний подошедший. Расширенные прямоугольники соседей
- * перекрываются — у сестёр в столбике почти всегда, — поэтому подсветка
- * доставалась не тому, в кого целятся, а тому, кто позже в списке.
+ * Choosing the nearest is the whole point. The target used to be looked for by
+ * walking "did the cursor land in a rectangle grown by a couple of dozen pixels",
+ * and the last one that fitted won. Neighbours' grown rectangles overlap — for
+ * sisters in a column almost always — so the highlight went not to the one being
+ * aimed at but to the one later in the list.
  */
 export function dropTarget(p: { x: number; y: number }, rects: Rect[], reach: number): number {
 	let best = -1
@@ -176,8 +176,8 @@ export function dropTarget(p: { x: number; y: number }, rects: Rect[], reach: nu
 		const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.w))
 		const dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.h))
 		const d = Math.hypot(dx, dy)
-		// При равной близости выигрывает первый: порядок узлов стабилен,
-		// поэтому и подсветка не мигает между кадрами.
+		// At equal closeness the first one wins: the node order is stable,
+		// so the highlight does not flicker between frames.
 		if (d <= reach && d < bestD - 1e-9) {
 			bestD = d
 			best = i

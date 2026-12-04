@@ -1,95 +1,95 @@
 /**
- * Общая модель для обоих видов схем.
+ * A shared model for both kinds of diagram.
  *
- * Mindmap — это граф, рёбра которого образуют дерево. Алгоритмическая схема —
- * произвольный орграф: со слияниями, циклами и рёбрами через уровень. Поэтому
- * модель одна, графовая, а различается только раскладка и форма узлов.
+ * A mindmap is a graph whose edges form a tree. An algorithmic diagram is an
+ * arbitrary digraph: with merges, cycles and edges across levels. So the model is
+ * one, a graph one, and only the layout and the node shapes differ.
  */
 
 export type NodeShape =
-	| 'round' // прямоугольник со скруглением — обычный блок, узел mindmap
-	| 'rect' // процесс
-	| 'stadium' // начало / конец
-	| 'diamond' // развилка
-	| 'parallelogram' // ввод / вывод
-	| 'circle' // точка соединения
-	| 'hexagon' // подготовка
+	| 'round' // a rectangle with rounding — an ordinary block, a mindmap node
+	| 'rect' // a process
+	| 'stadium' // start / end
+	| 'diamond' // a fork
+	| 'parallelogram' // input / output
+	| 'circle' // a junction point
+	| 'hexagon' // preparation
 
 export type EdgeStyle = 'solid' | 'dashed' | 'thick'
 
 export interface Node {
 	id: string
 	/**
-	 * Устойчивый идентификатор: переживает повторный разбор файла.
-	 * Для карты это путь по индексам детей (`b0/1/0`), для схемы — имя узла
-	 * (`b1:check`). Нужен, чтобы при правке markdown узлы не пересоздавались,
-	 * а доезжали на новое место: по нему переиспользуются элементы DOM
-	 * и переносится состояние анимации.
+	 * A stable identifier: it survives a re-parse of the file. For a map it is the
+	 * path by child indexes (`b0/1/0`), for a diagram the node's name
+	 * (`b1:check`). It is needed so that editing the markdown does not recreate
+	 * nodes but drives them to a new place: DOM elements are reused by it and
+	 * animation state is carried over.
 	 */
 	uid: string
 	/**
-	 * Имя узла в исходном файле (`A`, `check`). Генерируемый `id` уникален
-	 * глобально и годится для DOM, но писать его обратно в .md нельзя:
-	 * файл менял бы все имена при каждом сохранении, и диффы стали бы нечитаемы.
+	 * The node's name in the source file (`A`, `check`). The generated `id` is
+	 * globally unique and fine for the DOM, but it must not be written back to .md:
+	 * the file would change every name on each save, and diffs would be unreadable.
 	 */
 	key: string
 	text: string
 	shape: NodeShape
-	/** Имя цвета из палитры либо произвольный #rrggbb. Пусто — цвет по форме. */
+	/** A palette colour name or an arbitrary #rrggbb. Empty — colour by shape. */
 	color?: string
 	/**
-	 * Узел-галочка: в файле это `- [ ]` или `- [x]`, штатный синтаксис списка
-	 * задач. undefined — обычный узел, галочки нет вовсе.
+	 * A checkbox node: in the file this is `- [ ]` or `- [x]`, the standard task
+	 * list syntax. undefined — an ordinary node, no checkbox at all.
 	 */
 	checked?: boolean
 
-	/** Только для деревьев: родитель и дети. У схем остаются пустыми. */
+	/** For trees only: the parent and the children. For diagrams they stay empty. */
 	parent: Node | null
 	children: Node[]
 	collapsed: boolean
 
-	/** Глубина (дерево) или номер слоя (схема). */
+	/** The depth (tree) or the layer number (diagram). */
 	depth: number
-	/** Сторона относительно корня — для двусторонней раскладки mindmap. */
+	/** The side relative to the root — for a two-sided mindmap layout. */
 	side: -1 | 1
-	/** Номер ветки первого уровня: от него берётся цвет всего поддерева. */
+	/** The first-level branch number: the whole subtree's colour comes from it. */
 	branch: number
-	/** Узел-пустышка: ставится на длинное ребро, чтобы оно огибало слои. */
+	/** A placeholder node: put on a long edge so it can skirt the layers. */
 	dummy: boolean
 
-	// --- цель: куда поставила раскладка, в мировых координатах ---
+	// --- the goal: where the layout put it, in world coordinates ---
 	x: number
 	y: number
 	w: number
 	h: number
-	/** Вертикальный размер поддерева вместе с промежутками (только дерево). */
+	/** The subtree's vertical size together with the gaps (tree only). */
 	extent: number
-	/** Позиция внутри слоя — рабочее поле слоёной раскладки. */
+	/** The position within a layer — a working field of the layered layout. */
 	order: number
-	/** Позиция, заданная рукой. Если есть — раскладка узел не трогает. */
+	/** A position set by hand. If present — the layout does not touch the node. */
 	mx?: number
 	my?: number
-	/** gantt: границы задачи во времени и её секция. */
+	/** gantt: the task's bounds in time and its section. */
 	ganttStart?: number
 	ganttEnd?: number
 	ganttSection?: string
-	/** gantt: отметки задачи — done, active, crit, milestone. */
+	/** gantt: the task's marks — done, active, crit, milestone. */
 	ganttTags?: string[]
-	/** Доска: номер полосы (строки) и колонки. */
+	/** A board: the row (lane) and column numbers. */
 	lane?: number
 	col?: number
-	/** journey: оценка настроения 1–5, по ней строится кривая. */
+	/** journey: a mood rating of 1–5, the curve is built from it. */
 	score?: number
 
-	// --- то, что сейчас на экране; это читают рендер и построение рёбер ---
+	// --- what is on screen right now; the render and the edge building read this ---
 	ax: number
 	ay: number
 	aw: number
 	ah: number
-	/** 0 — узла ещё/уже нет, 1 — он полностью проявлен. */
+	/** 0 — the node is not there yet or any more, 1 — it is fully shown. */
 	alive: number
 
-	// --- откуда поехали: снимок на старте текущей анимации ---
+	// --- where we moved from: a snapshot at the start of the current animation ---
 	sx: number
 	sy: number
 	sw: number
@@ -105,17 +105,17 @@ export interface Edge {
 	label: string
 	style: EdgeStyle
 	arrow: boolean
-	/** sequence: номер строки сообщения — определяет его высоту. */
+	/** sequence: the message's row number — it sets its height. */
 	row?: number
-	/** sequence: сообщение самому себе рисуется петлёй. */
+	/** sequence: a message to itself is drawn as a loop. */
 	selfLoop?: boolean
-	/** Промежуточные точки, которые расставила раскладка (узлы-пустышки). */
+	/** The intermediate points the layout placed (placeholder nodes). */
 	bend: { x: number; y: number }[]
 	/**
-	 * Маршрут, выставленный руками. Своё поле, а не `bend`, по двум причинам:
-	 * видно, какой из двух маршрутов сейчас в силе, и `bend` раскладка вправе
-	 * перетирать каждый проход — а ручной маршрут живёт в файле и переживает
-	 * перезагрузку. Координаты в той же системе, что `mx`/`my` у узлов.
+	 * A route set by hand. Its own field rather than `bend`, for two reasons: it is
+	 * visible which of the two routes is in force, and the layout is free to
+	 * overwrite `bend` on every pass — while a hand-made route lives in the file and
+	 * survives a reload. The coordinates are in the same system as nodes' `mx`/`my`.
 	 */
 	hand?: { x: number; y: number }[]
 }
@@ -123,10 +123,10 @@ export interface Edge {
 export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt' | 'board' | 'table' | 'code' | 'sticky'
 
 /**
- * Украшения блока: то, что рисуется помимо узлов и связей, — линии жизни
- * у sequence, полосы секций и шкала времени у gantt. Примитивы намеренно
- * простые: раскладка их заполняет, вид просто рисует, ничего не зная
- * про конкретный тип диаграммы.
+ * A block's decorations: what is drawn besides nodes and edges — the lifelines of
+ * a sequence, the section bands and the time scale of a gantt. The primitives are
+ * deliberately simple: the layout fills them, the view simply draws them, knowing
+ * nothing about the particular diagram type.
  */
 export type Deco =
 	| { kind: 'vline'; x: number; y1: number; y2: number; dashed?: boolean }
@@ -134,111 +134,111 @@ export type Deco =
 	| { kind: 'band'; x: number; y: number; w: number; h: number; tone?: 'odd' | 'even' }
 	| { kind: 'frame'; x: number; y: number; w: number; h: number; label: string }
 	| { kind: 'text'; x: number; y: number; text: string; anchor?: 'start' | 'middle' | 'end'; dim?: boolean }
-	/* Точки, а не готовая строка `d`: иначе украшение нельзя было бы сдвинуть
-	   вместе с блоком, как сдвигают все остальные, — и оно ехало бы отдельным
-	   механизмом. Во что их превратить, решает вид. */
+	/* Points rather than a ready `d` string: otherwise a decoration could not be
+	   moved together with its block, the way all the others are moved — and it would
+	   travel by a mechanism of its own. What to turn them into is decided by the view. */
 	| { kind: 'path'; pts: { x: number; y: number }[]; accent?: boolean }
 	| { kind: 'dot'; x: number; y: number; r: number }
 export type FlowDirection = 'TD' | 'LR' | 'BT' | 'RL'
 
-/** Один блок документа — одна схема на холсте. */
+/** One block of the document — one diagram on the canvas. */
 export interface Block {
 	kind: BlockKind
 	title: string
-	/** Корень дерева; у flow — null. */
+	/** The tree's root; for flow — null. */
 	root: Node | null
 	nodes: Node[]
 	edges: Edge[]
 	dir: FlowDirection
-	/** Смещение блока на холсте: блоки идут сверху вниз, как в файле. */
+	/** The block's offset on the canvas: blocks go top to bottom, as in the file. */
 	ox: number
 	oy: number
-	/** Границы блока после раскладки, уже со смещением. */
+	/** The block's bounds after layout, the offset included. */
 	bounds: Rect
-	/** Карта пришла из блока mermaid, а не из списка, — так её и сохраняем. */
+	/** The map came from a mermaid block, not from a list — so we save it that way. */
 	syntax: 'list' | 'mermaid'
-	/** Украшения, которые рисуются под узлами. */
+	/** The decorations drawn under the nodes. */
 	deco: Deco[]
-	/** gantt: подпись диаграммы. */
+	/** gantt: the diagram's caption. */
 	caption?: string
-	/** Блок кода: язык из открывающей строки ограды, как в файле. */
+	/** A code block: the language from the opening fence line, as in the file. */
 	lang?: string
-	/** Стикер: имя цвета из палитры. Пусто — тон по умолчанию. */
+	/** A sticky: a palette colour name. Empty — the default tone. */
 	color?: string
-	/** Стикер: ширина в пикселях; высота считается по тексту. */
+	/** A sticky: the width in pixels; the height is counted from the text. */
 	width?: number
 	/**
-	 * Стикер: высота в пикселях, заданная рукой. Это нижняя граница, а не
-	 * точный размер: текст, который в неё не влез, лист раздвигает. Нет —
-	 * высота целиком по тексту, как было.
+	 * A sticky: the height in pixels set by hand. This is a lower bound, not an
+	 * exact size: text that does not fit pushes the sheet apart. Absent — the height
+	 * comes entirely from the text, as it used to.
 	 */
 	height?: number
 	/**
-	 * Стикер: кегль из шкалы `STICKY_SIZES`, выбранный рукой. Нет — кегль
-	 * подбирается сам. Подобранный в файл не пишется: он вычисляется
-	 * из текста и коробки, а в файле только то, что выбрал человек.
+	 * A sticky: the type size from the `STICKY_SIZES` scale, chosen by hand. Absent
+	 * — the size is picked by itself. A picked one is not written to the file: it is
+	 * computed from the text and the box, and the file holds only what a person chose.
 	 */
 	size?: number
-	/** Стикер: тело — ссылка на документ, показать его содержимое внутри. */
+	/** A sticky: the body is a link to a document, show its contents inside. */
 	embed?: boolean
 	/**
-	 * Текст встроенного документа. В файл не пишется и из файла не читается:
-	 * в нём лежит ссылка, а это — то, что по ссылке нашлось сейчас. Поэтому
-	 * поле живёт ровно до следующего разбора, как и положено подсказке.
+	 * The embedded document's text. Not written to the file and not read from it:
+	 * the file holds a link, and this is what was found behind that link just now.
+	 * So the field lives exactly until the next parse, as befits a hint.
 	 */
 	embedText?: string
 	/**
-	 * Место на холсте, заданное рукой: блок стоит где поставили и выпадает
-	 * из столбца блоков. Нет — встаёт в столбец на своём месте по файлу.
+	 * A place on the canvas set by hand: the block stands where it was put and falls
+	 * out of the column of blocks. Absent — it joins the column in its file order.
 	 */
 	at?: { x: number; y: number }
 	/**
-	 * Текст документа, который не стал ни узлом, ни схемой: абзацы, цитаты,
-	 * таблицы, блоки кода не из mermaid. Раньше он просто не доезжал до холста,
-	 * хотя в файле сохранялся. Здесь он привязан к блоку, рядом с которым
-	 * написан, и показывается точкой у заголовка.
+	 * The document's text that became neither a node nor a diagram: paragraphs,
+	 * quotes, tables, code blocks that are not mermaid. It used to simply not reach
+	 * the canvas, although it was kept in the file. Here it is tied to the block it
+	 * is written next to, and is shown as a dot by the heading.
 	 *
-	 * В файл отсюда не пишется ничего: строки остаются там, где лежали,
-	 * и попадают в запись общим обходом документа. Поэтому заметка не стоит
-	 * нам ни одной новой записи в формате.
+	 * Nothing is written to the file from here: the lines stay where they lay and
+	 * get into the write by the document's general walk. So a note costs us not one
+	 * new entry in the format.
 	 */
 	note?: string
-	/** Доска: заголовки полос и колонок. Пустой массив — измерения нет. */
+	/** A board: the lane and column headings. An empty array — no such dimension. */
 	lanes?: string[]
 	columns?: string[]
-	/** Доска: что это за доска — от этого зависят мелочи отрисовки. */
+	/** A board: what kind of board this is — drawing details depend on it. */
 	board?: 'swimlane' | 'kanban' | 'journey' | 'story'
-	/** Доска: прямоугольники ячеек — по ним ищется цель перетаскивания. */
+	/** A board: the cells' rectangles — a drag target is looked up by them. */
 	cells?: Cell[]
-	/** gantt: пикселей на сутки и начало шкалы — для перевода сдвига в даты. */
+	/** gantt: pixels per day and the scale's start — for turning a shift into dates. */
 	pxDay?: number
 	timeStart?: number
-	/** gantt: смещение блока по горизонтали, учитывается при переводе в даты. */
+	/** gantt: the block's horizontal offset, taken into account when turning to dates. */
 	ganttX0?: number
-	/** Схему разложили руками: позиции узлов берутся из файла, а не из алгоритма. */
+	/** Laid out by hand: node positions come from the file, not from the algorithm. */
 	manual: boolean
-	/** Исходные строки файла — чтобы переписать только свой кусок. */
+	/** The file's source lines — so that only our own piece gets rewritten. */
 	srcStart: number
 	srcEnd: number
 	/**
-	 * Строка `## Заголовок` в исходнике; -1 — своего заголовка у блока нет
-	 * (имя взято от документа или придумано по умолчанию).
+	 * The `## Heading` line in the source; -1 — the block has no heading of its own
+	 * (the name was taken from the document or made up by default).
 	 */
 	srcTitle: number
 	/**
-	 * Чем блок был в файле и чем стал после разбора: строки как есть
-	 * и канонический вид модели сразу после `parseDoc`.
+	 * What the block was in the file and what it became after parsing: the lines as
+	 * they are and the model's canonical form right after `parseDoc`.
 	 *
-	 * Запись беднее разбора: `serializeBlock` знает не всё, что знает mermaid, —
-	 * `after a1` у задач gantt, выравнивание столбцов, форму подписи на связи,
-	 * цепочки `a --> b --> c`, идентификатор корня mermaid-карты. Пока модель
-	 * совпадает с `srcCanon`, блока никто не касался, и в файл уходят `srcLines`
-	 * дословно, со всем, чего запись не умеет. Разошлись — значит, блок правили,
-	 * и пишется новая запись: это уже цена правки, а не цена открытия файла.
+	 * Writing is poorer than parsing: `serializeBlock` does not know everything
+	 * mermaid knows — `after a1` on gantt tasks, column alignment, the shape of an
+	 * edge label, `a --> b --> c` chains, the root identifier of a mermaid map. While
+	 * the model matches `srcCanon`, nobody has touched the block, and `srcLines` go
+	 * into the file verbatim, with all that writing cannot do. Once they diverge the
+	 * block was edited, and a new write is produced: that is the price of an edit.
 	 *
-	 * У блока, рождённого не из файла (новая схема с панели), полей нет — писать
-	 * его нечем, кроме `serializeBlock`. А вот вставленный из буфера их несёт:
-	 * разобрали его тем же `parseDoc`, и свой кусок mermaid он приносит с собой.
+	 * A block born not from a file (a new diagram from the panel) has no such fields
+	 * — there is nothing to write it with but `serializeBlock`. One pasted from the
+	 * clipboard does carry them: it was parsed by the same `parseDoc`.
 	 */
 	srcLines?: string[]
 	srcCanon?: string
@@ -247,27 +247,27 @@ export interface Block {
 export interface Doc {
 	title: string
 	blocks: Block[]
-	/** Исходный текст — то, что не является схемой, сохраняется как есть. */
+	/** The source text — what is not a diagram is kept as it is. */
 	lines: string[]
 	/**
-	 * Что разбор не понял: негодное значение, неизвестный ключ, строка
-	 * с нашей меткой, которая не разобралась. Раньше всё это пропадало
-	 * молча — человек правил файл и не узнавал, что его правку не приняли.
+	 * What the parsing did not understand: an unfit value, an unknown key, a line
+	 * with our own marker that did not parse. All of this used to vanish silently —
+	 * a person edited the file and never learned that their edit was not accepted.
 	 */
 	warnings: string[]
 	/**
-	 * Вид, заданный самим документом в начальном блоке `---`. Необязателен
-	 * и перекрывает то, что помнит браузер: документ вправе сказать «меня
-	 * смотреть деревом вниз», но не обязан.
+ * The view set by the document itself in the opening `---` block. Optional, and
+ * it overrides what the browser remembers: a document is free to say "look at me
+ * as a tree going down", but is not obliged to.
 	 */
 	view: DocView
 }
 
-/** Что документ может сказать о том, как его смотреть. */
+/** What a document can say about how to look at it. */
 export interface DocView {
 	skin?: 'dark' | 'light'
 	theme?: 'card' | 'branch' | 'classic'
-	/** Направление роста дерева: вбок или вниз. */
+	/** The tree's direction of growth: sideways or down. */
 	grow?: 'h' | 'v'
 	lines?: 'curvy' | 'angular'
 }
@@ -288,7 +288,7 @@ export interface Rect {
 	h: number
 }
 
-/** Прямоугольник без места: окошко миникарты, экран, размер меню. */
+/** A rectangle with no place: the minimap's viewport, the screen, a menu's size. */
 export interface Size {
 	w: number
 	h: number
@@ -301,18 +301,18 @@ export interface Camera {
 }
 
 export interface LayoutOptions {
-	/** Дерево: зазор между уровнями. */
+	/** A tree: the gap between levels. */
 	gapX: number
-	/** Дерево: зазор между соседями. */
+	/** A tree: the gap between siblings. */
 	gapY: number
-	/** Схема: расстояние между слоями (вдоль направления потока). */
+	/** A diagram: the distance between layers (along the flow direction). */
 	laneGap: number
-	/** Схема: расстояние между узлами внутри слоя. */
+	/** A diagram: the distance between nodes within a layer. */
 	nodeGap: number
-	/** Двусторонний mindmap или только в одну сторону. */
+	/** A two-sided mindmap, or one side only. */
 	twoSided: boolean
-	/** Дерево растёт вниз, а не вбок. */
+	/** The tree grows down rather than sideways. */
 	vertical: boolean
-	/** Форма связей карты: кривые или ломаные. */
+	/** The shape of a map's edges: curves or polylines. */
 	lines: 'curvy' | 'angular'
 }

@@ -1,165 +1,165 @@
-# Запуск проекта
+# Project launch
 
-## Карта
+## Map
 
-- Продукт
-  - Что решаем
-    - Боль пользователя
-    - Почему сейчас
-  - Для кого
-    - Ранние
-    - Массовые
-- Разработка
-  - Ядро
-    - Раскладка
-    - Рендер
-    - Хранение в .md
-  - Интерфейс
-    - Холст
-    - Горячие клавиши
-- Запуск
-  - Площадки
-  - Метрики
-    - Удержание
-    - Конверсия
-  - [x] Собрать список каналов
-  - [ ] Написать тексты
-  - [ ] Назначить дату
-- Заметка
-  Узел может быть многострочным:
-  продолжение пишется вдвинутой строкой
-  и остаётся обычным markdown.
+- Product
+  - What we solve
+    - The user's pain
+    - Why now
+  - Who for
+    - Early adopters
+    - Mainstream
+- Development
+  - Core
+    - Layout
+    - Render
+    - Storage in .md
+  - Interface
+    - Canvas
+    - Keyboard shortcuts
+- Launch
+  - Channels
+  - Metrics
+    - Retention
+    - Conversion
+  - [x] Collect the list of channels
+  - [ ] Write the copy
+  - [ ] Set the date
+- Note
+  A node can run to several lines:
+  the continuation is written as an indented line
+  and stays ordinary markdown.
 
-## Алгоритм публикации
+## Publishing algorithm
 
 ```mermaid
 flowchart TD
-  start([Начало]) --> draft[Черновик схемы]
-  draft --> check{Проверка прошла?}
-  check -->|да| build[Сборка .md]
-  check -->|нет| fix[/Правки/]
+  start([Start]) --> draft[Diagram draft]
+  draft --> check{Check passed?}
+  check -->|yes| build[Build .md]
+  check -->|no| fix[/Edits/]
   fix --> draft
-  build --> review{Нужна вычитка?}
-  review -->|да| human[Вычитка человеком]
-  review -->|нет| publish
-  human --> publish[Публикация]
-  publish --> notify[Уведомить подписчиков]
-  notify --> done([Готово])
-  publish -.откат.-> draft
+  build --> review{Proofreading needed?}
+  review -->|yes| human[Proofread by a human]
+  review -->|no| publish
+  human --> publish[Publication]
+  publish --> notify[Notify subscribers]
+  notify --> done([Done])
+  publish -.rollback.-> draft
 ```
 
-## Разбор входящего запроса
+## Parsing an incoming request
 
 ```mermaid
 flowchart LR
-  in[/Запрос/] --> parse[Разбор]
-  parse --> kind{Тип}
-  kind -->|текст| nlp[Обработка текста]
-  kind -->|файл| file[Разбор файла]
-  kind -->|ссылка| fetch[Загрузка]
-  nlp --> merge((Сведение))
+  in[/Request/] --> parse[Parsing]
+  parse --> kind{Type}
+  kind -->|text| nlp[Text processing]
+  kind -->|file| file[File parsing]
+  kind -->|link| fetch[Download]
+  nlp --> merge((Merge))
   file --> merge
   fetch --> merge
-  merge --> out[/Ответ/]
+  merge --> out[/Response/]
 ```
 
-## Взаимодействие сервисов
+## How the services talk
 
 ```mermaid
 sequenceDiagram
-  participant U as Клиент
+  participant U as Client
   participant A as API
-  participant Q as Очередь
-  participant W as Воркер
+  participant Q as Queue
+  participant W as Worker
   U ->> A: POST /jobs
-  A ->> Q: Поставить задачу
+  A ->> Q: Enqueue the job
   A -->> U: 202 Accepted
-  Q ->> W: Забрать задачу
-  W ->> W: Обработать
-  W -->> Q: Готово
-  Q -->> A: Уведомить
+  Q ->> W: Take the job
+  W ->> W: Process
+  W -->> Q: Done
+  Q -->> A: Notify
   A -->> U: webhook
 ```
 
-## План работ
+## Work plan
 
 ```mermaid
 gantt
-  title Первый квартал
+  title First quarter
   dateFormat YYYY-MM-DD
-  section Ядро
-  Раскладка        :done, a1, 2026-01-06, 14d
-  Рендер           :done, a2, after a1, 10d
-  Анимации         :active, a3, after a2, 12d
-  section Интерфейс
-  Холст            :b1, after a2, 16d
-  Редактор .md     :b2, after b1, 10d
-  section Запуск
-  Бета             :crit, c1, after b2, 7d
-  Публикация       :milestone, c2, after c1, 1d
+  section Core
+  Layout           :done, a1, 2026-01-06, 14d
+  Render           :done, a2, after a1, 10d
+  Animation        :active, a3, after a2, 12d
+  section Interface
+  Canvas           :b1, after a2, 16d
+  .md editor       :b2, after b1, 10d
+  section Launch
+  Beta             :crit, c1, after b2, 7d
+  Publication      :milestone, c2, after c1, 1d
 ```
 
-## Карта в синтаксисе mermaid
+## A map in mermaid syntax
 
 ```mermaid
 mindmap
-  root((Продукт))
-    Рынок
-      Сегменты
-      Конкуренты
-    Техника
-      Раскладка
-      Рендер
-    Запуск
-      Каналы
+  root((Product))
+    Market
+      Segments
+      Competitors
+    Engineering
+      Layout
+      Render
+    Launch
+      Channels
 ```
 
-## Дорожки: согласование заявки
+## Lanes: approving a request
 
 ```mermaid
 flowchart LR
-  subgraph Клиент
-    s1[Заявка]
-    s6[Получил ответ]
+  subgraph Client
+    s1[Request]
+    s6[Answer received]
   end
-  subgraph Поддержка
-    s2[Проверка]
-    s5[Ответ]
+  subgraph Support
+    s2[Check]
+    s5[Answer]
   end
-  subgraph Финансы
-    s3[Расчёт]
-    s4[Согласование]
+  subgraph Finance
+    s3[Costing]
+    s4[Approval]
   end
   s1 --> s2 --> s3 --> s4 --> s5 --> s6
 ```
 
-## Доска задач
+## Task board
 
 ```mermaid
 kanban
-  Бэклог
-    k1[Экспорт в PNG]
-    k2[Подсветка синтаксиса]
-  В работе
-    k3[Раскладчик сетки]
-  На проверке
-    k4[Токены оформления]
-  Готово
-    k5[Sequence и gantt]
-    k6[Перетаскивание]
+  Backlog
+    k1[Export to PNG]
+    k2[Syntax highlighting]
+  In progress
+    k3[Grid layout]
+  In review
+    k4[Design tokens]
+  Done
+    k5[Sequence and gantt]
+    k6[Dragging]
 ```
 
-## Путь пользователя
+## User journey
 
 ```mermaid
 journey
-  title Первое знакомство
-  section Приход
-    Открыл файл: 3: Новичок
-    Увидел карту: 5: Новичок
-  section Правка
-    Нашёл кнопку: 2: Новичок
-    Добавил узел: 4: Новичок
-  section Итог
-    Сохранил: 5: Новичок
+  title First encounter
+  section Arrival
+    Opened the file: 3: Newcomer
+    Saw the map: 5: Newcomer
+  section Editing
+    Found the button: 2: Newcomer
+    Added a node: 4: Newcomer
+  section Outcome
+    Saved: 5: Newcomer
 ```

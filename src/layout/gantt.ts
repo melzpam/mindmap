@@ -1,11 +1,11 @@
 import type { Block, Deco, Rect } from '../types.ts'
 
 /**
- * Раскладка диаграммы Ганта.
+ * Laying out a Gantt chart.
  *
- * По горизонтали — календарное время, по вертикали — задачи в порядке записи,
- * сгруппированные в секции. Ширина задачи задаётся её длительностью, поэтому
- * размер блока здесь вычисляется, а не измеряется по тексту.
+ * Horizontally — calendar time, vertically — tasks in the order written, grouped
+ * into sections. A task's width is set by its duration, so the block's size here
+ * is computed rather than measured from the text.
  */
 
 const ROW_H = 32
@@ -30,7 +30,7 @@ export const formatDate = (t: number) => {
 	return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
-/** `30d`, `2w`, `3M`, `1y`, `12h` → миллисекунды. */
+/** `30d`, `2w`, `3M`, `1y`, `12h` → milliseconds. */
 export function parseDuration(s: string): number | null {
 	const m = /^([\d.]+)\s*(ms|s|min|h|d|w|M|y)$/.exec(s.trim())
 	if (!m) return null
@@ -99,7 +99,7 @@ export function layoutGantt(block: Block): Rect {
 	}
 	closeSection(y)
 
-	// Шкала: деления выбираются так, чтобы подписи не слипались.
+	// The scale: the ticks are chosen so that the labels do not run together.
 	const stepDays = days > 240 ? 30 : days > 90 ? 14 : days > 30 ? 7 : 1
 	for (let d = 0; d <= days; d += stepDays) {
 		const t = min + d * DAY
@@ -109,8 +109,8 @@ export function layoutGantt(block: Block): Rect {
 	}
 	deco.push({ kind: 'hline', y: AXIS_H - 6, x1: LABEL_W, x2: xOf(max) })
 
-	// Масштаб запоминаем: перетаскивание переводит сдвиг в пикселях обратно
-	// в даты, и делать это оно должно тем же масштабом, что и раскладка.
+	// We remember the scale: dragging converts a shift in pixels back into dates,
+	// and it must do that by the same scale as the layout.
 	block.pxDay = pxDay
 	block.timeStart = min
 	block.deco = deco

@@ -1,17 +1,17 @@
 import type { Block, Deco, Rect } from '../types.ts'
 
 /*
- * Раскладка таблицы: ширина колонки по самой широкой ячейке, высота строки
- * по самой высокой.
+ * Laying out a table: a column's width by its widest cell, a row's height by its
+ * tallest.
  *
- * Отдельно от доски, хотя сетка у них общая. У доски ячейка — контейнер,
- * в котором карточки копятся стопкой, и поэтому там зазоры, минимальная
- * ширина колонки и отступы внутри ячейки. В таблице ячейка — одна подпись,
- * и всё это только гнало бы пустое место: клетки должны стоять встык,
- * иначе сетка перестаёт читаться как таблица.
+ * Apart from a board, although the grid is common to both. On a board a cell is a
+ * container in which cards pile up, and that is why there are gaps, a minimum
+ * column width and insets inside a cell. In a table a cell is one label, and all
+ * of that would only drive empty space: the cells must stand flush, otherwise the
+ * grid stops reading as a table.
  */
 
-/** Поля внутри клетки. По горизонтали больше: текст не должен липнуть к линии. */
+/** The margins inside a cell. More horizontally: text must not stick to the line. */
 const PAD_X = 12
 const PAD_Y = 7
 
@@ -35,7 +35,7 @@ export function layoutTable(block: Block): Rect {
 		rowH[r] = Math.max(rowH[r]!, n.h + PAD_Y * 2)
 	}
 
-	// Левые края колонок и верхние края строк — по ним же встанут линии сетки.
+	// The columns' left and the rows' top edges — the grid lines stand there too.
 	const colX: number[] = []
 	let x = 0
 	for (let c = 0; c < cols; c++) {
@@ -52,16 +52,16 @@ export function layoutTable(block: Block): Rect {
 	const h = y
 
 	for (const n of cells) {
-		// Текст прижат к левому краю клетки, а не центрирован: слова в колонке
-		// должны начинаться на одной вертикали, иначе колонка не читается
-		// сверху вниз.
+		// The text is pushed to the cell's left edge rather than centred: the words in
+		// a column must start on one vertical, otherwise the column does not read
+		// from top to bottom.
 		n.x = colX[n.col ?? 0]! + PAD_X
 		n.y = rowY[n.lane ?? 0]! + (rowH[n.lane ?? 0]! - n.h) / 2
 	}
 
 	const deco: Deco[] = []
-	// Шапка — полоса, а не жирное начертание: начертание в таблице задаёт
-	// сам markdown, и подменять его раскладкой значило бы врать про текст.
+	// A header is a band, not a bold typeface: the typeface in a table is set by the
+	// markdown itself, and substituting it by layout would lie about the text.
 	if (rows > 0) deco.push({ kind: 'band', x: 0, y: 0, w, h: rowH[0]! })
 	for (let r = 1; r < rows; r++) deco.push({ kind: 'hline', y: rowY[r]!, x1: 0, x2: w })
 	for (let c = 1; c < cols; c++) deco.push({ kind: 'vline', x: colX[c]!, y1: 0, y2: h })

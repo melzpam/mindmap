@@ -1,13 +1,13 @@
 /*
- * Прямоугольники: то, что нужно и виду, и раскладке.
+ * Rectangles: what both the view and the layout need.
  *
- * Общий габарит считают трое — миникарта, «вписать выделенное» и
- * выравнивание, — поэтому он живёт отдельно от всех троих.
+ * The overall bounding box is computed by three callers — the minimap, "fit
+ * selection" and alignment — so it lives apart from all three.
  */
 
 import type { Rect } from './types.ts'
 
-/** Прямоугольник, накрывающий все переданные. Пустой список — ничего. */
+/** Rectangle covering all of the given ones. An empty list — nothing. */
 export function union(rects: Rect[]): Rect | null {
 	if (rects.length === 0) return null
 	let minX = Infinity

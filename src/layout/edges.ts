@@ -10,7 +10,7 @@ export type Side = 'l' | 'r' | 't' | 'b'
 const cx = (n: Node) => n.ax + n.aw / 2
 const cy = (n: Node) => n.ay + n.ah / 2
 
-/** Единичная внешняя нормаль стороны. */
+/** The unit outward normal of a side. */
 const NORMAL: Record<Side, Pt> = {
 	l: { x: -1, y: 0 },
 	r: { x: 1, y: 0 },
@@ -19,10 +19,10 @@ const NORMAL: Record<Side, Pt> = {
 }
 
 /**
- * Контуры фигур, которые режет clip-path, — в долях бокса, как в CSS.
- * Это копия значений из style.css, и расхождение ловит тест: он читает сами
- * правила и сверяет их с таблицей. Иначе достаточно поправить фигуру
- * в CSS, чтобы линии начали упираться в пустоту рядом с ней.
+ * The outlines of the figures cut by clip-path — in box fractions, as in CSS.
+ * This is a copy of the values from style.css, and a test catches any divergence:
+ * it reads the rules themselves and checks them against the table. Otherwise it
+ * would be enough to fix a figure in CSS for the lines to butt into empty space.
  */
 export const CLIP: Partial<Record<NodeShape, [number, number][]>> = {
 	diamond: [
@@ -47,7 +47,7 @@ export const CLIP: Partial<Record<NodeShape, [number, number][]>> = {
 	],
 }
 
-/** Ближайшее пересечение луча из начала координат с выпуклым контуром. */
+/** The nearest intersection of a ray from the origin with a convex outline. */
 function rayHit(poly: [number, number][], dx: number, dy: number): number {
 	let best = Infinity
 	for (let i = 0; i < poly.length; i++) {
@@ -65,10 +65,10 @@ function rayHit(poly: [number, number][], dx: number, dy: number): number {
 }
 
 /**
- * Где контур пересекает ось, в долях полубокса: 1 — край описанного
- * прямоугольника. Считается из CLIP, а не подбирается на глаз: у ромба
- * и шестиугольника по осям как раз вершины, а у параллелограмма бок срезан,
- * и на середине высоты его грань проходит по 0.87.
+ * Where the outline crosses an axis, in fractions of the half-box: 1 — the edge of
+ * the bounding rectangle. Computed from CLIP rather than eyeballed: a diamond and
+ * a hexagon have their vertices exactly on the axes, while a parallelogram has a
+ * cut side, and at mid-height its face runs at 0.87.
  */
 const REACH = new Map<string, Record<Side, number>>()
 for (const [shape, poly] of Object.entries(CLIP)) {
@@ -82,12 +82,12 @@ for (const [shape, poly] of Object.entries(CLIP)) {
 }
 
 /**
- * Точка, из которой линия уходит с нужной стороны узла.
+ * The point from which a line leaves the needed side of a node.
  *
- * Сторон ровно четыре, и линия отходит от грани под прямым углом. Это
- * сознательный выбор в пользу «ровно»: раньше точка бралась на луче из центра
- * к соседу, и у плоского широкого узла луч выходил через низ — стрелка
- * втыкалась в угол по касательной, хотя сосед был сбоку.
+ * There are exactly four sides, and a line leaves the face at a right angle. This
+ * is a deliberate choice in favour of "straight": the point used to be taken on a
+ * ray from the centre to the neighbour, and on a flat wide node the ray went out
+ * through the bottom — the arrow stuck into a corner tangentially, neighbour aside.
  */
 export function anchor(n: Node, side: Side, off = 0): Pt {
 	const k = REACH.get(n.shape)?.[side] ?? 1
@@ -101,10 +101,10 @@ export function anchor(n: Node, side: Side, off = 0): Pt {
 }
 
 /**
- * Длина плоского участка грани — по нему можно разводить порты.
- * Ноль значит «не разводить»: у ромба и шестиугольника по оси вершина,
- * у круга и боков стадиона дуга, и смещение вдоль грани увело бы точку
- * внутрь фигуры или в пустоту рядом с ней.
+ * The length of the flat part of a face — ports can be spread along it.
+ * Zero means "do not spread": a diamond and a hexagon have a vertex on the axis,
+ * a circle and a stadium's sides have an arc, and an offset along the face would
+ * take the point inside the figure or into the empty space beside it.
  */
 function flatSpan(n: Node, side: Side): number {
 	const horiz = side === 'l' || side === 'r'
@@ -114,21 +114,21 @@ function flatSpan(n: Node, side: Side): number {
 }
 
 const PORT_STEP = 16
-/** Не подходить к углу грани ближе, чем на столько. */
+/** Do not come closer to a face's corner than this. */
 const PORT_PAD = 10
 
 interface Slot {
 	uid: string
 	end: 0 | 1
-	/** Координата соседа поперёк грани — по ней сортируем, чтобы не плодить пересечения. */
+	/** The neighbour's coordinate across the face — we sort by it to avoid crossings. */
 	key: number
 	span: number
 }
 
 /**
- * Смещения концов вдоль грани. Без них несколько связей, входящих в один узел
- * с одной стороны, сходятся в одну точку и наконечники ложатся друг на друга.
- * Возвращает только тех, кого действительно двигаем: по смещению на конец.
+ * The ends' offsets along a face. Without them several edges entering one node on
+ * one side converge in a single point and the arrowheads lie on top of each other.
+ * Returns only those we really move: by offset per end.
  */
 export function edgePorts(edges: Edge[]): Map<string, [number, number]> {
 	const slots = new Map<string, Slot[]>()
@@ -166,7 +166,7 @@ export function edgePorts(edges: Edge[]): Map<string, [number, number]> {
 	return out
 }
 
-/** Сторона, которой узел повёрнут к точке: по преобладающему направлению. */
+/** The side a node is turned towards a point: by the prevailing direction. */
 export function sideToward(n: Node, to: Pt): Side {
 	const dx = to.x - cx(n)
 	const dy = to.y - cy(n)
@@ -174,10 +174,10 @@ export function sideToward(n: Node, to: Pt): Side {
 }
 
 /**
- * Ребро mindmap: кубическая Безье с горизонтальными касательными на обоих концах.
- * Контрольные точки отодвинуты на половину пролёта и чуть сильнее при большом
- * перепаде по вертикали — иначе длинные рёбра выглядят вялыми, а короткие
- * с большим перепадом ломаются.
+ * A mindmap edge: a cubic Bézier with horizontal tangents at both ends. The
+ * control points are moved out by half the span, and a little more on a large
+ * vertical drop — otherwise long edges look limp while short ones with a large
+ * drop break.
  */
 export function treePath(
 	parent: Node,
@@ -185,29 +185,29 @@ export function treePath(
 	vertical = false,
 	angular = false,
 	/**
-	 * Толщина подчёркивания у родителя и у ребёнка — она же толщина ветки
-	 * в оформлении `classic`. Задана — значит ветка входит не в середину
-	 * грани, а в само подчёркивание, и тем же штрихом идёт под подписью
-	 * до её дальнего края. Тогда линия и подчёркивание читаются как одна
-	 * ветка, вдоль которой написаны слова, а не как подпись рядом с линией.
+	 * The thickness of the underline at the parent and at the child — the same as the
+	 * branch thickness in the `classic` styling. Given — the branch enters not the
+	 * middle of the face but the underline itself, and by the same stroke runs under
+	 * the label to its far edge. Then the line and the underline read as one branch
+	 * with words written along it, rather than as a label beside a line.
 	 *
-	 * Целится она в середину подчёркивания по толщине, а не в низ узла:
-	 * штрих ложится на путь серединой, и пока путь шёл по низу, ветка
-	 * свешивалась на половину своей толщины ниже линии под подписью —
-	 * на стыке была ступенька, тем заметнее, чем толще ветка и крупнее зум.
+	 * It aims at the middle of the underline's thickness, not at the node's bottom:
+	 * the stroke lies on the path by its middle, and while the path ran along the
+	 * bottom, the branch hung half its own thickness below the line under the label —
+	 * there was a step at the joint, the more visible the thicker the branch.
 	 *
-	 * У вертикального дерева низ — направление роста, поэтому ветка входит
-	 * туда же, куда и раньше, а подчёркивание дорисовывается отдельно.
+	 * In a vertical tree the bottom is the direction of growth, so the branch enters
+	 * where it did before, and the underline is drawn in separately.
 	 */
 	rule: { from: number; to: number } | null = null
 ): string {
 	const dir = child.side
-	// Полтолщины вверх от низа узла — там середина подчёркивания.
+	// Half a thickness up from the node's bottom — the underline's middle is there.
 	const lift1 = rule ? rule.from / 2 : 0
 	const lift2 = rule ? rule.to / 2 : 0
-	// Горизонтальное и вертикальное дерево — одна и та же задача в повёрнутых
-	// осях, поэтому считаем в осях «вдоль ветки / поперёк», а в конце
-	// раскладываем обратно.
+	// A horizontal and a vertical tree are one and the same task in rotated axes, so
+	// we compute in the axes "along the branch / across" and lay it back out at the
+	// end.
 	const along1 = vertical
 		? dir === 1
 			? parent.ay + parent.ah - lift1
@@ -228,19 +228,19 @@ export function treePath(
 	const pt = (a: number, b: number) => (vertical ? `${f(b)},${f(a)}` : `${f(a)},${f(b)}`)
 
 	/**
-	 * Подчёркивание под подписью ребёнка — тем же штрихом, что и ветка.
+	 * The underline under the child's label — by the same stroke as the branch.
 	 *
-	 * Отдельным подпутём, а не продолжением кривой: в вертикальном дереве
-	 * ветка входит сверху, и дорисовать линию одним росчерком оттуда нечем.
-	 * В горизонтальном подпуть начинается ровно там, где кончилась кривая,
-	 * — концы той же толщины на той же линии, стыка не видно.
+	 * As a separate subpath rather than a continuation of the curve: in a vertical
+	 * tree the branch enters from above, and there is nothing to draw the line from
+	 * there in one stroke. In a horizontal one the subpath starts exactly where the
+	 * curve ended — ends of the same thickness on the same line, no visible joint.
 	 */
 	const under = rule ? `M${f(child.ax)},${f(child.ay + child.ah - lift2)}H${f(child.ax + child.aw)}` : ''
 
 	if (angular) {
-		// Ломаная со скруглёнными углами: выходим вдоль ветки, сворачиваем
-		// поперёк, доходим до ребёнка. Радиус ограничен половиной пролёта,
-		// иначе на коротких рёбрах дуги наложатся друг на друга.
+		// A polyline with rounded corners: we leave along the branch, turn across,
+		// reach the child. The radius is limited to half the span, otherwise on short
+		// edges the arcs would overlap each other.
 		const mid = (along1 + along2) / 2
 		const da = Math.abs(along2 - along1)
 		const db = Math.abs(across2 - across1)
@@ -278,11 +278,11 @@ interface Seg {
 }
 
 /**
- * Длина «уса» на конце линии. Вдоль нормали — половина пролёта, чтобы кривая
- * успела развернуться; за боковой снос добавляем немного, иначе при большом
- * смещении линия выходит из грани и сразу ломается вбок. Сосед позади значит,
- * что узлы стоят спиной друг к другу: там ус нужен длиннее, чтобы линия обошла
- * бок, а не вернулась в себя.
+ * The length of the "whisker" at a line's end. Along the normal — half the span, so
+ * the curve has time to turn; for sideways drift we add a little, otherwise with a
+ * large offset the line leaves the face and immediately breaks sideways. A
+ * neighbour behind means the nodes stand back to back: there the whisker has to be
+ * longer, so the line goes around the side instead of returning into itself.
  */
 function reachOut(from: Pt, to: Pt, dir: Pt): number {
 	const ax = to.x - from.x
@@ -290,17 +290,17 @@ function reachOut(from: Pt, to: Pt, dir: Pt): number {
 	const along = ax * dir.x + ay * dir.y
 	const across = Math.abs(ax * dir.y - ay * dir.x)
 	const dist = Math.hypot(ax, ay)
-	// Потолок в 0.75 пролёта держит перехлёст усов в узде: без него при узком
-	// пролёте и большом сносе линия уходит наружу дальше, чем весь пролёт,
-	// и возвращается крючком.
+	// A ceiling of 0.75 of the span keeps the whiskers' overlap in check: without it,
+	// on a narrow span with a large drift the line goes out further than the whole
+	// span and comes back as a hook.
 	const base = along > 0 ? Math.min(along * 0.5 + across * 0.15, along * 0.75) : Math.max(across * 0.4, 34)
 	return Math.min(Math.max(base, Math.min(14, dist * 0.5)), 220)
 }
 
 /**
- * Кубическая цепочка через точки: внутри Катмулл—Ром, а касательные на концах
- * заданы жёстко. Это и есть «ровно» — линия отходит от грани и входит в неё
- * перпендикулярно, и наконечник ставится по той же касательной, а не по хорде.
+ * A cubic chain through points: Catmull—Rom inside, with the tangents at the ends
+ * fixed hard. That is what "straight" means — the line leaves the face and enters
+ * it perpendicular, and the arrowhead is set by that tangent, not by the chord.
  */
 function chain(pts: Pt[], out: Pt, into: Pt): Seg[] {
 	const n = pts.length
@@ -344,10 +344,10 @@ function at(s: Seg, u: number): Pt {
 }
 
 /**
- * Середина по длине самой кривой, а не ломаной по её опорным точкам: подпись
- * должна лежать на линии, а у выгнутого ребра это заметно разные места.
+ * The middle by the length of the curve itself, not of a polyline through its
+ * control points: a label must lie on the line, and on a bowed edge those differ.
  */
-/** Кривая ломаной: по ней считаются и середина, и пересечения с соседями. */
+/** The polyline of a curve: both the middle and the crossings are computed from it. */
 function sample(segs: Seg[], step = 10): Pt[] {
 	const pts: Pt[] = [segs[0]!.a]
 	for (const s of segs) for (let i = 1; i <= step; i++) pts.push(at(s, i / step))
@@ -375,19 +375,19 @@ function midOf(segs: Seg[]): Pt {
 }
 
 /**
- * Пересечения связей между собой.
+ * The crossings of edges with each other.
  *
- * Там, где две линии накладываются, непонятно, какая куда идёт, — и это не
- * мелочь: на схеме из двух десятков шагов перепутанная ветка меняет смысл.
- * Whimsical решает это разрывом: нижняя линия прерывается, верхняя идёт
- * сплошной. Нам нужно только найти места разрывов; рисует их вид.
+ * Where two lines overlap it is unclear which goes where — and that is no trifle:
+ * on a diagram of two dozen steps a confused branch changes the meaning.
+ * Whimsical solves this with a break: the lower line is interrupted, the upper one
+ * runs solid. We only need to find the places of the breaks; the view draws them.
  *
- * Сверху оказывается та связь, что идёт в списке позже: порядок рисования
- * и так такой, поэтому разрыв совпадает с тем, что человек видит.
+ * On top is the edge that comes later in the list: the drawing order is like that
+ * anyway, so the break coincides with what a person sees.
  */
 export function crossings(lines: { uid: string; pts: Pt[] }[]): Map<string, Pt[]> {
 	const out = new Map<string, Pt[]>()
-	// Концы линий сходятся на гранях узлов — это стыки, а не пересечения.
+	// The lines' ends meet on the nodes' faces — those are joints, not crossings.
 	const SKIP_ENDS = 12
 
 	const boxOf = (pts: Pt[]) => {
@@ -412,8 +412,8 @@ export function crossings(lines: { uid: string; pts: Pt[] }[]): Map<string, Pt[]
 		for (let i = 0; i < j; i++) {
 			const a = lines[i]!
 			if (a.pts.length < 2) continue
-			// Отсев по рамке: большинство пар не пересекается вовсе, и считать
-			// для них сотни отрезков незачем.
+			// Sifting by bounding box: most pairs do not cross at all, and there is no
+			// reason to compute hundreds of segments for them.
 			const ba = boxes[i]!
 			const bb = boxes[j]!
 			if (ba.x1 < bb.x0 || bb.x1 < ba.x0 || ba.y1 < bb.y0 || bb.y1 < ba.y0) continue
@@ -442,7 +442,7 @@ function nearEnd(p: Pt, pts: Pt[], r: number): boolean {
 	return Math.hypot(p.x - a.x, p.y - a.y) < r || Math.hypot(p.x - z.x, p.y - z.y) < r
 }
 
-/** Точка пересечения двух отрезков, если она есть строго внутри обоих. */
+/** The intersection point of two segments, if there is one strictly inside both. */
 function cross(a0: Pt, a1: Pt, b0: Pt, b1: Pt): Pt | null {
 	const dax = a1.x - a0.x
 	const day = a1.y - a0.y
@@ -458,22 +458,22 @@ function cross(a0: Pt, a1: Pt, b0: Pt, b1: Pt): Pt | null {
 
 export interface EdgeGeom {
 	d: string
-	/** Середина линии — туда кладём подпись. */
+	/** The line's middle — the label goes there. */
 	mid: Pt
-	/** Конец и угол в градусах — туда ставим наконечник. */
+	/** The end and the angle in degrees — the arrowhead goes there. */
 	tip: Pt
 	angle: number
-	/** Та же линия ломаной — по ней ищутся пересечения с соседями. */
+	/** The same line as a polyline — crossings with neighbours are found by it. */
 	pts: Pt[]
 	/**
-	 * Середина каждого участка между опорными точками. По ним ставятся ручки
-	 * «добавить точку изгиба»: на самой кривой, а не на хорде, — иначе у гнутой
-	 * связи ручка висела бы в стороне от линии, за которую её тянут.
+	 * The middle of every stretch between control points. The "add a bend point"
+	 * handles are set by them: on the curve itself rather than on the chord —
+	 * otherwise on a bent edge the handle would hang aside from the line it drags.
 	 */
 	mids: Pt[]
 }
 
-/** Петля на себя: аккуратная дуга справа от блока. */
+/** A self-loop: a neat arc to the right of the block. */
 function selfLoop(n: Node): EdgeGeom {
 	const r = Math.max(18, n.ah * 0.45)
 	const x = n.ax + n.aw
@@ -485,12 +485,12 @@ function selfLoop(n: Node): EdgeGeom {
 		d: `M${f(x)},${f(y1)}C${f(x + r * 1.8)},${f(y1 - r)} ${f(c2.x)},${f(c2.y)} ${f(tip.x)},${f(tip.y)}`,
 		mid: { x: x + r * 1.35, y: cy(n) },
 		tip,
-		// Угол считаем из самой кривой: вручную записанный был зеркальным,
-		// и наконечник петли смотрел вниз вместо верха.
+		// We compute the angle from the curve itself: a hand-written one was mirrored,
+		// and the loop's arrowhead looked down instead of up.
 		angle: deg(tip.x - c2.x, tip.y - c2.y),
-		// Петля висит сбоку от узла и ни с чем не пересекается по делу.
+		// The loop hangs beside the node and crosses nothing in earnest.
 		pts: [],
-		// Петлю не гнут: она и так дуга вокруг своего узла.
+		// A loop is not bent: it is already an arc around its own node.
 		mids: [],
 	}
 }
@@ -505,8 +505,8 @@ export function flowGeom(e: Edge, port?: [number, number]): EdgeGeom {
 	const fromSide = sideToward(e.from, firstTarget)
 	const toSide = sideToward(e.to, lastSource)
 	const out = NORMAL[fromSide]
-	// Входит линия навстречу внешней нормали стороны, в которую упирается.
-	// `|| 0` убирает минус-ноль: с ним atan2 даёт −180 вместо 180.
+	// The line comes in against the outward normal of the side it butts into.
+	// `|| 0` removes negative zero: with it atan2 gives −180 instead of 180.
 	const into = { x: -NORMAL[toSide].x || 0, y: -NORMAL[toSide].y || 0 }
 	const angle = deg(into.x, into.y)
 
@@ -529,7 +529,7 @@ export function flowGeom(e: Edge, port?: [number, number]): EdgeGeom {
 	}
 }
 
-/** Предпросмотр связи: та же точка выхода, второй конец — под курсором. */
+/** An edge preview: the same exit point, the second end under the cursor. */
 export function previewPath(from: Node, to: Pt): string {
 	const side = sideToward(from, to)
 	const a = anchor(from, side)
@@ -542,13 +542,13 @@ export function previewPath(from: Node, to: Pt): string {
 }
 
 /**
- * Плавная кривая через точки: кривая настроения у journey это тренд,
- * а не ступеньки.
+ * A smooth curve through points: journey's mood curve is a trend,
+ * not a staircase.
  *
- * Управляющие точки обеих половин сегмента стоят на одной вертикали —
- * на середине между соседями, — поэтому в каждой точке кривая горизонтальна
- * и нигде не выходит за полосу между соседними значениями. Без этого «3, 5, 3»
- * выгибалось бы выше пятёрки.
+ * The control points of both halves of a segment stand on one vertical — at the
+ * middle between the neighbours — so at every point the curve is horizontal and
+ * nowhere leaves the band between neighbouring values. Without this, "3, 5, 3"
+ * would bow higher than the five.
  */
 export function smoothPath(pts: Pt[]): string {
 	const first = pts[0]
@@ -563,7 +563,7 @@ export function smoothPath(pts: Pt[]): string {
 	return d
 }
 
-/** Треугольный наконечник как отдельный path — так он красится вместе с ребром. */
+/** A triangular arrowhead as a separate path — so it is coloured with the edge. */
 export function arrowHead(tip: Pt, angle: number, size = 11): string {
 	const a = (angle * Math.PI) / 180
 	const back = size

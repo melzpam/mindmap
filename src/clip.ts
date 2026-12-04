@@ -1,20 +1,20 @@
 /*
- * Буфер обмена: выделение ⇄ markdown.
+ * The clipboard: selection ⇄ markdown.
  *
- * Отдельного формата у копирования нет и быть не должно. Документ — это
- * markdown, значит копия куска документа — тоже markdown: ветка карты
- * уезжает списком, кусок схемы — блоком mermaid. Поэтому скопированное
- * вставляется не только обратно в холст, но и в любой редактор, а вставить
- * сюда можно чужой список или чужую схему из README.
+ * Copying has no format of its own and should not have one. The document is
+ * markdown, so a copy of a piece of the document is markdown too: a branch of
+ * the map leaves as a list, a piece of a diagram as a mermaid block. That is why
+ * what was copied pastes not only back into the canvas but into any editor, and
+ * why someone else's list or diagram from a README can be pasted in here.
  *
- * Обратная сторона та же: разбор вставки — это `parseDoc`, то есть ровно тот
- * же код, что читает файл. Своего разбора «формата буфера» не существует.
+ * The other side is the same: parsing a paste is `parseDoc`, that is, exactly the
+ * code that reads the file. No parser of a "clipboard format" exists.
  */
 
 import { freshKey, makeNode, parseDoc, rebuildTree, serializeBlock } from './md.ts'
 import type { Block, Doc, Node } from './types.ts'
 
-/** Верхние узлы выделения: те, чьи предки в выделение не попали. */
+/** The top nodes of the selection: those whose ancestors did not make it in. */
 function tops(sel: Node[]): Node[] {
 	const has = new Set(sel.map((n) => n.uid))
 	return sel.filter((n) => {
@@ -24,10 +24,10 @@ function tops(sel: Node[]): Node[] {
 }
 
 /**
- * Выделение в виде markdown.
+ * The selection as markdown.
  *
- * Карта уезжает голым списком, а не блоком mermaid, даже если пришла из
- * него: список читается где угодно, а mermaid-карту понимают немногие.
+ * A map leaves as a bare list rather than a mermaid block even if it came from
+ * one: a list reads anywhere, while a mermaid map is understood by few.
  */
 export function copyMarkdown(sel: Node[], b: Block): string {
 	const live = sel.filter((n) => !n.dummy)
@@ -43,18 +43,18 @@ export function copyMarkdown(sel: Node[], b: Block): string {
 		const fake: Block = {
 			...b,
 			nodes: live,
-			// Связь едет с куском, только если оба её конца тоже едут.
+			// An edge travels with the piece only if both of its ends travel too.
 			edges: b.edges.filter((e) => keep.has(e.from.uid) && keep.has(e.to.uid)),
-			// Координаты не копируются: вставленная схема раскладывается сама,
-			// иначе копия легла бы ровно поверх оригинала.
+			// Coordinates are not copied: a pasted diagram lays itself out,
+			// otherwise the copy would land exactly on top of the original.
 			manual: false,
 		}
 		return serializeBlock(fake).join('\n')
 	}
 
-	// У доски, Ганта и sequence узел не самостоятелен: он живёт в колонке,
-	// секции или на линии жизни. Вырезать из них кусок — значит потерять то,
-	// что эту диаграмму и составляет, поэтому копируется блок целиком.
+	// On a board, in a Gantt chart and in a sequence a node is not self-contained: it
+	// lives in a column, a section or on a lifeline. Cutting a piece out of them means
+	// losing what makes up that diagram, so the whole block is copied.
 	return serializeBlock(b).join('\n')
 }
 
@@ -64,23 +64,23 @@ export interface PasteTarget {
 }
 
 export interface Pasted {
-	/** Что выделить после вставки. */
+	/** What to select after the paste. */
 	select: Node[]
-	/** Вставка добавила блоки в конец документа — холст поедет. */
+	/** The paste added blocks at the end of the document — the canvas will move. */
 	grew: boolean
 }
 
-/** Голый список без заголовков — то, что можно подвесить к выбранному узлу. */
+/** A bare list with no headings — what can be hung under the selected node. */
 function isLooseList(d: Doc): boolean {
 	return d.blocks.length === 1 && d.blocks[0]!.kind === 'mindmap' && d.blocks[0]!.syntax === 'list'
 }
 
 /**
- * Вставка markdown в документ.
+ * Pasting markdown into the document.
  *
- * Куда именно — решает содержимое буфера вместе с тем, что выделено:
- * список при выбранном узле карты становится его детьми, всё остальное
- * дописывается в конец документа отдельными блоками.
+ * Where exactly is decided by the clipboard contents together with what is
+ * selected: a list with a map node selected becomes its children, everything else
+ * is appended to the end of the document as separate blocks.
  */
 export function pasteMarkdown(doc: Doc, text: string, into: PasteTarget): Pasted {
 	const trimmed = text.replace(/\r/g, '').replace(/\s+$/, '')
@@ -90,7 +90,7 @@ export function pasteMarkdown(doc: Doc, text: string, into: PasteTarget): Pasted
 	const target = into.node
 	const tb = into.block
 
-	// 1. Список к узлу карты — поддеревом внутрь, а не блоком рядом.
+	// 1. A list onto a map node — as a subtree inside, not as a block beside it.
 	if (target && tb?.kind === 'mindmap' && isLooseList(incoming)) {
 		const kids = incoming.blocks[0]!.root!.children
 		if (kids.length) {
@@ -104,7 +104,7 @@ export function pasteMarkdown(doc: Doc, text: string, into: PasteTarget): Pasted
 		}
 	}
 
-	// 2. Просто текст без разметки — узлы рядом с выбранным.
+	// 2. Plain text with no markup — nodes next to the selected one.
 	if (!incoming.blocks.length) {
 		if (!target || !tb) return { select: [], grew: false }
 		const lines = trimmed.split('\n').map((l) => l.trim()).filter(Boolean)
@@ -130,7 +130,7 @@ export function pasteMarkdown(doc: Doc, text: string, into: PasteTarget): Pasted
 		return { select: made, grew: false }
 	}
 
-	// 3. Всё остальное — отдельными блоками в конец файла.
+	// 3. Everything else — separate blocks at the end of the file.
 	for (const b of incoming.blocks) {
 		doc.lines.push('')
 		const at = doc.lines.length

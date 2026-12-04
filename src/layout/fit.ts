@@ -1,44 +1,44 @@
 import { STICKY_SIZES } from './sticky.ts'
 
 /*
- * Автоподбор кегля листка.
+ * Picking a sticky's type size automatically.
  *
- * Правило снято с доски Whimsical и записано числами в
- * docs/sticky-whimsical.md, раздел 4: ширина не меняется никогда, кегль
- * спускается по шкале, пока обёрнутый текст не влезет в коробку, а на самой
- * мелкой ступени шкала кончается — дальше растёт сама коробка.
+ * The rule is taken from Whimsical's board and written in numbers in
+ * docs/sticky-whimsical.md, section 4: the width never changes, the type size
+ * goes down the scale until the wrapped text fits the box, and on the smallest
+ * step the scale ends — past that the box itself grows.
  *
- * Обёртку здесь никто не считает: сколько строк займёт текст, знает только
- * браузер. Поэтому замерщик приходит параметром, а модуль остаётся чистой
- * арифметикой — проверяемой числами и без DOM, как `gesture.ts` или `snap.ts`.
+ * Nobody computes the wrapping here: only the browser knows how many lines the
+ * text will take. So the measurer arrives as a parameter, and the module stays
+ * pure arithmetic — checkable with numbers and DOM-free, like `gesture.ts`.
  */
 
 export type Size = (typeof STICKY_SIZES)[number]
 
 /**
- * Потолок автоподбора. Шкала доски идёт выше (36, 60, 90), но листок
- * начинается с 27 — это замер, а не вкус: у них новый стикер набран `l1`,
- * и оттуда спускается. Крупнее — только рукой, записью `size=`.
+ * The ceiling of automatic picking. The board's scale goes higher (36, 60, 90),
+ * but a sticky starts at 27 — that is a measurement, not taste: their new sticky
+ * is set in `l1`, and goes down from there. Larger — only by hand, with `size=`.
  */
 export const FIT_TOP = 27
 
-/** Ступени автоподбора сверху вниз: 27 · 21 · 18 · 15 · 13. */
+/** The automatic steps from the top down: 27 · 21 · 18 · 15 · 13. */
 export const FIT_STEPS: readonly Size[] = [...STICKY_SIZES].filter((s) => s.fs <= FIT_TOP).reverse()
 
-/** Пол шкалы: ниже кегль не опускается, дальше растёт коробка. */
+/** The scale's floor: the size goes no lower, past it the box grows. */
 export const FIT_FLOOR = FIT_STEPS[FIT_STEPS.length - 1]!
 
 /**
- * Наибольшая ступень, при которой текст влезает в коробку высотой `box`.
+ * The largest step at which the text fits a box of height `box`.
  *
- * Перебор идёт сверху вниз, а не делением отрезка: ступеней пять, и первая
- * же подошедшая прекращает поиск — короткому тексту хватает одного замера,
- * тогда как деление отрезка стоило бы трёх всегда. Пол не меряется вовсе:
- * если не подошла ни одна ступень над ним, возвращается он, и замер ничего
- * бы не изменил.
+ * The search goes from the top down rather than by bisection: there are five
+ * steps, and the first one that fits ends the search — a short text needs one
+ * measurement, whereas bisection would always cost three. The floor is not
+ * measured at all: if no step above it fitted, it is returned, and a measurement
+ * would change nothing.
  *
- * @param box высота коробки в пикселях, вместе с полями
- * @param heightAt высота текста при этой ступени — тот самый замер
+ * @param box the box's height in pixels, margins included
+ * @param heightAt the text's height at this step — that very measurement
  */
 export function fitSize(box: number, heightAt: (size: Size) => number): Size {
 	for (let i = 0; i < FIT_STEPS.length - 1; i++) {

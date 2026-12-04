@@ -1,12 +1,12 @@
 /**
- * Встроенная разметка внутри подписи узла.
+ * Inline markup inside a node's label.
  *
- * Текст узла — это кусок markdown, поэтому `**жирный**`, `*курсив*` и
- * `` `код` `` должны и выглядеть соответственно. Полноценный парсер тут не
- * нужен: внутри одной строки встречаются ровно эти три вещи плюс ссылки.
+ * A node's text is a piece of markdown, so `**bold**`, `*italic*` and
+ * `` `code` `` have to look the part. No full parser is needed here: inside one
+ * line there are exactly these three things plus links.
  *
- * Сначала экранируем HTML, потом подставляем теги — иначе текст узла стал бы
- * дырой, через которую в страницу попадает чужая разметка.
+ * First we escape the HTML, then we substitute the tags — otherwise a node's text
+ * would become a hole through which someone else's markup reaches the page.
  */
 
 const ESCAPE: Record<string, string> = {
@@ -23,21 +23,21 @@ export function escapeHtml(s: string): string {
 export function renderInline(src: string): string {
 	let s = escapeHtml(src)
 
-	// Код вынимается целиком и возвращается в конце. Просто обернуть его
-	// первым мало: звёздочки внутри остаются в строке, и следующие замены
-	// всё равно сделают из них курсив.
+	// Code is taken out whole and put back at the end. Simply wrapping it first is
+	// not enough: the asterisks inside stay in the string, and the next
+	// substitutions would still turn them into italics.
 	const code: string[] = []
 	s = s.replace(/`([^`]+)`/g, (_, body) => `\u0000${code.push(body) - 1}\u0000`)
 
-	// Картинка тегом: единственный HTML, который мы пропускаем, и только ради
-	// размеров. Картинка из markdown меряется, когда загрузится, и до тех пор
-	// узел стоит размером с пустое место; с `width` и `height` он встаёт
-	// правильным сразу. Берём только четыре атрибута, остальное отбрасываем:
-	// всё прочее в чужом теге — это дыра в страницу.
+	// An image as a tag: the only HTML we let through, and only for the sake of
+	// dimensions. An image from markdown is measured once it loads, and until then
+	// the node stands the size of an empty space; with `width` and `height` it
+	// comes out right at once. We take only four attributes and drop the rest:
+	// everything else in a foreign tag is a hole into the page.
 	s = s.replace(/&lt;img\s+([\s\S]*?)\/?&gt;/gi, (whole, attrs: string) => {
 		const at = (name: string) => {
-			// Значение в кавычках берём лениво до закрывающей: внутри адреса
-			// попадается `&amp;`, и запрет на `&` обрезал бы ссылку.
+			// A quoted value is taken lazily up to the closing quote: an address may
+			// contain `&amp;`, and banning `&` would cut the link short.
 			const m = new RegExp(`${name}\\s*=\\s*(?:&quot;(.*?)&quot;|'(.*?)'|([^\\s]+))`, 'i').exec(attrs)
 			return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim()
 		}
@@ -50,26 +50,26 @@ export function renderInline(src: string): string {
 		return `<img class="mm-img" src="${src}" alt="${at('alt')}"${size('width')}${size('height')} />`
 	})
 
-	// Картинка разбирается до ссылки: `![alt](url)` отличается от `[текст](url)`
-	// одним восклицательным знаком, и разбор ссылкой съел бы её хвост.
+	// An image is parsed before a link: `![alt](url)` differs from `[text](url)` by
+	// one exclamation mark, and link parsing would eat its tail.
 	s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (whole, alt, href) =>
 		safeHref(href) ? `<img class="mm-img" src="${href}" alt="${alt}" />` : whole
 	)
 
-	// Вики-ссылка Obsidian на соседний документ. Разбирается до обычной
-	// ссылки: `[[Имя]]` — это тоже квадратные скобки, и разбор ссылкой
-	// откусил бы от неё половину.
+	// An Obsidian wiki link to a neighbouring document. Parsed before an ordinary
+	// link: `[[Name]]` is square brackets too, and link parsing would bite half
+	// of it off.
 	s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, name, text) => docLink(name, text || name))
 
 	s = s.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
 	s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<i>$2</i>')
 	s = s.replace(/~~([^~]+)~~/g, '<s>$1</s>')
-	// `==выделенный==` — расширение GFM, которое понимают Obsidian и markmap.
+	// `==highlighted==` — a GFM extension that Obsidian and markmap understand.
 	s = s.replace(/==([^=]+)==/g, '<mark>$1</mark>')
-	// Перед скобкой не должно быть восклицательного знака: это картинка,
-	// её уже разобрали выше, а отвергнутую — не дело превращать в огрызок.
-	// Внутренняя ссылка (`#якорь`) ведёт по этому же документу, и открывать
-	// её новой вкладкой незачем: по ней едет камера, а не браузер.
+	// There must be no exclamation mark before the bracket: that is an image, it was
+	// parsed above, and turning a rejected one into a stub is not right. An internal
+	// link (`#anchor`) leads within this same document, and there is no reason to
+	// open it in a new tab: the camera travels to it, not the browser.
 	s = s.replace(/(^|[^!])\[([^\]]+)\]\(([^)\s]+)\)/g, (_, pre, text, href) => {
 		const doc = docName(href)
 		if (doc) return `${pre}${docLink(doc, text)}`
@@ -83,11 +83,11 @@ export function renderInline(src: string): string {
 }
 
 /**
- * Имя соседнего документа из адреса ссылки — или пусто, если это не он.
+ * The name of a neighbouring document from a link's address — or empty if not one.
  *
- * Своим считается только голое имя файла `.md` рядом: ни схемы, ни пути,
- * ни запроса. Всё остальное — чужой адрес, и уводить по нему в библиотеку
- * значило бы угадывать за человека.
+ * Ours is only a bare `.md` file name next to us: no scheme, no path, no query.
+ * Everything else is someone else's address, and taking it into the library
+ * would mean guessing on the person's behalf.
  */
 export function docName(href: string): string {
 	const h = unescapeHref(href.trim()).replace(/^\.\//, '')
@@ -95,15 +95,15 @@ export function docName(href: string): string {
 }
 
 /**
- * Процентные последовательности обратно в буквы.
+ * Percent sequences back into letters.
  *
- * Пробел внутри круглых скобок разрывает ссылку — `[Ветка](Запуск проекта.md)`
- * не считает ссылкой ни наша разметка, ни GitHub, ни Obsidian, — поэтому
- * в файл пробел уходит как `%20`. Имя документа — то, что получается обратно:
- * иначе в библиотеке искали бы «Запуск%20проекта».
+ * A space inside round brackets breaks a link — `[Branch](Project launch.md)` is
+ * taken for a link neither by our markup, nor by GitHub, nor by Obsidian — so a
+ * space goes into the file as `%20`. A document's name is what comes back out:
+ * otherwise the library would be searched for "Project%20launch".
  *
- * Битую последовательность возвращаем как есть: `decodeURIComponent` на ней
- * бросает, а ссылка с одиноким процентом — всё ещё ссылка.
+ * A broken sequence is returned as it is: `decodeURIComponent` throws on it,
+ * and a link with a lone percent sign is still a link.
  */
 function unescapeHref(h: string): string {
 	if (!h.includes('%')) return h
@@ -115,29 +115,29 @@ function unescapeHref(h: string): string {
 }
 
 /**
- * Ссылка на соседний документ рисуется БЕЗ `href`: по ней открывают документ
- * библиотеки, а не страницу. С адресом промах обработчика уводил бы браузер
- * со страницы вместе с несохранённой правкой; без адреса уходить некуда.
+ * A link to a neighbouring document is drawn WITHOUT `href`: it opens a library
+ * document, not a page. With an address, a handler's miss would take the browser
+ * off the page along with an unsaved edit; with no address there is nowhere to go.
  */
 const docLink = (name: string, text: string) =>
 	`<a class="mm-doc" data-doc="${name.trim()}">${text}</a>`
 
 /**
- * Файл могли открыть откуда угодно, а текст узла попадает в разметку страницы.
- * Поэтому ссылкой становится только то, что ведёт наружу обычным способом;
- * всё остальное — включая `javascript:` — показывается просто текстом.
+ * The file could have been opened from anywhere, and a node's text goes into the
+ * page's markup. So only what leads outside in the ordinary way becomes a link;
+ * everything else — `javascript:` included — is shown as plain text.
  */
 export function safeHref(href: string): boolean {
 	return /^(https?:\/\/|mailto:|\/|#)/i.test(href.trim())
 }
 
-/** Текст узла без обёртки ссылки — для повторной правки. */
+/** A node's text without the link wrapper — for editing it again. */
 export function stripLink(text: string): { text: string; href: string } | null {
 	const m = /^\s*\[([^\]]+)\]\(([^)\s]+)\)\s*$/.exec(text)
 	return m ? { text: m[1]!, href: m[2]! } : null
 }
 
-/** Обернуть выделенный кусок строки парой маркеров либо снять их. */
+/** Wrap the selected piece of a line in a pair of markers, or strip them. */
 export function toggleWrap(text: string, mark: string): string {
 	const t = text.trim()
 	const m = mark.length
@@ -148,33 +148,33 @@ export function toggleWrap(text: string, mark: string): string {
 }
 
 /*
- * Блочная разметка — только для тела стикера.
+ * Block markup — only for a sticky's body.
  *
- * Узел схемы или карты это подпись: в нём есть строчная разметка и нет
- * абзацев. Стикер устроен иначе — это кусок документа, и на присланном
- * образце внутри него заголовок, нумерованный список и вложенный список
- * второго уровня. Значит, нужен блочный разбор, и ровно настолько
- * блочный, насколько внутри листка бумаги вообще бывает текста:
- * заголовки, списки с вложенностью, абзацы. Таблиц и схем здесь нет —
- * схема внутри стикера это блок внутри блока, то есть другая возможность
- * с другой ценой.
+ * A diagram or map node is a label: it has inline markup and no
+ * paragraphs. A sticky is built differently — it is a piece of a document,
+ * and in the sample we were sent it holds a heading, a numbered list and a
+ * nested list of the second level. So block parsing is needed, and exactly
+ * as block as the text inside a sheet of paper ever gets: headings, lists
+ * with nesting, paragraphs. There are no tables or diagrams here — a diagram
+ * inside a sticky is a block inside a block, that is, another capability
+ * with another price.
  *
- * Нумерация вложенного уровня — средствами списка, а не руками: `<ol>`
- * внутри `<li>`. Иначе её пришлось бы считать самим, а браузер это умеет.
+ * The nested level is numbered by the list itself, not by hand: an `<ol>` inside
+ * an `<li>`. Otherwise we would have to count it ourselves, and the browser can.
  */
 
 const HEAD = /^(#{1,6})\s+(.*)$/
 const ITEM = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/
 
-/** Ширина отступа: таб считается четырьмя, как и в разборе карты. */
+/** The indent width: a tab counts as four, as in map parsing. */
 const indentOf = (s: string) => [...s].reduce((a, c) => a + (c === '\t' ? 4 : 1), 0)
 
 export function renderBlocks(src: string): string {
 	const out: string[] = []
 	/**
-	 * Открытые списки: отступ и тип. У каждого последний `<li>` остаётся
-	 * открытым — вложенный список обязан лежать ВНУТРИ пункта, а не рядом
-	 * с ним, иначе второй уровень оказывается соседом первого.
+	 * Open lists: indent and type. Each one's last `<li>` stays open — a nested
+	 * list must lie INSIDE the item, not beside it, otherwise the second level
+	 * turns out to be a sibling of the first.
 	 */
 	const open: { indent: number; ord: boolean }[] = []
 	let para: string[] = []
@@ -195,9 +195,9 @@ export function renderBlocks(src: string): string {
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i]!
 
-		// Ограда кода: внутри неё разметки нет, там каждый знак значит себя.
-		// Без этого встроенный в стикер документ вывалил бы исходник схемы
-		// строками, а три апострофа показал бы текстом.
+		// A code fence: inside it there is no markup, every sign means itself. Without
+		// this, a document embedded in a sticky would spill a diagram's source as
+		// lines, and show three backticks as text.
 		if (/^\s*```/.test(line)) {
 			flushPara()
 			closeLists(0)
@@ -216,12 +216,12 @@ export function renderBlocks(src: string): string {
 			closeLists(indent + 1)
 			const top = open[open.length - 1]
 			if (!top || top.indent < indent) {
-				// Новый уровень: открывается внутри незакрытого пункта выше.
+				// A new level: opened inside the unclosed item above.
 				open.push({ indent, ord })
 				out.push(tag(ord, item[2]))
 			} else if (top.ord !== ord) {
-				// Тот же отступ, но другой маркер — это другой список:
-				// продолжать нумерацию чужого было бы враньём.
+				// The same indent but a different marker — that is a different list:
+				// continuing someone else's numbering would be a lie.
 				out.push('</li>', top.ord ? '</ol>' : '</ul>')
 				open[open.length - 1] = { indent, ord }
 				out.push(tag(ord, item[2]))
@@ -230,9 +230,9 @@ export function renderBlocks(src: string): string {
 			continue
 		}
 
-		// Цитата. Встроенный в стикер документ сам полон цитат — это его
-		// стикеры, — и показывать их знаком «больше» было бы враньём
-		// про то, что в файле написано.
+		// A quote. The document embedded in a sticky is itself full of quotes — those
+		// are its stickies — and showing them with a "greater than" sign would lie
+		// about what is written in the file.
 		const quote = /^ {0,3}>\s?(.*)$/.exec(line)
 		if (quote) {
 			flushPara()
@@ -254,8 +254,8 @@ export function renderBlocks(src: string): string {
 			closeLists(0)
 			continue
 		}
-		// Вдвинутая строка после пункта — его продолжение, а не новый абзац:
-		// то же правило, что и в разборе карты.
+		// A line indented after an item is its continuation, not a new paragraph:
+		// the same rule as in map parsing.
 		if (open.length && /^\s/.test(line)) {
 			out.push(`<div class="mm-cont">${renderInline(line.trim())}</div>`)
 			continue
