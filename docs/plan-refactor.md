@@ -1,371 +1,368 @@
-# План: долг, рефактор и скорость
+# The plan: the debt, the refactoring and the speed
 
-Разбор всего кода проекта на 3 декабря 2026 года: 12 432 строки в `src`,
-3 235 в `test`. Каждое утверждение здесь либо показано кодом со ссылкой
-на строку, либо измерено; где проверить не удалось, это сказано прямо.
+A teardown of all the code of the project as of 3 December 2026: 12,432 lines in `src`,
+3,235 in `test`. Every statement here is either shown by the code with a link to a line
+or measured; where it could not be checked, that is said plainly.
 
-Главный вывод вперёд: код хороший. Разбор формата, раскладки и правила
-панелей — чистые модули с тестами, скорость измерена и в бюджет укладывается.
-Долг собрался в трёх местах, и все три — следствие одного и того же: то, что
-не стало чистым модулем, осталось в `app.ts`.
+The main conclusion first: the code is good. The parsing of the format, the layouts and
+the rules of the panels are clean modules with tests, the speed is measured and fits the
+budget. The debt gathered in three places, and all three are a consequence of one and the
+same thing: what did not become a clean module stayed in `app.ts`.
 
 ---
 
-## Чем мерили
+## What it was measured with
 
-Замеры на этой машине, dev-сборка, Chrome в панели предпросмотра. Документ
-для нагрузки — дерево 10×10×10, 1 111 узлов, 18 КБ.
+The measurements are on this machine, a dev build, Chrome in the preview panel. The
+document for the load is a 10×10×10 tree, 1,111 nodes, 18 KB.
 
-| Что | Демо (80 узлов) | Нагрузка (1 111 узлов) |
+| What | The demo (80 nodes) | The load (1,111 nodes) |
 |---|---:|---:|
-| `parseDoc` | 0.22 мс | 0.68 мс |
-| `serializeDoc` | 0.05 мс | 0.22 мс |
-| Полная пересборка (`relayout` синхронно) | — | 7–35 мс |
-| Кадр анимации, работа JS | — | 2 мс (p90 — 3 мс) |
-| Кадров длиннее 50 мс за три свёртки | — | 1 (91 мс, из них 45 мс JS) |
+| `parseDoc` | 0.22 ms | 0.68 ms |
+| `serializeDoc` | 0.05 ms | 0.22 ms |
+| A full rebuild (`relayout` synchronously) | — | 7–35 ms |
+| A frame of an animation, the JS work | — | 2 ms (p90 — 3 ms) |
+| Frames longer than 50 ms over three foldings | — | 1 (91 ms, 45 ms of it JS) |
 
-Числа сходятся с [таблицей в README](../README.md#скорость), снятой на M2
-на production-сборке: 3 900 узлов — 96 мс пересборка, 6.1 мс кадр.
+The numbers agree with the [table in the README](../README.md#speed), taken on an M2 on a
+production build: 3,900 nodes — a rebuild of 96 ms, a frame of 6.1 ms.
 
-Отсюда два вывода, которые определяют весь порядок работ ниже. Первый: разбор
-и запись markdown стоят доли миллисекунды, и снимок истории на каждую правку —
-решение верное, круг обходится в 0.27 мс. Второй: дорого только одно место —
-кадр пересборки, где меряется текст всех узлов. Всё остальное в кадре стоит
-2 мс при тысяче узлов, и оптимизировать там нечего — там можно только убрать
-лишнее ради чистоты.
-
----
-
-## 1. Что сломано или расходится с обещанием
-
-### 1.1 Круг markdown → модель → markdown не сходится на блоках mermaid — СДЕЛАНО
-
-README обещает: «Сохранение возвращает файл как есть». На уровне документа это
-правда — проза, таблицы и чужие ограды копируются дословно. Внутри ограды
-mermaid блок пишется заново из модели, и авторская запись переписывается
-на диалект сериализатора.
-
-`serializeDoc(parseDoc(example.md))` отличается от исходника на 29 символов
-в тринадцати строках. Пять разных потерь:
-
-| Было в файле | Стало после сохранения | Что потеряно |
-|---|---|---|
-| `human --> publish[Публикация]` | `review -->\|нет\| publish[Публикация]` | подпись узла уезжает к первому упоминанию |
-| `publish -.откат.-> draft` | `publish -.->\|откат\| draft` | авторская форма подписи связи |
-| `Раскладка        :done, …` | `Раскладка :done, …` | выравнивание колонок в gantt |
-| `Рендер :done, a2, after a1, 10d` | `Рендер :done, a2, 2026-01-20, 10d` | **связь задач**: `after a1` превращается в дату |
-| `root((Продукт))` | `((Продукт))` | имя корня mermaid-карты |
-| `s1 --> s2 --> s3 --> s4` | четыре отдельные строки | цепочка связей |
-
-Четвёртая строка — единственная, которая уже записана в README как известный
-пробел. Остальные пять нигде не объявлены, а последствие у всех одно: человек
-открыл документ, подвинул один узел в одной схеме — и получил диff на тринадцать
-строк в четырёх других. Для проекта, который держится на том, что файл — это
-правда, это самый дорогой долг из всех найденных.
-
-**Что сделать.** Не трогать сериализатор, а перестать его звать там, где он
-не нужен. При разборе запомнить в блоке его исходные строки и канонический вид
-(`serializeBlock` от только что разобранной модели). При записи сравнить
-канонический вид с нынешним: совпал — значит, модель с момента разбора
-не менялась, и в файл идут исходные строки дословно; разошёлся — значит, блок
-правили, и пишется новая запись. Авторское оформление живёт ровно до того
-момента, когда человек сам изменит эту схему.
-
-Цена: поле в `Block`, десяток строк в `parseDoc` и `serializeDoc`, одна лишняя
-сериализация при разборе (0.05 мс на весь демо-документ). Проверяется тестом
-в одну строку: круг на `example.md` обязан сходиться посимвольно.
-
-Вышло ровно так: два поля `srcLines` и `srcCanon` в `Block`, восемь строк
-в `parseDoc`, функция `blockLines` в `serializeDoc`. Круг на `example.md`
-сходится посимвольно (3016 символов), тест добавлен первым в `markdown.test.ts`.
-Полная перезапись меняла в демо-документе 28 строк в четырёх блоках: даты
-вместо `after`, выравнивание столбцов gantt, цепочку `s1 --> … --> s6`,
-`root((Продукт))` без идентификатора (такой mermaid уже не читает) и форму
-подписи `-.откат.->`. Пять тестов проверяли эти нормализации через круг —
-теперь проверяют их у самой записи, через `serializeBlock`, и заодно
-требуют, чтобы нетронутый блок вернулся дословно.
-
-### 1.2 Правка в панели markdown теряет встроенные документы — СДЕЛАНО
-
-`applyDoc` ставит новый документ и зовёт `resolveEmbeds`
-([app.ts:193](../src/app.ts:193)) — без этого у стикера с `embed=yes` нет текста,
-который он показывает. Второй путь установки документа, `applyFromText`
-([app.ts:4318](../src/app.ts:4318)), делает то же самое, но `resolveEmbeds`
-не зовёт. Значит, после любой правки в панели markdown встроенный документ
-пропадает до следующей перезагрузки.
-
-Это вывод из кода; вживую не проверял — в демо-документе стикеров нет, а ставить
-опыт на открытом документе в этот момент было нельзя. Проверка на три шага:
-второй документ в библиотеке, стикер со ссылкой на него и `embed=yes`, правка
-любой строки в панели.
-
-Чинится одной строкой. Но причина — не забытая строка, а то, что путей установки
-документа два и они почти одинаковые: `applyDoc` и `applyFromText` отличаются
-тремя вызовами из шести. Их стоит свести в один с флагами.
-
-Проверка на три шага всё подтвердила — и нашла, что путей было не два, а три,
-и худший из них не назван выше. Самый первый документ разбирается прямо
-в объявлении (`app.ts:65`) и встаёт на холст в конце файла, минуя `applyDoc`:
-значит, стикер со ссылкой показывал «Документа … нет в библиотеке» сразу
-после загрузки страницы, до любой правки, — а стоило что-нибудь сделать,
-и вложение появлялось. Чинилось бы это само собой, будь путь один.
-
-Сделано: `applyFromText` сведён к одному вызову `applyDoc` с флагами
-(`fit`, `animate`, `keepUid`), `resolveEmbeds` остался внутри `applyDoc`,
-плюс один явный вызов в разделе «старт» — с объяснением, почему там.
-Заодно правка текста перестала оставлять открытым окно заметки от старого
-документа. Урок на будущее: первый вариант ставил `resolveEmbeds(doc)`
-рядом с объявлением в строке 65, типы на это промолчали, а приложение
-не поднялось — `MARK_LINE` объявлен ниже, и вызов попадал в мёртвую зону
-`const`. Такое ловит только запуск.
-
-### 1.3 `flash` гасит сам себя — СДЕЛАНО
-
-`flash(text)` пишет сообщение в сводку и ставит `setTimeout(updateStats, 1600)`
-([app.ts:4251](../src/app.ts:4251)), не отменяя прежний таймер. Два сообщения
-подряд — и второе исчезнет через остаток от первого, то есть почти сразу.
-Одна строка `clearTimeout`.
-
-### 1.4 Мёртвый код — СДЕЛАНО
-
-| Где | Что | Примечание |
-|---|---|---|
-| [edges.ts:177](../src/layout/edges.ts:177) | `borderPoint` | обёртка над `anchor`, никем не зовётся |
-| [md.ts:919](../src/md.ts:919) | `pathOf` | не зовётся |
-| [md.ts:913](../src/md.ts:913) | `walkVisible` | зовёт только сам себя |
-| [gantt.ts:22](../src/layout/gantt.ts:22) | `LABEL_WIDTH` | переэкспорт `LABEL_W` в никуда |
-| [view.ts:219](../src/view.ts:219) | `lastFrameMs`, `onFrame` | пишутся каждый кадр, не читает никто |
-| [view.ts:783](../src/view.ts:783) | `n.sx = n.alive === 0 ? n.ax : n.ax` | обе ветки одинаковы |
-| [app.ts:319](../src/app.ts:319), [app.ts:1022](../src/app.ts:1022) | `DAY_MS` и `DAY` | одна и та же константа под двумя именами |
-| [app.ts:288](../src/app.ts:288), [app.ts:434](../src/app.ts:434) | `_n` в `toggleMark`, `setColor` | параметр не используется |
-
-`noUnusedLocals` в tsconfig включён, но экспортированное и параметры он
-не ловит — отсюда и список. Включить `noUnusedParameters` стоит, он чистый.
-
-Убрано всё восемь строк таблицы; `noUnusedParameters` включён и на нынешнем
-коде молчит. Оговорка на будущее: имя с подчёркиванием он пропускает
-намеренно, так что именно `_n` он бы и не нашёл — список выше собран
-чтением, а флаг стоит как забор для нового кода. Вместе с `lastFrameMs`
-ушёл и замер времени кадра в `frame()`: читать его было некому, а мерить
-скорость всё равно приходится снаружи. Экспортированное мёртвое
-(`borderPoint`, `pathOf`, `walkVisible`, `LABEL_WIDTH`) не ловит ни один
-флаг — только чтение или инструмент вроде `knip`.
-
-### 1.5 Тесты не проверяются типами — СДЕЛАНО
-
-`tsconfig.json` — `"include": ["src"]`. Значит, `tsc --noEmit` в `npm run check`
-проходит мимо папки `test`, а `node --test --experimental-strip-types` типы
-только срезает, не проверяя. 3 235 строк тестов живут без типовой проверки:
-тест может звать функцию с неверными аргументами и молча делать не то, что
-написано в его названии.
-
-Чинится добавлением `"test"` в `include`. Делать это нужно отдельным шагом:
-вероятно, вылезут ошибки, которые до сих пор никто не видел.
-
-Вылезло 39 ошибок, но настоящих среди них три: `m` без проверки на `null`
-в `edges.test.ts` и неиспользуемый импорт в `inline.test.ts`. Остальные 36 —
-«не найден модуль `node:test`» и такие же про `node:assert/strict` и `node:fs`.
-Ставить ради них `@types/node` не стали: встроенные модули описаны
-в `test/node.d.ts` в том объёме, в каком их зовут тесты, — и `ok` там
-объявлен как сужающий (`asserts value`), отчего первая находка исчезла
-сама. Что проверка настоящая, видно по опыту: `serializeDoc(42)`,
-дописанный в тест, останавливает `npm run check`.
-
-### 1.6 Мелочи — **СДЕЛАНО**
-
-- ~~`Store.put` глотает исключение `setItem`.~~ **Сделано.** Решение было
-  верное — переполненная квота не должна ронять холст, — но человеку о ней
-  не говорили, и он продолжал править документ, который больше не сохраняется.
-  Теперь у хранилища есть `onStuck` и `live`, а сообщение идёт в ту же сводку,
-  что и остальные. Говорят на переход, а не на каждую запись: иначе на длинном
-  тексте сообщение сыпалось бы раз в секунду. Два поля, а не одно, потому что
-  хранилище поднимается первым и на первом запуске уже пишет в него пример —
-  сводки, в которой показывать, тогда ещё нет; поэтому приложение сначала
-  спрашивает `live`, а потом подписывается.
-- ~~`place` прижимает панель к `canvas.getBoundingClientRect()`, который
-  на восемь пикселей шире окна.~~ **Пункт был неверен, но ошибка настоящая.**
-  Холст ровно по окну, и отступ справа ровно восемь пикселей — это измерено.
-  Беда в другом: у `.ctx` было `max-width: calc(100vw - 16px)`, без `--lib`
-  и `--pane`, в отличие от верхней панели. Открытый редактор markdown сужает
-  холст, панель остаётся прежней ширины, упирается в левый край — и свисает
-  поверх редактора, ровно вопреки тому, что обещает комментарий у `place`.
-  Измерено до: холст 236 px, панель 276 px, вылет 48 px. После правки
-  max-width: восемь слева, восемь справа, кнопки прокручиваются внутри.
-  У той же ошибки нашёлся близнец — в медиазапросе для узкого экрана то же
-  `max-width: calc(100vw - 16px)` стояло у `.bar`, перебивая основное
-  правило, где `--lib` и `--pane` учтены. Там это хуже: панель не свисает
-  поверх редактора, она уходит под него (у редактора `z-index` 25, у панели
-  10), а прокрутка не включается — строка считает, что места ей хватает.
-  Измерено на окне 560 с открытым редактором: холст 140 px, панель 530 px,
-  содержимое 528 px, так что прокручивать нечего, и из семи кнопок доступны
-  две. После правки: панель 124 px, правый край 132 при холсте 140 — те же
-  восемь пикселей, — прокрутка включилась, и в конце строки видна «Команды».
-  И третий, самый широкий: подсказка о жестах прижата к правому краю окна
-  в основном правиле, а не только в медиазапросе, — то есть уезжала под
-  редактор на любой ширине экрана, и не краем, а целиком. На окне 1024
-  с открытым редактором она стояла на 722–1012 при холсте, кончающемся
-  на 604, — человек просто переставал её видеть. Теперь `--pane` учтён
-  в обоих правилах, а `--lib` — в `max-width`: при любом сочетании панелей
-  подсказка стоит в двенадцати (на узком экране в восьми) пикселях от края
-  холста. Когда холста не остаётся вовсе — телефон с полноэкранным
-  редактором, — она схлопывается в столбик шириной 26 px, целиком закрытый
-  редактором; это измерено и оставлено как есть: прятать невидимое
-  отдельным механизмом дороже, чем терпеть.
-
-  Три ошибки одного вида — это уже не случайность, а пропущенное правило:
-  панели лежат в `#app`, то есть во всю ширину окна, и про сузившийся холст
-  каждая обязана знать сама. Знали `.bar` (в основном правиле) и `.rail`;
-  не знали `.ctx`, `.bar` в медиазапросе и обе подсказки.
-- ~~Украшение `path` сдвигается трансформом при отрисовке.~~ **Сделано.**
-  Украшение теперь хранит точки, а не готовую строку `d`, и едет теми же
-  числами, что и все остальные; строку собирает вид (`smoothPath`). Само
-  смещение уехало из `relayout` в [deco.ts](../src/layout/deco.ts) — это
-  единственное место, где перечислены все виды украшений, и первое, где оно
-  проверяется числами.
+Two conclusions follow from this, and they determine the whole order of the work below.
+The first: the parsing and the writing of markdown cost fractions of a millisecond, and a
+snapshot of the history on every edit is the right decision — the circle costs 0.27 ms.
+The second: only one place is dear — the frame of a rebuild, where the text of all the
+nodes is measured. Everything else in a frame costs 2 ms at a thousand nodes, and there is
+nothing to optimise there — there one can only remove what is superfluous for the sake of
+cleanliness.
 
 ---
 
-## 2. Структурный долг
+## 1. What is broken or diverges from the promise
 
-### 2.1 `app.ts` — 4 419 строк и 27 переменных модуля
+### 1.1 The circle markdown → model → markdown does not close on mermaid blocks — DONE
 
-Это 36 % всего кода и единственный файл без единого теста (вместе с `view.ts` —
-половина кодовой базы). В нём: поиск по модели, выделение, история, правка пяти
-типов блоков, шестнадцать видов перетаскивания, клавиатура, поиск, буфер обмена,
-панель узла, рельс, меню схемы, заметки, файл, библиотека, ⌘K, верхняя панель
-и редактор markdown.
+The README promises: "Saving returns the file as it was". At the level of the document
+that is true — prose, tables and other people's fences are copied word for word. Inside a
+mermaid fence the block is written anew out of the model, and the author's record is
+rewritten into the dialect of the serialiser.
 
-Важно понять, почему он такой. Это не запущенный файл — это осадок. Всё, что
-удавалось сформулировать как правило, из него уходило: `rail.ts`, `panel.ts`,
-`cmd.ts`, `gesture.ts`, `snap.ts`, `arrange.ts`, `clip.ts`, `outline.ts` — каждый
-со своим тестом. В `app.ts` осталось то, до чего эта процедура ещё не дошла.
-Значит, и лечение то же самое, просто продолженное.
+`serializeDoc(parseDoc(example.md))` differs from the source by 29 characters in thirteen
+lines. Five different losses:
 
-Три следующих куска, по убыванию выгоды:
+| What was in the file | What it became after saving | What was lost |
+|---|---|---|
+| `human --> publish[Publication]` | `review -->\|no\| publish[Publication]` | the label of a node drives off to the first mention |
+| `publish -.rollback.-> draft` | `publish -.->\|rollback\| draft` | the author's form of the label of an edge |
+| `Layout          :done, …` | `Layout :done, …` | the alignment of the columns in a gantt |
+| `Render :done, a2, after a1, 10d` | `Render :done, a2, 2026-01-20, 10d` | **the link between the tasks**: `after a1` turns into a date |
+| `root((Product))` | `((Product))` | the name of the root of a mermaid map |
+| `s1 --> s2 --> s3 --> s4` | four separate lines | a chain of edges |
 
-**а. `keys.ts` — таблица клавиш.** Снимает ~230 строк и устраняет расхождение
-из 2.2. Правило чистое, проверяется числами, как рельс и панель.
+The fourth line is the only one already written into the README as a known gap. The other
+five are declared nowhere, and the consequence of all of them is the same: a person opened
+a document, moved one node in one diagram — and got a diff of thirteen lines in four
+others. For a project that stands on the file being the truth, that is the dearest debt of
+all the ones found.
 
-**б. `drag.ts` — жесты.** Союз `Drag` из шестнадцати вариантов
-([app.ts:978](../src/app.ts:978)) и обработчик `pointermove` на 475 строк
-([app.ts:1456](../src/app.ts:1456)). Сам обработчик написан хорошо — плоская
-череда `if (drag.kind === …) return`, без вложенности. Но решения внутри него
-чистые и просятся наружу: «что начинает нажатие вот здесь», «куда ляжет
-перенос», «какая ячейка под точкой». Вынести решение, оставить в `app.ts`
-исполнение — и у жестов впервые появятся тесты. **СДЕЛАНО**: вынесено восемь
-решений, 120 строк в `drag.ts` и 12 тестов. Но главное здесь не то, что
-вынесено, а то, что `app.ts` при этом не похудел: было 4468 строк, стало 4469.
+**What to do.** Do not touch the serialiser, but stop calling it where it is not needed.
+During the parsing remember in the block its source lines and its canonical form
+(`serializeBlock` of the model just parsed). When writing, compare the canonical form with
+the present one: if it matches, the model has not changed since the parsing, and the source
+lines go into the file word for word; if it diverges, the block was edited, and a new
+record is written. The author's formatting lives exactly until the moment the person
+changes that diagram themselves.
 
-Так и должно было выйти. Решения эти — не куски кода, а однострочные выражения,
-рассыпанные по обработчику: порог переноса считался на месте в четырёх ветках,
-трети узла — в `computeDrop`, сутки Ганта — в ветке полосы. Обмен получился
-один на один: вместо выражения стал вызов с именем. Выгода не в объёме.
+The price: a field in `Block`, a dozen lines in `parseDoc` and `serializeDoc`, one extra
+serialisation during the parsing (0.05 ms for the whole demo document). It is checked by a
+one-line test: the circle on `example.md` is obliged to close character for character.
 
-Выгода в том, что правила стало видно. Самое крупное — `grabKind`: раньше,
-чтобы ответить «какие блоки вообще тянутся», надо было прочесть цепочку
-`else if` и заметить, что `b.board === 'swimlane'` стоит ПЕРЕД проверкой на
-схему (иначе карточка дорожки поехала бы координатой), что правый край
-спрашивают только у Ганта (иначе любой узел схемы, схваченный за край, начал
-бы растягиваться), и что корню карты не достаётся ничего. Теперь это семь
-строк таблицы и четыре теста, два из которых — ровно про этот порядок.
+It came out exactly like that: two fields `srcLines` and `srcCanon` in `Block`, eight lines
+in `parseDoc`, the function `blockLines` in `serializeDoc`. The circle on `example.md`
+closes character for character (3016 characters), and the test was added first in
+`markdown.test.ts`. A full rewrite used to change 28 lines in four blocks of the demo
+document: dates instead of `after`, the alignment of the gantt columns, the chain
+`s1 --> … --> s6`, `root((Product))` with no identifier (mermaid no longer reads that one)
+and the form of the label `-.rollback.->`. Five tests used to check these normalisations
+through the circle — now they check them at the writing itself, through `serializeBlock`,
+and at the same time demand that an untouched block come back word for word.
 
-Попутно записались границы, которые в выражениях не читались: `barDays`
-не делит на нерассчитанную шкалу, `barEnd` не даёт полосе стать короче суток
-(нулевая неотличима от вехи), `dropMode` не делит на нулевую высоту. Ни одна
-из них не была сломана — но теперь они закреплены.
+### 1.2 An edit in the markdown panel loses the embedded documents — DONE
 
-Проверено сравнением: батарея из девяти жестов (узел схемы с прилипанием,
-перенос узла карты в середину, в верхнюю и в нижнюю треть чужого, карточка
-доски в другую колонку и под уже лежащую там, карточка дорожки в другую
-дорожку, полоса Ганта на три дня и растяжка на два, рамка выделения,
-панорама) на демо-документе даёт markdown с тем же SHA-256, что и код до
-выноса, — байт в байт, включая длину. Стикер и перенос «после» проверены
-отдельно: `at=600,100` → `at=711,174` в файле, «Продукт» встаёт за «Запуском».
+`applyDoc` puts the new document in place and calls `resolveEmbeds`
+([app.ts:193](../src/app.ts:193)) — without that a sticky with `embed=yes` has no text to
+show. The second path of putting a document in place, `applyFromText`
+([app.ts:4318](../src/app.ts:4318)), does the same thing but does not call `resolveEmbeds`.
+So after any edit in the markdown panel an embedded document vanishes until the next
+reload.
 
-**в. `prefs.ts` — настройки.** Одиннадцать ключей `localStorage`, каждый читается
-и пишется строковым литералом, значение по умолчанию повторено на месте чтения.
-Двадцать строк типизированных геттеров — и видно, что приложение помнит
-о человеке. **СДЕЛАНО**: вышло не двадцать строк, а сто с комментариями,
-и две вещи оказались важнее самой типизации.
+That is a conclusion from the code; I did not check it live — there are no stickies in the
+demo document, and setting up an experiment on an open document at that moment was not an
+option. The check is three steps: a second document in the library, a sticky with a link to
+it and `embed=yes`, an edit of any line in the panel.
 
-Первая: значение по умолчанию — это первое значение списка, а не отдельное
-поле. Отдельное пришлось бы держать в ногу со списком, а первое разойтись
-не может. Вторая: чужое значение в хранилище перестало попадать внутрь.
-Прежние `getItem('mm-lines') as 'curvy' | 'angular'` пропускали в вид любую
-строку, какую туда кто-нибудь положил; теперь на её место встаёт умолчание —
-проверено живьём, с `mm-theme: «КАРТОЧКИ»` приложение открывается карточками,
-а не без оформления.
+It is fixed by one line. But the cause is not a forgotten line, it is that there are two
+paths of putting a document in place and they are almost the same: `applyDoc` and
+`applyFromText` differ by three calls out of six. They are worth bringing together into one
+with flags.
 
-Ключи при этом те же, что были: имя настройки переводится в ключ правилом
-(`exportSkin` → `mm-export-skin`), а не таблицей, которая разошлась бы, и это
-закреплено тестом — другой ключ означал бы, что человек на следующем запуске
-получил чужие настройки вместо своих. Панель документов свой `localStorage`
-тоже потеряла: она теперь сообщает наружу, что открылась, — ровно как сказано
-в её собственном заголовке, что умеет она только текст документов через
-`Store`.
+The three-step check confirmed everything — and found that there were not two paths but
+three, and the worst of them is not named above. The very first document is parsed right in
+the declaration (`app.ts:65`) and gets onto the canvas at the end of the file, bypassing
+`applyDoc`: that means a sticky with a link used to show "The document … is not in the
+library" straight after the page loaded, before any edit — and one only had to do something
+and the embedding appeared. This would have fixed itself had there been one path.
 
-Проверено живьём: ⌘K → «сетк» → Enter записывает `mm-grid: on` и пополняет
-список недавних команд; подброшенные в хранилище шкура, направление, связи,
-миникарта и панель поднимаются после перезагрузки все; пустое хранилище даёт
-тёмную шкуру, дерево вбок, кривые связи и миникарту по месту.
+Done: `applyFromText` is reduced to one call of `applyDoc` with flags (`fit`, `animate`,
+`keepUid`), `resolveEmbeds` stayed inside `applyDoc`, plus one explicit call in the "start"
+section — with an explanation of why it is there. At the same time editing the text stopped
+leaving the note window of the old document open. A lesson for the future: the first
+version put `resolveEmbeds(doc)` next to the declaration on line 65, the types kept quiet
+about it, and the application did not come up — `MARK_LINE` is declared below, and the call
+fell into the dead zone of a `const`. Only a run catches that.
 
-Верхнюю панель и меню трогать в последнюю очередь: там 600 строк, но они уже
-собираются из реестра команд, то есть долг там только в объёме.
+### 1.3 `flash` quenches itself — DONE
 
-### 2.2 Клавиши объявлены дважды и расходятся — СДЕЛАНО
+`flash(text)` writes a message into the summary and sets `setTimeout(updateStats, 1600)`
+([app.ts:4251](../src/app.ts:4251)) without cancelling the previous timer. Two messages in a
+row and the second will disappear after what is left of the first, that is, almost at once.
+One line of `clearTimeout`.
 
-В реестре команд у каждой записи есть поле `keys` — и в `cmd.ts` честно
-написано: «Только для показа». Настоящая привязка живёт в `switch`
-на [app.ts:2097](../src/app.ts:2097), двенадцатью почти одинаковыми блоками
-вида `if (mod && e.key.toLowerCase() === 'd') { … }`. Два объявления одного
-и того же неизбежно разошлись:
+### 1.4 Dead code — DONE
 
-- `⌘D` (дублировать), `⌘F` (поиск), `⌘A` (выделить всё), `⌘⌫` (удалить, сохранив
-  связи), `⌫` (удалить), `1`–`7` (форма узла) работают с клавиатуры, но команд
-  с такими идентификаторами в реестре нет вовсе;
-- значит, ⌘K их не находит. «Дублировать», «Удалить», «Найти», «Выделить всё» —
-  четыре ежедневных действия, которых нет в палитре команд, хотя палитра
-  заявлена как место, где есть всё.
+| Where | What | A note |
+|---|---|---|
+| [edges.ts:177](../src/layout/edges.ts:177) | `borderPoint` | a wrapper over `anchor`, called by nobody |
+| [md.ts:919](../src/md.ts:919) | `pathOf` | not called |
+| [md.ts:913](../src/md.ts:913) | `walkVisible` | calls only itself |
+| [gantt.ts:22](../src/layout/gantt.ts:22) | `LABEL_WIDTH` | a re-export of `LABEL_W` into nowhere |
+| [view.ts:219](../src/view.ts:219) | `lastFrameMs`, `onFrame` | written every frame, read by nobody |
+| [view.ts:783](../src/view.ts:783) | `n.sx = n.alive === 0 ? n.ax : n.ax` | both branches are the same |
+| [app.ts:319](../src/app.ts:319), [app.ts:1022](../src/app.ts:1022) | `DAY_MS` and `DAY` | one and the same constant under two names |
+| [app.ts:288](../src/app.ts:288), [app.ts:434](../src/app.ts:434) | `_n` in `toggleMark`, `setColor` | the parameter is not used |
 
-**Что сделать.** Сделать реестр источником правды: `keys: '⌘D'` разбирается
-в сопоставитель, один обработчик `keydown` ищет команду. Зарегистрировать
-недостающие восемь действий. Тест: ни одна комбинация не заявлена дважды
-в одном контексте, и у каждой строки `keys` есть живая привязка.
+`noUnusedLocals` is switched on in the tsconfig, but it does not catch exported things and
+parameters — hence the list. `noUnusedParameters` is worth switching on, it is clean.
 
-Разбор строки живёт в новом `keys.ts` (`parseKeys`, `matchKeys`, `comboName`),
-а `Cmds` получил `byKey`: обработчик `keydown` спрашивает у реестра, чья это
-клавиша, и двенадцать блоков `if (mod && …)` ушли целиком. Строка `keys` теперь
-не подпись, а привязка: разойтись с подписью нечему, потому что это одна строка.
+All eight lines of the table were removed; `noUnusedParameters` is switched on and keeps
+quiet on the present code. A caveat for the future: it deliberately skips a name with an
+underscore, so it is precisely `_n` that it would not have found — the list above was
+gathered by reading, and the flag stands as a fence for new code. Together with
+`lastFrameMs` the measurement of the time of a frame in `frame()` went too: there was
+nobody to read it, and the speed has to be measured from the outside anyway. Exported dead
+code (`borderPoint`, `pathOf`, `walkVisible`, `LABEL_WIDTH`) is caught by no flag — only by
+reading or by a tool like `knip`.
 
-Недостающих оказалось больше восьми: `⌘D`, `⌘F`, `⌘A`, `⌫`, `⌘⌫`, семь форм
-по цифрам, Enter на корне карты (у корня соседа нет, и Enter добавляет ребёнка)
-и Enter как второе имя Tab на доске, в Ганте, в таблице и в sequence —
-`keys: 'Tab / Enter'` показывает обе клавиши, а не умалчивает об одной.
+### 1.5 The tests are not checked by the types — DONE
 
-Два правила вышли из этого сами:
+`tsconfig.json` says `"include": ["src"]`. That means `tsc --noEmit` in `npm run check`
+goes past the `test` folder, and `node --test --experimental-strip-types` only strips the
+types rather than checking them. 3,235 lines of tests live with no type check: a test may
+call a function with wrong arguments and quietly do something other than what is written in
+its name.
 
-- **Неприменимая команда клавишу не отнимает.** `byKey` проверяет `when`, и если
-  команды нет, `preventDefault` не зовётся: `⌘D` без выделения достаётся
-  браузеру, а цифра в карте остаётся цифрой. Прежний `switch` отнимал событие
-  всегда.
-- **Безусловную клавишу нельзя занять дважды.** `claim` роняет сборку реестра
-  (то есть первый же запуск) с внятным сообщением. Делить клавишу по `when`
-  законно: шесть разных Tab живут в шести видах блоков.
+It is fixed by adding `"test"` to `include`. That has to be done as a separate step:
+probably errors will come out that nobody has seen so far.
 
-Модификаторы сверяются точно, и это починило мелочь, о которой никто не знал:
-`⌘3` больше не меняет форму узла, а `⌘F`/`⇧F`/`F` не путаются между собой.
-Проверено живьём на демо-документе: цифры, `⌘D`, `⌫`, `⌘⌫` (цепочка
-«Проверка прошла? → Нужна вычитка?» действительно склеилась), `⌘A`, `⌘F`,
-`⌘K` туда и обратно, Tab и Enter на доске, Enter на корне карты.
+39 errors came out, but only three of them were real: an `m` with no check for `null` in
+`edges.test.ts` and an unused import in `inline.test.ts`. The remaining 36 were "the module
+`node:test` was not found" and the same about `node:assert/strict` and `node:fs`. We did not
+install `@types/node` for their sake: the built-in modules are described in
+`test/node.d.ts` to the extent the tests call them — and `ok` is declared there as narrowing
+(`asserts value`), which made the first finding disappear by itself. That the check is real
+is visible by experiment: a `serializeDoc(42)` written into a test stops `npm run check`.
 
-Одну клавишу эта проверка не застала, и она оказалась сломана: `normKey`
-обрезала строку пробелами, и клавиша-пробел — в событии её имя и есть
-пробел — превращалась в пустую строку. Запись `Space` разбиралась верно,
-нажатие не находилось: <kbd>Space</kbd> и <kbd>⇧Space</kbd> перестали
-сворачивать ветки. Тест был виноват наравне с кодом — он сверял только разбор
-записи, а не попадание нажатия, и теперь сверяет оба направления.
+### 1.6 The small things — **DONE**
 
-### 2.3 `blockOf` — линейный поиск в 55 местах — СДЕЛАНО
+- ~~`Store.put` swallows the exception of `setItem`.~~ **Done.** The decision was right — a
+  full quota must not drop the canvas — but the person was not told about it, and they went
+  on editing a document that is no longer saved. Now the store has an `onStuck` and a
+  `live`, and the message goes into the same summary as the rest. It speaks on the
+  transition rather than on every write: otherwise on a long text the message would pour
+  once a second. Two fields rather than one, because the store comes up first and on a first
+  launch already writes the example into it — and the summary to show it in does not exist
+  yet; so the application first asks `live` and only then subscribes.
+- ~~`place` presses the panel against `canvas.getBoundingClientRect()`, which is eight
+  pixels wider than the window.~~ **The item was wrong, but the error is real.** The canvas
+  is exactly flush with the window, and the margin on the right is exactly eight pixels —
+  that is measured. The trouble is elsewhere: `.ctx` had `max-width: calc(100vw - 16px)`,
+  with no `--lib` and no `--pane`, unlike the top panel. An open markdown editor narrows
+  the canvas, the panel stays the same width, butts into the left edge — and hangs over the
+  editor, exactly contrary to what the comment at `place` promises. Measured before: the
+  canvas 236 px, the panel 276 px, an overhang of 48 px. After the correction of the
+  max-width: eight on the left, eight on the right, and the buttons scroll inside.
+  That same error turned out to have a twin — in the media query for a narrow screen the
+  same `max-width: calc(100vw - 16px)` stood at `.bar`, overriding the main rule where
+  `--lib` and `--pane` are accounted for. There it is worse: the panel does not hang over
+  the editor, it goes under it (the editor has a `z-index` of 25, the panel 10), and the
+  scrolling does not switch on — the row thinks it has room enough. Measured on a window of
+  560 with the editor open: the canvas 140 px, the panel 530 px, the contents 528 px, so
+  there is nothing to scroll, and two of the seven buttons are reachable. After the
+  correction: the panel 124 px, the right edge at 132 with a canvas of 140 — the same eight
+  pixels — the scrolling switched on, and at the end of the row "Commands" is visible.
+  And a third one, the widest: the hint about the gestures is pressed against the right edge
+  of the window in the main rule and not only in the media query — that is, it drove under
+  the editor at any width of screen, and not by an edge but whole. On a window of 1024 with
+  the editor open it stood at 722–1012 with the canvas ending at 604 — a person simply
+  stopped seeing it. Now `--pane` is accounted for in both rules, and `--lib` in the
+  `max-width`: at any combination of panels the hint stands twelve pixels (eight on a narrow
+  screen) from the edge of the canvas. When no canvas is left at all — a phone with a
+  full-screen editor — it collapses into a column 26 px wide, covered by the editor
+  entirely; that is measured and left as it is: hiding the invisible by a mechanism of its
+  own is dearer than putting up with it.
+
+  Three errors of one kind are no longer an accident but a missed rule: the panels lie in
+  `#app`, that is, across the whole width of the window, and each one is obliged to know
+  about the narrowed canvas itself. `.bar` (in the main rule) and `.rail` knew; `.ctx`,
+  `.bar` in the media query and both hints did not.
+- ~~A decoration `path` is shifted by a transform when drawn.~~ **Done.** A decoration now
+  keeps the points rather than a ready `d` string, and travels by the same numbers as
+  everything else; the string is assembled by the view (`smoothPath`). The shifting itself
+  moved out of `relayout` into [deco.ts](../src/layout/deco.ts) — that is the only place
+  where all the kinds of decoration are listed, and the first where it is checked by
+  numbers.
+
+---
+
+## 2. The structural debt
+
+### 2.1 `app.ts` — 4,419 lines and 27 module variables
+
+That is 36% of all the code and the only file with not a single test (together with
+`view.ts` — half of the code base). In it there are: the search over the model, the
+selection, the history, the editing of five kinds of block, sixteen kinds of dragging, the
+keyboard, the search, the clipboard, the node panel, the rail, the menu of a diagram, the
+notes, the file, the library, ⌘K, the top panel and the markdown editor.
+
+It is important to understand why it is like that. This is not a neglected file — it is a
+sediment. Everything that could be formulated as a rule left it: `rail.ts`, `panel.ts`,
+`cmd.ts`, `gesture.ts`, `snap.ts`, `arrange.ts`, `clip.ts`, `outline.ts` — each with a test
+of its own. What is left in `app.ts` is what this procedure has not reached yet. So the
+cure is the same, just continued.
+
+The next three pieces, by descending benefit:
+
+**a. `keys.ts` — the table of keys.** It takes away ~230 lines and removes the divergence
+of 2.2. The rule is clean and is checked by numbers, like the rail and the panel.
+
+**b. `drag.ts` — the gestures.** A `Drag` union of sixteen variants
+([app.ts:978](../src/app.ts:978)) and a `pointermove` handler of 475 lines
+([app.ts:1456](../src/app.ts:1456)). The handler itself is written well — a flat sequence of
+`if (drag.kind === …) return`, with no nesting. But the decisions inside it are pure and ask
+to come out: "what a press right here begins", "where a move will land", "which cell is
+under a point". Take the decision out and leave the execution in `app.ts` — and the gestures
+will get tests for the first time. **DONE**: eight decisions were taken out, 120 lines in
+`drag.ts` and 12 tests. But the main thing here is not what was taken out but that `app.ts`
+did not get any thinner for it: it was 4468 lines, it became 4469.
+
+That is how it had to come out. Those decisions are not pieces of code but one-line
+expressions scattered around the handler: the threshold of a move was counted on the spot in
+four branches, the third of a node in `computeDrop`, the day of a gantt in the branch of a
+bar. The exchange came out one for one: instead of an expression there is a call with a
+name. The benefit is not in the volume.
+
+The benefit is that the rules have become visible. The largest is `grabKind`: before, to
+answer "which blocks can be dragged at all", one had to read a chain of `else if` and notice
+that `b.board === 'swimlane'` stands BEFORE the check for a diagram (otherwise a card of a
+lane would drive by coordinate), that the right edge is asked about only at a gantt
+(otherwise any node of a diagram grabbed by the edge would start stretching), and that the
+root of a map gets nothing. Now it is seven lines of a table and four tests, two of them
+exactly about that order.
+
+Along the way the boundaries that were not readable in the expressions got written down:
+`barDays` does not divide by an uncomputed scale, `barEnd` does not let a bar become shorter
+than a day (a zero one is indistinguishable from a milestone), `dropMode` does not divide by
+a zero height. Not one of them was broken — but now they are fixed in place.
+
+Checked by comparison: a battery of nine gestures (a node of a diagram with snapping, a move
+of a node of a map into the middle, into the upper and into the lower third of another one, a
+card of a board into another column and under one already lying there, a card of a lane into
+another lane, a bar of a gantt by three days and a stretch by two, the selection rectangle, a
+pan) on the demo document gives markdown with the same SHA-256 as the code before the
+extraction — byte for byte, the length included. A sticky and a move "after" were checked
+separately: `at=600,100` → `at=711,174` in the file, "Product" stands after "The launch".
+
+**c. `prefs.ts` — the settings.** Eleven `localStorage` keys, each read and written by a
+string literal, the default repeated at the point of reading. Twenty lines of typed getters —
+and it becomes visible what the application remembers about the person. **DONE**: it came
+out as not twenty lines but a hundred with the comments, and two things turned out to matter
+more than the typing itself.
+
+The first: the default is the first value of the list rather than a separate field. A
+separate one would have to be kept in step with the list, while the first one cannot drift.
+The second: a foreign value in the store stopped getting inside. The former
+`getItem('mm-lines') as 'curvy' | 'angular'` let into the view any string anybody put there;
+now the default takes its place — checked live, with `mm-theme: "CARDS"` the application
+opens with cards rather than with no styling.
+
+The keys are the same as they were: the name of a setting is translated into a key by a rule
+(`exportSkin` → `mm-export-skin`) rather than by a table that would drift, and that is fixed
+by a test — a different key would mean that on the next launch a person got somebody else's
+settings instead of their own. The panel of documents lost its `localStorage` too: it now
+reports outwards that it has opened — exactly as its own heading says, that all it can do is
+the text of documents through `Store`.
+
+Checked live: ⌘K → "grid" → Enter writes `mm-grid: on` and tops up the list of recent
+commands; a skin, a direction, the edges, the minimap and the panel planted in the store all
+come up after a reload; an empty store gives the dark skin, a tree sideways, curved edges and
+the minimap by place.
+
+The top panel and the menus should be touched last of all: there are 600 lines there, but
+they are already assembled out of the registry of commands, that is, the debt there is only in
+the volume.
+
+### 2.2 The keys are declared twice and diverge — DONE
+
+In the registry of commands every record has a `keys` field — and `cmd.ts` honestly says:
+"Only for showing". The real binding lives in a `switch` at
+[app.ts:2097](../src/app.ts:2097), in twelve almost identical blocks of the form
+`if (mod && e.key.toLowerCase() === 'd') { … }`. Two declarations of one and the same thing
+inevitably diverged:
+
+- `⌘D` (duplicate), `⌘F` (find), `⌘A` (select all), `⌘⌫` (delete, keeping the edges), `⌫`
+  (delete), `1`–`7` (the shape of a node) work from the keyboard, but there are no commands
+  with such identifiers in the registry at all;
+- so ⌘K does not find them. "Duplicate", "Delete", "Find", "Select all" — four everyday
+  actions that are not in the palette of commands, although the palette is declared as the
+  place where everything is.
+
+**What to do.** Make the registry the source of truth: `keys: '⌘D'` is parsed into a
+matcher, and one `keydown` handler looks the command up. Register the eight missing actions.
+The test: not a single combination is declared twice in one context, and every `keys` string
+has a live binding.
+
+The parsing of the string lives in the new `keys.ts` (`parseKeys`, `matchKeys`, `comboName`),
+and `Cmds` got a `byKey`: the `keydown` handler asks the registry whose key this is, and the
+twelve `if (mod && …)` blocks went away entirely. The `keys` string is now not a caption but
+a binding: there is nothing for it to diverge from, because it is one string.
+
+There turned out to be more than eight missing: `⌘D`, `⌘F`, `⌘A`, `⌫`, `⌘⌫`, the seven shapes
+by the digits, Enter on the root of a map (the root has no neighbour, and Enter adds a child)
+and Enter as a second name for Tab on a board, in a gantt, in a table and in a sequence —
+`keys: 'Tab / Enter'` shows both keys rather than keeping quiet about one.
+
+Two rules came out of this by themselves:
+
+- **An inapplicable command does not take the key away.** `byKey` checks `when`, and if there
+  is no command, `preventDefault` is not called: `⌘D` with no selection goes to the browser,
+  and a digit in a map stays a digit. The former `switch` took the event always.
+- **An unconditional key cannot be taken twice.** `claim` drops the assembly of the registry
+  (that is, the very first run) with an intelligible message. Sharing a key by `when` is
+  lawful: six different Tabs live in six kinds of block.
+
+The modifiers are compared exactly, and that fixed a small thing nobody knew about: `⌘3` no
+longer changes the shape of a node, and `⌘F`/`⇧F`/`F` do not get confused with one another.
+Checked live on the demo document: the digits, `⌘D`, `⌫`, `⌘⌫` (the chain "Did the check
+pass? → Does it need proofreading?" really did glue together), `⌘A`, `⌘F`, `⌘K` there and
+back, Tab and Enter on a board, Enter on the root of a map.
+
+One key this check did not catch, and it turned out to be broken: `normKey` trimmed the
+string of spaces, and the space key — in the event its name *is* a space — turned into an
+empty string. The record `Space` was parsed correctly, the press was not found:
+<kbd>Space</kbd> and <kbd>⇧Space</kbd> stopped folding the branches. The test was as much to
+blame as the code — it compared only the parsing of the record and not the matching of a
+press, and now it compares both directions.
+
+### 2.3 `blockOf` — a linear search in 55 places — DONE
 
 ```ts
 function blockOf(n: Node): Block | null {
@@ -374,141 +371,141 @@ function blockOf(n: Node): Block | null {
 }
 ```
 
-`Array.includes` по всем узлам всех блоков, 55 мест вызова; рядом такие же
-`blockOfEdge`, `nodeById`, `edgeById`. На 80 узлах это ничто, и на тысяче тоже
-почти ничто. Но зовётся он в том числе из девятнадцати предикатов `when()`
-реестра команд, которые пересчитываются на каждое нажатие в ⌘K, и из
-`refreshCtx` на каждую перерисовку панели.
+An `Array.includes` over all the nodes of all the blocks, 55 call sites; next to it the same
+sort of `blockOfEdge`, `nodeById`, `edgeById`. At 80 nodes that is nothing, and at a thousand
+it is almost nothing too. But it is called, among other places, from nineteen `when()`
+predicates of the registry of commands, which are recomputed on every keystroke in ⌘K, and
+from `refreshCtx` on every redraw of the panel.
 
-`Map<Node, Block>`, построенная в `applyDoc` и `mutate`, делает все четыре
-поиска постоянными и занимает пятнадцать строк. Это не ради скорости — ради
-того, чтобы перестать думать, дорого ли позвать `blockOf` ещё раз.
+A `Map<Node, Block>` built in `applyDoc` and `mutate` makes all four searches constant and
+takes fifteen lines. That is not for the sake of speed — it is so as to stop wondering
+whether it is dear to call `blockOf` one more time.
 
-Сделано четырьмя картами, но собираются они не в `applyDoc` и `mutate`,
-а по первому вопросу после них: `reindex()` просто выбрасывает кэш, и за
-правку буквы в подписи не платят перестройкой карт, которых никто не спросит.
-Бросать кэш нужно ровно в двух местах, и это проверяемо: `doc` присваивается
-один раз (в `applyDoc`), а состав узлов, связей и блоков меняется только
-внутри `mutate` — все двадцать мест, которые их трогают, лежат в его `fn`.
+Done with four maps, but they are assembled not in `applyDoc` and `mutate` but on the first
+question after them: `reindex()` simply throws the cache away, and an edit of a letter in a
+caption is not paid for with a rebuild of maps nobody will ask about. The cache has to be
+thrown away in exactly two places, and that is checkable: `doc` is assigned once (in
+`applyDoc`), and the composition of the nodes, the edges and the blocks changes only inside
+`mutate` — all twenty places that touch them lie in its `fn`.
 
-Одна тонкость стоила отдельного правила. `blockOf` зовут и изнутри `mutate` —
-скажем, при удалении группы узлов, — а карты описывают осевший документ.
-Поэтому промах по карте не считается ответом «нет»: он стоит того же перебора,
-что раньше стоил каждый вызов, и ответ запоминается. По uid, наоборот, промах
-окончателен: uid ставит `assignUids` после правки, и у новорождённого узла
-его ещё нет — спрашивают по uid только о том, что нарисовано.
+One subtlety was worth a rule of its own. `blockOf` is called from inside `mutate` too — say,
+when a group of nodes is being deleted — while the maps describe the settled document. So a
+miss in a map does not count as the answer "no": it costs the same scan that every call used
+to cost before, and the answer is remembered. By uid, on the contrary, a miss is final: the
+uid is set by `assignUids` after an edit, and a newborn node does not have one yet — by uid
+one asks only about what is drawn.
 
-Проверено живьём: групповое удаление доски (⌘A, ⌫, ⌘Z), узел, родившийся
-после загрузки и найденный по uid из DOM, выделение связи, вставка markdown
-и переход на другой документ — карты нигде не ответили про прежний.
+Checked live: a group deletion on a board (⌘A, ⌫, ⌘Z), a node born after the loading and found
+by its uid from the DOM, the selection of an edge, a paste of markdown and a move to another
+document — nowhere did the maps answer about the former one.
 
-### 2.4 Чего рефакторить НЕ надо
+### 2.4 What NOT to refactor
 
-**`Node` — мешок из сорока полей**, где `ganttStart`, `lane`, `score`, `mx`
-и пять полей анимации существуют одновременно, хотя относятся к разным типам
-блоков. Просится разложить по вложенным объектам — и не надо. Модель одна
-намеренно: «различается только раскладка». Разбиение заденет все одиннадцать
-раскладчиков, все тесты и весь `view.ts`, а человеку не даст ничего. То же
-про `Block`.
+**`Node` is a bag of forty fields**, where `ganttStart`, `lane`, `score`, `mx` and five
+fields of animation exist at the same time although they belong to different kinds of block.
+It asks to be laid out into nested objects — and it should not be. The model is one on
+purpose: "only the layout differs". A split would touch all eleven layouters, all the tests
+and the whole of `view.ts`, and would give the person nothing. The same about `Block`.
 
-**История снимками markdown.** Выглядит расточительно — полный текст документа
-на каждую правку, — но измерено: круг 0.27 мс при тысяче узлов. Журнал обратных
-операций потребовал бы инверсии к каждой команде и умел бы расходиться с файлом.
-Оставить.
+**A history of markdown snapshots.** It looks wasteful — the full text of the document on
+every edit — but it is measured: the circle is 0.27 ms at a thousand nodes. A journal of
+inverse operations would demand an inverse for every command and would be able to diverge
+from the file. Leave it.
 
-**Плоская череда `if` в `pointermove`.** Переписывать в таблицу обработчиков
-ради красоты не стоит: ранний возврат на каждый вид читается лучше, чем диспетчер.
-Выносить — да (2.1б), переписывать — нет.
-
----
-
-## 3. Скорость: что можно убрать — СДЕЛАНО
-
-Ещё раз: узкого места нет. Всё ниже — про лишнюю работу, а не про тормоза.
-
-**Кадр анимации** делает три полных обхода дерева и два обхода связей:
-`frame` зовёт `allNodes` для интерполяции ([view.ts:1170](../src/view.ts:1170)),
-`paintOnce` — второй раз для трансформов ([view.ts:1239](../src/view.ts:1239)),
-`remember` — третий ([view.ts:1259](../src/view.ts:1259)), и `allEdges` считается
-дважды подряд ([view.ts:1264](../src/view.ts:1264) и
-[view.ts:1272](../src/view.ts:1272)), каждый раз заново собирая `Set` живых uid
-по каждому блоку. Кэш списков, сбрасываемый в `syncDom` и при свёртке, убирает
-всё это. Выигрыш при тысяче узлов — доли миллисекунды из двух.
-
-**`remember()` каждый кадр** записывает позиции всех узлов в `Map`, хотя нужна
-она только при повторном разборе файла. Достаточно звать её в конце анимации.
-
-**`crossings` каждый кадр** — попарная проверка пересечений связей схемы,
-O(E²) с отсевом по рамке. На демо это десятки пар, но растёт квадратично;
-во время анимации пересечения можно не считать вовсе и пересчитать один раз
-на последнем кадре.
-
-**`drawXlinks`** создаёт объект-заглушку `probe: Edge` на каждую дугу каждый
-кадр ([view.ts:1399](../src/view.ts:1399)) — мусор в горячем цикле, его можно
-создать один раз и переиспользовать.
-
-**`measure()` обходит `allNodes()` трижды** ([view.ts:663](../src/view.ts:663)) —
-стереть размеры, прочитать, записать. Разделение на три прохода правильное
-и нужно ради одного форсированного пересчёта вместо тысячи, но список узлов
-можно взять один раз. Это и есть тот самый кадр в 45 мс при 1 111 узлах:
-если большие документы важны, мерить стоит только то, у чего изменился текст.
-
-**Сделано.** Списки узлов и связей кадра теперь кэшируются, а сбрасывает кэш
-`syncDom` — и это не выбор места, а единственное возможное: состав видимого
-меняют свёртка, разбор файла и добавление узла, и все трое идут через
-`relayout`, который начинается с `syncDom`. Кадр вместо трёх обходов дерева
-и двух обходов связей (с пересборкой `Set` живых uid по каждому блоку) не
-делает ни одного; `measure` берёт список один раз.
-
-`remember` ушла из кадра совсем — и не «в конец анимации», как тут
-предполагалось, а в `setDoc`, прямо перед подменой документа. Память нужна
-ровно одному читателю, `restore`, и ровно в этот момент: дальше `this.doc`
-уже новый, и спрашивать позиции не у кого. Плата за кадр исчезла, а правка
-текста в середине анимации по-прежнему подхватывает позиции с точностью
-до кадра — проверено на демо: узел «Раскладка» держал свои 804 пикселя
-и до правки, и в середине перестройки, и после.
-
-`crossings` во время анимации не считаются вовсе, и это видно по числам:
-на демо-документе один разрыв в покое, ноль в середине свёртки, снова один
-после. Штрих, посчитанный на лету, всё равно лёг бы не на ту линию.
-
-`drawXlinks` больше не создаёт заглушку на каждую дугу: объект один на все
-дуги и все кадры, у него подменяются концы. Проверено на документе с двумя
-дугами — пути у них разные, то есть переиспользование ничего не слепило.
-
-Чего здесь нет: избирательного замера. `measure` по-прежнему меряет все узлы,
-а не только те, у кого изменился текст, — это и есть оставшийся кадр в 45 мс
-на 1 111 узлах. Браться за него стоит тогда, когда такие документы кому-то
-понадобятся.
+**The flat sequence of `if`s in `pointermove`.** It is not worth rewriting into a table of
+handlers for the sake of beauty: an early return per kind reads better than a dispatcher.
+Taking things out — yes (2.1b), rewriting — no.
 
 ---
 
-## 4. Порядок работ
+## 3. The speed: what can be removed — DONE
 
-| # | Что | Зачем | Цена | Риск |
+Once more: there is no bottleneck. Everything below is about superfluous work, not about
+slowness.
+
+**A frame of an animation** does three full walks of the tree and two walks of the edges:
+`frame` calls `allNodes` for the interpolation ([view.ts:1170](../src/view.ts:1170)),
+`paintOnce` a second time for the transforms ([view.ts:1239](../src/view.ts:1239)),
+`remember` a third ([view.ts:1259](../src/view.ts:1259)), and `allEdges` is counted twice in
+a row ([view.ts:1264](../src/view.ts:1264) and [view.ts:1272](../src/view.ts:1272)), each
+time gathering a `Set` of live uids per block anew. A cache of the lists, thrown away in
+`syncDom` and on a folding, removes all of this. The gain at a thousand nodes is fractions of
+a millisecond out of two.
+
+**`remember()` every frame** writes the positions of all the nodes into a `Map`, although it
+is needed only when the file is parsed again. It is enough to call it at the end of the
+animation.
+
+**`crossings` every frame** is a pairwise check of the crossings of the edges of a diagram,
+O(E²) with a sieve by the frame. On the demo that is dozens of pairs, but it grows
+quadratically; during an animation the crossings need not be counted at all and can be
+recounted once on the last frame.
+
+**`drawXlinks`** creates a stub object `probe: Edge` per arc every frame
+([view.ts:1399](../src/view.ts:1399)) — rubbish in a hot loop, and it can be created once and
+reused.
+
+**`measure()` walks `allNodes()` three times** ([view.ts:663](../src/view.ts:663)) — wipe the
+sizes, read, write. The division into three passes is right and is needed for the sake of one
+forced recount instead of a thousand, but the list of nodes can be taken once. That is the
+very frame of 45 ms at 1,111 nodes: if large documents matter, it is worth measuring only
+what has changed its text.
+
+**Done.** The lists of the nodes and the edges of a frame are now cached, and the cache is
+thrown away by `syncDom` — and that is not a choice of place but the only possible one: the
+composition of what is visible is changed by a folding, by the parsing of a file and by the
+addition of a node, and all three go through `relayout`, which begins with `syncDom`. A frame
+does not a single one of the three walks of the tree and the two walks of the edges (with the
+rebuilding of a `Set` of live uids per block); `measure` takes the list once.
+
+`remember` left the frame altogether — and not "to the end of the animation", as was supposed
+here, but into `setDoc`, right before the document is substituted. The memory is needed by
+exactly one reader, `restore`, and at exactly that moment: beyond it `this.doc` is already the
+new one, and there is nobody to ask about the positions. The cost per frame disappeared, and
+an edit of the text in the middle of an animation still picks up the positions to within a
+frame — checked on the demo: the node "Layout" held its 804 pixels both before the edit, and
+in the middle of the rebuild, and after.
+
+`crossings` are not counted during an animation at all, and that is visible by the numbers: on
+the demo document there is one break at rest, zero in the middle of a folding, and one again
+after. A stroke counted on the fly would have landed on the wrong line anyway.
+
+`drawXlinks` no longer creates a stub per arc: the object is one for all the arcs and all the
+frames, and its ends are substituted. Checked on a document with two arcs — their paths are
+different, that is, the reuse did not glue anything together.
+
+What is not here: selective measuring. `measure` still measures all the nodes rather than only
+those whose text has changed — that is the frame of 45 ms at 1,111 nodes that is left. It is
+worth taking on when somebody needs documents like that.
+
+---
+
+## 4. The order of the work
+
+| # | What | What for | The price | The risk |
 |---|---|---|---|---|
-| ~~1~~ | ~~Круг mermaid сходится (1.1)~~ — сделано | файл перестал меняться сам | — | — |
-| ~~2~~ | ~~Мёртвый код, `DAY`/`DAY_MS`, `clearTimeout` в `flash`, `noUnusedParameters` (1.3, 1.4)~~ — сделано | минус восемь мест, где нечего понимать | — | — |
-| ~~3~~ | ~~`resolveEmbeds` и слияние `applyDoc`/`applyFromText` (1.2)~~ — сделано | встроенные документы переживают и загрузку, и правку текста | — | — |
-| ~~4~~ | ~~`test` в `tsconfig` (1.5)~~ — сделано | тесты проверяются типами | — | — |
-| ~~5~~ | ~~`keys.ts` + недостающие команды в реестре (2.2)~~ — сделано | ⌘K находит всё; клавиши перестали расходиться | — | — |
-| ~~6~~ | ~~`Map<Node, Block>` (2.3)~~ — сделано | поиск перестал быть вопросом | — | — |
-| ~~7~~ | ~~Кэш списков в кадре, `remember` и `crossings` реже (3)~~ — сделано | минус лишняя работа в горячем цикле | — | — |
-| ~~8~~ | ~~`prefs.ts` (2.1в)~~ — сделано | видно, что приложение помнит | — | — |
-| ~~9~~ | ~~`drag.ts` (2.1б)~~ — сделано | у жестов появились тесты; `app.ts` не похудел | — | — |
+| ~~1~~ | ~~The mermaid circle closes (1.1)~~ — done | the file stopped changing by itself | — | — |
+| ~~2~~ | ~~Dead code, `DAY`/`DAY_MS`, `clearTimeout` in `flash`, `noUnusedParameters` (1.3, 1.4)~~ — done | eight fewer places with nothing to understand | — | — |
+| ~~3~~ | ~~`resolveEmbeds` and the merging of `applyDoc`/`applyFromText` (1.2)~~ — done | the embedded documents survive both the loading and an edit of the text | — | — |
+| ~~4~~ | ~~`test` in the `tsconfig` (1.5)~~ — done | the tests are checked by the types | — | — |
+| ~~5~~ | ~~`keys.ts` plus the missing commands in the registry (2.2)~~ — done | ⌘K finds everything; the keys stopped diverging | — | — |
+| ~~6~~ | ~~`Map<Node, Block>` (2.3)~~ — done | the search stopped being a question | — | — |
+| ~~7~~ | ~~The cache of the lists in a frame, `remember` and `crossings` more rarely (3)~~ — done | less superfluous work in the hot loop | — | — |
+| ~~8~~ | ~~`prefs.ts` (2.1c)~~ — done | it is visible what the application remembers | — | — |
+| ~~9~~ | ~~`drag.ts` (2.1b)~~ — done | the gestures got tests; `app.ts` did not get thinner | — | — |
 
-Первые четыре пункта независимы и делаются в любом порядке. Девятый стоит
-делать последним и только после пятого: к тому времени станет видно, какой
-интерфейс нужен выделенному модулю.
+The first four items are independent and can be done in any order. The ninth is worth doing
+last and only after the fifth: by then it will be visible what interface the extracted module
+needs.
 
-Так и вышло: все девять пунктов порядка пройдены, последним — `drag.ts`.
-Потом закрылись и три мелочи из 1.6, которых в порядке работ не было.
-Тестов стало 363 вместо 117.
+That is how it came out: all nine items of the order are passed, `drag.ts` last. Then the
+three small things from 1.6, which were not in the order of the work, were closed too. The
+tests became 363 instead of 117.
 
-Одна из трёх мелочей оказалась выдумкой: холст не шире окна, и отступ панели
-всегда был ровно тот, что обещан. Пункт писали, читая код, а не меряя его, —
-и промахнулись. Померили: ошибка в этом месте есть, но другая, и найти её
-можно было только так. Это стоит помнить про остальной план: то, что в нём
-не проверено числами, — догадка.
+One of the three small things turned out to be an invention: the canvas is not wider than the
+window, and the margin of the panel always was exactly the one promised. The item was written
+by reading the code rather than by measuring it — and it missed. We measured: there is an
+error in that place, but a different one, and it could be found only that way. That is worth
+remembering about the rest of the plan: whatever in it is not checked by numbers is a guess.
 
-Незакрытым остаётся только названное в 2.4, которое трогать не надо.
+What stays unclosed is only what is named in 2.4, which should not be touched.
