@@ -200,9 +200,13 @@ function syncSelection() {
 	view.selectEdge(null)
 	view.setSelected(selection.map((x) => x.uid))
 	// Ручки ведут связь от одного узла, поэтому при групповом выделении их нет.
+	// И только там, где им есть что делать: в карте и в схеме. На доске,
+	// в ганте, в таблице и в sequence они показывались, а нажатие не делало
+	// ничего — четыре «плюса», обещавшие несуществующее действие.
+	const hk = selected ? blockOf(selected)?.kind : null
 	view.showHandles(
-		selection.length === 1 ? selected : null,
-		selected && blockOf(selected)?.kind === 'mindmap' ? 'mindmap' : 'flow'
+		selection.length === 1 && (hk === 'mindmap' || hk === 'flow') ? selected : null,
+		hk === 'mindmap' ? 'mindmap' : 'flow'
 	)
 	refreshCtx()
 }
@@ -355,21 +359,59 @@ function flowOffset(dir: FlowDirection, n: Node): { x: number; y: number } {
 	return { x: n.x, y: n.y + n.h + gap }
 }
 
-function addFlowNext(from: Node, mode: 'next' | 'parallel') {
+/** То же, но от стороны, с которой нажали «плюс», а не от направления схемы. */
+function sideOffset(side: string, n: Node): { x: number; y: number } {
+	const gap = FLOW_GAP
+	if (side === 'r') return { x: n.x + n.w + gap, y: n.y }
+	if (side === 'l') return { x: n.x - n.w - gap, y: n.y }
+	if (side === 't') return { x: n.x, y: n.y - n.h - gap }
+	return { x: n.x, y: n.y + n.h + gap }
+}
+
+/**
+ * Что значит «плюс», нажатый с этой стороны узла схемы.
+ *
+ * По ходу потока — следующий шаг, против хода — предыдущий, поперёк — ветка
+ * рядом, от тех же предшественников. Сторона иначе не значила бы ничего:
+ * все четыре точки делали одно и то же, и правая в схеме сверху вниз ставила
+ * шаг под узлом. Выбирать направление мышью можно только так: в
+ * автоматической раскладке место узла считает алгоритм, и «справа» там —
+ * это не координата, а ветка.
+ */
+function flowModeBySide(dir: FlowDirection, side: string): 'next' | 'prev' | 'parallel' {
+	const ahead = dir === 'LR' ? 'r' : dir === 'RL' ? 'l' : dir === 'BT' ? 't' : 'b'
+	const back = { l: 'r', r: 'l', t: 'b', b: 't' }[ahead]
+	return side === ahead ? 'next' : side === back ? 'prev' : 'parallel'
+}
+
+function addFlowNext(from: Node, mode: 'next' | 'prev' | 'parallel', side?: string) {
 	const b = blockOf(from)
 	if (!b || b.kind !== 'flow') return
 	let created: Node | null = null
 
 	mutate(() => {
 		const node = addFlowNode(b, 'Шаг', 'rect')
-		const at = flowOffset(b.dir, from)
+		// В автоматической раскладке координата — лишь намёк, место посчитает
+		// алгоритм. Зато в схеме, разложенной руками, она и останется: там узел
+		// встаёт ровно с той стороны, с которой нажали, и `mx`/`my` нужны, чтобы
+		// пережить перезагрузку — в файл пишутся они, а не `x`/`y`.
+		const at = side ? sideOffset(side, from) : flowOffset(b.dir, from)
 		node.ax = from.ax + from.aw / 2
 		node.ay = from.ay + from.ah / 2
 		node.x = at.x
 		node.y = at.y
+		if (b.manual) {
+			node.mx = at.x
+			node.my = at.y
+		}
 
 		if (mode === 'next') {
 			connect(b, from, node)
+		} else if (mode === 'prev') {
+			// Шаг перед этим: стрелка входит в выбранный узел. Чужие связи
+			// не трогаем — врезаться в середину цепочки значило бы решать
+			// за человека, какие из них перецепить.
+			connect(b, node, from)
 		} else {
 			// «Рядом» — это ветка от тех же предшественников, что и у выбранного.
 			const preds = b.edges.filter((e) => e.to === from).map((e) => e.from)
@@ -1909,11 +1951,15 @@ function endDrag(e: PointerEvent) {
 		return
 	}
 
-	// Точку нажали, но не потянули — значит, просят создать ребёнка.
+	// Точку нажали, но не потянули — значит, просят новый узел. В схеме какой
+	// именно, говорит сторона: по ходу потока — следующий шаг, против хода —
+	// предыдущий, поперёк — ветка рядом. У карты точки стоят по оси роста,
+	// и обе значат одно: ребёнка, потому что сторону ветки в двустороннем
+	// дереве выбирает не человек, а раскладка — по порядку детей.
 	if (d.kind === 'maybeLink') {
 		const b = blockOf(d.from)
 		if (b?.kind === 'mindmap') addTreeNode(d.from, 'child')
-		else if (b?.kind === 'flow') addFlowNext(d.from, 'next')
+		else if (b?.kind === 'flow') addFlowNext(d.from, flowModeBySide(b.dir, d.side), d.side)
 		return
 	}
 
