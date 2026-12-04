@@ -1,70 +1,70 @@
-# Whimsical: разбор канваса
+# Whimsical: a teardown of the canvas
 
-Исследовано 2026-12-01 через Chrome (kimi-webbridge) на живой доске + анализ отданных браузеру бандлов
+Investigated on 2026-12-01 through Chrome (kimi-webbridge) on a live board plus an analysis of the bundles handed to the browser
 (`app.main`, `objects`, `menu`, `pages`, `views`, `defineProperty`, `highlight`, `notifications`, `guests` —
-суммарно ~22 МБ несжатого JS, ~4.2 МБ по сети).
+~22 MB of uncompressed JS in all, ~4.2 MB over the wire).
 
-Всё ниже получено из публично отдаваемого клиентского кода и сетевого трафика собственной сессии.
-Исходников Whimsical нет, имена функций минифицированы; восстановлена архитектура, а не код.
+Everything below was obtained from the publicly served client code and the network traffic of a session of our own.
+There are no Whimsical sources, the names of the functions are minified; what was recovered is the architecture, not the code.
 
 ---
 
-## 1. Технологический фундамент
+## 1. The technological foundation
 
-| Слой | Что используется | Как определено |
+| Layer | What is used | How it was determined |
 |---|---|---|
-| Язык ядра | **ClojureScript** + Google Closure (advanced optimizations) | глобал `goog`, паттерн арности `f.$bh ? f.$bh(x) : f.call(null, x)`, конструкторы `new w(null,6,5,w.EMPTY_NODE,[...])` = `PersistentVector`, `new T(null,1,[...])` = `PersistentArrayMap`, `x instanceof _l ? x.fqn : null` = `Keyword` |
-| Сборка | **Vite** (code splitting, `modulepreload`) | имена чанков `app.main-<hash>.js`, `objects-<hash>.js` |
-| UI-хром | **React** | `getDerivedStateFromProps`, `shouldComponentUpdate` в таблице lifecycle-методов |
-| Схемы данных | **malli** | неймспейс `malli.*` в бандле |
-| Стили | атомарный CSS, генерируемый на сборке | классы вида `us-29a0b051`, реестр `$(\`us-c3248181\`, <hash>, fn)` |
-| Авто-раскладка | **elkjs** (Eclipse Layout Kernel, GWT→JS) | `org.eclipse.elk.alg.{layered,mrtree,force,radial,rectpacking,spore}`, `ElkLayered`, `CoffmanGrahamLayerer`, `MrtreeFactory` |
-| Парсинг импорта | **instaparse**-подобный PEG-движок | `grammar / start-production / output-format / fail-index / node-builder / negative-listeners` |
-| Провод | **Transit** (`application/transit+json`) | заголовки запросов, маркеры `~:keyword`, `~u<uuid>`, `~#DateTime`, backref'ы `^0`, `^7` |
-| Realtime | бинарный **WebSocket** с автореконнектом | `/api/realtime2.sub`, `binaryType = 'arraybuffer'`, `maxReconnectionDelay: 2e4` |
-| Орфография | **Hunspell**, словари по языкам подгружаются лениво | `lazy.modules.hunspell-*.js`, `/s/dictionaries/ru/index_*.dic` (643 КБ) |
-| Шрифты | три собственных начертания: `Whimsical`, `Dinsical`, `Monsical` | строки в бандле, `font-family: Dinsical` в данных доски |
-| Мониторинг | Sentry (browser + tracing), собственный `/api/perf.report` | — |
+| The language of the core | **ClojureScript** + Google Closure (advanced optimizations) | the `goog` global, the arity pattern `f.$bh ? f.$bh(x) : f.call(null, x)`, the constructors `new w(null,6,5,w.EMPTY_NODE,[...])` = `PersistentVector`, `new T(null,1,[...])` = `PersistentArrayMap`, `x instanceof _l ? x.fqn : null` = `Keyword` |
+| The build | **Vite** (code splitting, `modulepreload`) | the chunk names `app.main-<hash>.js`, `objects-<hash>.js` |
+| The UI chrome | **React** | `getDerivedStateFromProps`, `shouldComponentUpdate` in the table of lifecycle methods |
+| The data schemas | **malli** | the `malli.*` namespace in the bundle |
+| The styles | atomic CSS generated at build time | classes of the form `us-29a0b051`, the registry `$(\`us-c3248181\`, <hash>, fn)` |
+| The auto-layout | **elkjs** (Eclipse Layout Kernel, GWT→JS) | `org.eclipse.elk.alg.{layered,mrtree,force,radial,rectpacking,spore}`, `ElkLayered`, `CoffmanGrahamLayerer`, `MrtreeFactory` |
+| The parsing of imports | an **instaparse**-like PEG engine | `grammar / start-production / output-format / fail-index / node-builder / negative-listeners` |
+| The wire | **Transit** (`application/transit+json`) | the request headers, the markers `~:keyword`, `~u<uuid>`, `~#DateTime`, the backrefs `^0`, `^7` |
+| Realtime | a binary **WebSocket** with automatic reconnection | `/api/realtime2.sub`, `binaryType = 'arraybuffer'`, `maxReconnectionDelay: 2e4` |
+| Spelling | **Hunspell**, the dictionaries per language loaded lazily | `lazy.modules.hunspell-*.js`, `/s/dictionaries/ru/index_*.dic` (643 KB) |
+| The fonts | three faces of their own: `Whimsical`, `Dinsical`, `Monsical` | the strings in the bundle, `font-family: Dinsical` in the data of a board |
+| Monitoring | Sentry (browser + tracing), a `/api/perf.report` of their own | — |
 
-Web Workers и WebAssembly **не используются** — всё на главном потоке.
+Web Workers and WebAssembly are **not used** — everything is on the main thread.
 
 ---
 
-## 2. Структура отрисовки в DOM
+## 2. The structure of the drawing in the DOM
 
 ```
 #pane-<id>
 └── .viewport
     └── #canvas-container-pane-<id>-<uuid>
-        ├── <canvas>              ← весь контент доски, 2D-контекст, размер = viewport × devicePixelRatio
+        ├── <canvas>              ← the whole content of the board, a 2D context, the size = viewport × devicePixelRatio
         └── .canvas-overlay .drop-zone
-            └── <svg>             ← слой взаимодействия
+            └── <svg>             ← the layer of interaction
                 └── <g transform="scale(z z) translate(tx ty)">
-                    ├── <g pointer-events="none">   выделение
+                    ├── <g pointer-events="none">   the selection
                     ├── <g pointer-events="none">   hover
-                    ├── <g>                          ручки / интерактив
+                    ├── <g>                          the handles / the interactive parts
                     └── <g pointer-events="none">   multiplayer
 ```
 
-Ключевое разделение:
+The key division:
 
-* **контент → Canvas 2D** (быстро, тайлится, кэшируется);
-* **UI-хром поверх контента → SVG** (чёткие векторные рамки на любом зуме, бесплатный hit-test через DOM, легко анимировать);
-* **редактирование текста → DOM-оверлей** (`contenteditable`), а не ввод по канвасу.
+* **the content → Canvas 2D** (fast, tiled, cached);
+* **the UI chrome over the content → SVG** (crisp vector frames at any zoom, a free hit test through the DOM, easy to animate);
+* **editing the text → a DOM overlay** (`contenteditable`) rather than input over the canvas.
 
-Один аффинный трансформ `scale(z) translate(tx, ty)` на корневой `<g>` синхронизирован с трансформом канваса —
-мир и экран связаны одной парой `viewportScale` / `viewportOffset`.
+One affine transform `scale(z) translate(tx, ty)` on the root `<g>` is kept in sync with the transform of the canvas —
+the world and the screen are tied by one pair of `viewportScale` / `viewportOffset`.
 
-Рендер-цикл на `requestAnimationFrame`. В фоновой вкладке rAF тормозится, и канвас физически
-схлопывается в `1×1` — отрисовка полностью ленивая.
+The render loop is on `requestAnimationFrame`. In a background tab rAF is throttled, and the canvas physically
+collapses to `1×1` — the drawing is entirely lazy.
 
 ---
 
-## 3. Движок рендеринга «Unicanvas»
+## 3. The rendering engine "Unicanvas"
 
-Имя найдено в тексте предупреждения: `Unicanvas.zoomViewportToBounds(): canvasBounds is not set`.
+The name was found in the text of a warning: `Unicanvas.zoomViewportToBounds(): canvasBounds is not set`.
 
-### 3.1. Публичный API движка
+### 3.1. The public API of the engine
 
 ```
 setOnscreenCanvas, resizeCanvas, dispose
@@ -82,21 +82,21 @@ stats / startStats / stopStats / statsUIConfig
 toLoggableDrawOps
 ```
 
-### 3.2. Слои
+### 3.2. The layers
 
-Фабрики слоёв в бандле: `createSolidLayer`, `createPatternLayer` (точечная сетка фона),
-`createDrawLayer` (контент, тайлится), `createSpriteLayer`, `createHighlightRectLayer`,
-`createScalingLabelLayer` (подписи, не масштабирующиеся с зумом), `createMinimapLayer`.
+The factories of layers in the bundle: `createSolidLayer`, `createPatternLayer` (the dotted grid of the background),
+`createDrawLayer` (the content, tiled), `createSpriteLayer`, `createHighlightRectLayer`,
+`createScalingLabelLayer` (captions that do not scale with the zoom), `createMinimapLayer`.
 
-У слоя есть хуки `onViewportRectChanged`, `onPixelScaleChanged`, `onCanvasChanged`,
+A layer has the hooks `onViewportRectChanged`, `onPixelScaleChanged`, `onCanvasChanged`,
 `onColorMapChanged`, `isHidden({viewportScale})`, `contentBounds`, `dispose`.
 
-### 3.3. Display list: собственный ISA из draw-ops
+### 3.3. The display list: an ISA of their own out of draw-ops
 
-Объекты **не** вызывают методы контекста напрямую. Каждый объект — «спрайт» с плоским массивом
-операций `[opcode, arg1, arg2, …]`. Исполнитель — `Map<opcode, (ctx, args) => …>`.
+The objects do **not** call the methods of the context directly. Every object is a "sprite" with a flat array
+of operations `[opcode, arg1, arg2, …]`. The executor is a `Map<opcode, (ctx, args) => …>`.
 
-Полный набор, 59 опкодов:
+The full set, 59 opcodes:
 
 ```
  0 ClearRect        15 SetFillStyle        30 Rect              45 DrawImage
@@ -116,36 +116,36 @@ toLoggableDrawOps
 14 SetDirection     29 Ellipse             44 SetGlobalCompositeOperation
 ```
 
-Что это даёт:
+What this gives:
 
-* **сериализуемость** — `toLoggableDrawOps` пишет лог отрисовки для баг-репортов и воспроизведения;
-* **оценка стоимости** — по списку операций можно предсказать время отрисовки (см. ниже);
-* **перекраска темы без пересборки сцены** — `setColorMap` / `mapColor` подменяет цвета на уровне
+* **serialisability** — `toLoggableDrawOps` writes a log of the drawing for bug reports and for reproduction;
+* **an estimate of the cost** — from the list of operations the time of drawing can be predicted (see below);
+* **repainting a theme with no rebuilding of the scene** — `setColorMap` / `mapColor` substitutes the colours at the level of
   `SetFillStyle` / `SetStrokeStyle`;
-* **картинки по URL** — `DrawImageURL*` резолвятся через пул изображений (`createImageBitmap`),
-  есть srcset с фолбэком (`BeginImageSourceSetFallback`).
+* **pictures by URL** — `DrawImageURL*` are resolved through a pool of images (`createImageBitmap`),
+  and there is a srcset with a fallback (`BeginImageSourceSetFallback`).
 
-Отдельный штрих: `FillRect` пропускается, если `shadowBlur > 0 && globalCompositeOperation === 'source-over'
-&& fillStyle` заканчивается на `, 0)` — обход случая «прозрачная заливка только ради тени».
+A stroke of its own: `FillRect` is skipped if `shadowBlur > 0 && globalCompositeOperation === 'source-over'
+&& fillStyle` ends with `, 0)` — a way round the case of "a transparent fill for the sake of a shadow alone".
 
-### 3.4. Тайлы
+### 3.4. The tiles
 
-Контентный слой режется на тайлы в мировых координатах (`tileSize`, есть `minTileSize`).
+The content layer is cut into tiles in world coordinates (`tileSize`, there is a `minTileSize`).
 
 ```
-visibleTileGrid = { minX, minY, maxX, maxY }   // тайлы, попадающие в viewport
-warmTileGrid                                    // visible, расширенный на (warmViewportRatio − 1)/2
-                                                // с каждой стороны — предрендер «нимба» вокруг экрана
+visibleTileGrid = { minX, minY, maxX, maxY }   // the tiles that fall into the viewport
+warmTileGrid                                    // visible, widened by (warmViewportRatio − 1)/2
+                                                // on each side — a pre-render of a "halo" around the screen
 ```
 
-Тайл рендерится в `OffscreenCanvas` (бенчмарк гоняет 512×512), затем блитится в composite-канвас.
-Счётчики: `cachedTileCount`, `maxCachedTiles`, `totalRedrawnWarmTiles`, `totalDownscaledTiles`
-(переиспользование тайла меньшего разрешения, пока готовится точный), отладка —
+A tile is rendered into an `OffscreenCanvas` (the benchmark runs 512×512), then blitted into the composite canvas.
+The counters: `cachedTileCount`, `maxCachedTiles`, `totalRedrawnWarmTiles`, `totalDownscaledTiles`
+(the reuse of a tile of a lower resolution while the exact one is being prepared), the debugging is
 `debugOutlineActiveTiles`, `debugShowTileSize`, `drawTileOverview`.
 
-### 3.5. Калибровка производительности под устройство
+### 3.5. Calibrating the performance to the device
 
-Самая нетривиальная часть. При старте движок прогоняет микробенчмарки канваса:
+The least trivial part. At the start the engine runs microbenchmarks of the canvas:
 
 ```
 fillRect · strokeRect · clearRect · fillText(5) · fillText(50) · strokeText(5)
@@ -154,97 +154,97 @@ drawImage · drawImageScaled · clip · fillRect+shadow
 spriteOverhead · tileComposite
 ```
 
-Результат — таблица `calibrationCosts` в микросекундах на операцию для **этой** машины и браузера.
+The result is the `calibrationCosts` table in microseconds per operation for **this** machine and browser.
 
-Дальше для каждого тайла считается `estimatedCostUs = Σ(spriteOverhead + стоимость ops спрайта)` и
-принимается решение:
+Then for every tile `estimatedCostUs = Σ(spriteOverhead + the cost of the ops of the sprite)` is counted and a
+decision is taken:
 
-* `estimatedCostUs < calibrationCosts.tileComposite` → тайл **рисуется напрямую** на экран;
-  кэшировать дороже, чем перерисовать;
-* иначе → тайл **кэшируется** в offscreen и блитится.
+* `estimatedCostUs < calibrationCosts.tileComposite` → the tile is **drawn straight** onto the screen;
+  caching is dearer than redrawing;
+* otherwise → the tile is **cached** into an offscreen one and blitted.
 
-Периодический `rebalance` (`rebalanceInterval`) сортирует тайлы по убыванию стоимости и держит в кэше
-только `maxCachedTiles` самых дорогих, остальные понижает до direct-draw (в логе — `[rebalance] promote … to cached`).
-Выше `forceDirectDrawScaleThreshold` по зуму тайлинг отключается целиком.
+A periodic `rebalance` (`rebalanceInterval`) sorts the tiles by descending cost and keeps in the cache
+only the `maxCachedTiles` dearest ones, demoting the rest to direct-draw (in the log — `[rebalance] promote … to cached`).
+Above `forceDirectDrawScaleThreshold` by zoom the tiling is switched off entirely.
 
-То есть стратегия кэширования не захардкожена, а выводится из измеренной производительности железа.
+That is, the strategy of caching is not hardcoded but derived from the measured performance of the hardware.
 
-### 3.6. Прочее в движке
+### 3.6. The rest in the engine
 
-* `ResizeObserver` на composite-канвасе → авторесайз; отслеживание смены `devicePixelRatio`.
-* Обработка `contextlost` / `contextrestored` с полной перерисовкой.
-* Пул изображений с явными `cacheImage` / `releaseImage`.
-* Встроенный оверлей статистики (`statsUIConfig`, `startStats` / `stopStats`).
+* A `ResizeObserver` on the composite canvas → an automatic resize; the change of `devicePixelRatio` is tracked.
+* The handling of `contextlost` / `contextrestored` with a full redraw.
+* A pool of images with explicit `cacheImage` / `releaseImage`.
+* A built-in overlay of statistics (`statsUIConfig`, `startStats` / `stopStats`).
 
 ---
 
-## 4. Модель ввода: конечный автомат указателя
+## 4. The model of input: a finite state machine of the pointer
 
-Ввод не разбросан по обработчикам — это явный FSM.
+The input is not scattered across handlers — it is an explicit FSM.
 
-**Состояния:** `pending · drag-selecting · panning · delegating`
+**The states:** `pending · drag-selecting · panning · delegating`
 
-**События:** `space-down · space-up · press · surface-press · delegate-start · move · release ·
+**The events:** `space-down · space-up · press · surface-press · delegate-start · move · release ·
 shift · modifier · escape · blur · cancel · touch-pan · dispose`
 
-**Команды:** `arm · disarm · pan-start · pan-to · pan-end · select-start · select-update · select-end ·
+**The commands:** `arm · disarm · pan-start · pan-to · pan-end · select-start · select-update · select-end ·
 select-cancel · click-background · delegate-move · delegate-key · delegate-finish · delegate-cancel ·
 take-press · take-release · auto-pan · start · stop · suppress-click · trace`
 
-`delegating` — режим, в котором поток указателя целиком перехватывает инструмент (рисование связи,
-растягивание фигуры, лассо). `take-press` / `take-release` позволяют инструменту «забрать» уже начатый
-жест. `auto-pan` — автопрокрутка при подтаскивании к краю. `suppress-click` гасит клик после драга.
-`trace` — режим трассировки для отладки.
+`delegating` is the mode in which a tool intercepts the stream of the pointer entirely (drawing an edge,
+stretching a figure, a lasso). `take-press` / `take-release` let a tool "take over" a gesture that has already
+begun. `auto-pan` is the automatic scroll when something is dragged towards an edge. `suppress-click`
+quenches a click after a drag. `trace` is a tracing mode for debugging.
 
-Модули ввода: `board.pointer`, `board.input.views`, `board.hover.views`, `board.selection.views`,
+The input modules: `board.pointer`, `board.input.views`, `board.hover.views`, `board.selection.views`,
 `board.movable.views.selection`, `board.views.keyboard`.
 
 ---
 
-## 5. Модель документа
+## 5. The model of the document
 
-### 5.1. Типы объектов сцены
+### 5.1. The types of objects in a scene
 
 ```
-shape · sticky · text · topic (узел mind map) · line · arrow · callout · table · notation-table ·
+shape · sticky · text · topic (a mind map node) · line · arrow · callout · table · notation-table ·
 list · section · group · container · pool · lane · image · icon · emoji · code · freehand · video ·
 embed · card · milestone · timeline · legend · braces · caption · divider · stencil · mockup ·
 window · lifeline (sequence) · outside-label · activity · dates · matrix · block · chart · drawing · media
 ```
 
-### 5.2. Геометрия фигур
+### 5.2. The geometry of the figures
 
 ```
 rect · ellipse · diamond · pill · cloud · star · parallelogram · flipped-parallelogram ·
 trapezoid · triangle · hexagon · cylinder · cross · left-brace · right-brace
 ```
 
-### 5.3. Связи (connector)
+### 5.3. The edges (connector)
 
-* маршрутизация: `curvy · angular · straight`
-* обводка: `outline · dashes`
-* наконечники: `arrow · circle · diamond · fork · one-many · one-one · zero-many · zero-one ·
-  small-circle · filled-circle · person · text` (нотация «воронья лапка» для ER)
-* якоря: `left · right · top · bottom`, плюс `from` / `to`
+* the routing: `curvy · angular · straight`
+* the outline: `outline · dashes`
+* the tips: `arrow · circle · diamond · fork · one-many · one-one · zero-many · zero-one ·
+  small-circle · filled-circle · person · text` (the "crow's foot" notation for ER)
+* the anchors: `left · right · top · bottom`, plus `from` / `to`
 
-### 5.4. Mind map
+### 5.4. The mind map
 
-* отношения: `child · sibling · root-child · non-mindmap-parent`
-* ориентации: `orientation/td · orientation/bt · orientation/lr · orientation/rl`
-* раскладка — ELK `mrtree`
+* the relations: `child · sibling · root-child · non-mindmap-parent`
+* the orientations: `orientation/td · orientation/bt · orientation/lr · orientation/rl`
+* the layout is ELK `mrtree`
 
-### 5.5. Семейства диаграмм
+### 5.5. The families of diagrams
 
 `flowchart · state · sequence · er · class · mindmap`
 
-### 5.6. Палитра и размеры
+### 5.6. The palette and the sizes
 
-16 именованных цветов: `white gray charcoal black red orange yellow lime green teal cyan azure
-blue purple magenta` (+ прозрачный).
-Шкала размеров: `xs · s · m · l0 · l1`.
-Цвет в модели — имя, не hex; конкретный hex выдаёт тема через `colorMap`.
+16 named colours: `white gray charcoal black red orange yellow lime green teal cyan azure
+blue purple magenta` (plus transparent).
+The scale of sizes: `xs · s · m · l0 · l1`.
+A colour in the model is a name, not a hex; the concrete hex is given out by the theme through the `colorMap`.
 
-### 5.7. Библиотека wireframe-виджетов
+### 5.7. The library of wireframe widgets
 
 ```
 button · chip · textarea · avatar · button-group · input · select · checkboxes · radios · toggle · slider
@@ -255,54 +255,54 @@ toolbar · window · device · cell
 
 ---
 
-## 6. Текст
+## 6. The text
 
-Собственная раскладка текста. Модель прогона (run):
+A text layout of their own. The model of a run:
 
 ```
 text · style · baseline · font · font-metrics · break? · whitespace? · width · marks ·
 first-mark-ids · last-mark-ids · inset-left · inset-right · word-break? · no-layout · run-start · run-end
 ```
 
-Измерение — через отдельный канвас `1×1`: `measureText` с `fontKerning`, метрики берутся из
-`fontBoundingBoxAscent/Descent`. `marks` — инлайновое форматирование (жирный, ссылка, код),
-`insets` — обтекание вокруг иконок внутри строки.
+The measuring goes through a separate `1×1` canvas: `measureText` with `fontKerning`, and the metrics are taken from
+`fontBoundingBoxAscent/Descent`. `marks` is inline formatting (bold, a link, code),
+`insets` is the flow around icons inside a line.
 
-Редактирование происходит в DOM-оверлее; канвас рисует уже разложенный результат.
-Единицы навигации курсора: `character · cursor · word · forward · backward · line`.
+The editing happens in a DOM overlay; the canvas draws the already laid-out result.
+The units of navigation of the cursor: `character · cursor · word · forward · backward · line`.
 
 ---
 
-## 7. Авто-раскладка
+## 7. The auto-layout
 
-Целиком упакован **elkjs**. Доступные алгоритмы в бандле:
+**elkjs** is packed in whole. The algorithms available in the bundle:
 
-| Алгоритм | Применение |
+| Algorithm | Use |
 |---|---|
-| `layered` | flowchart / диаграммы со связями; внутри — Coffman–Graham, MinWidth, StretchWidth, BreadthFirst/DepthFirstModelOrder слоеры, network simplex, greedy switch для минимизации пересечений, маршрутизация петель, компакция |
-| `mrtree` | деревья и mind map |
-| `force`, `stress` | силовые раскладки |
-| `radial` | радиальные |
-| `rectpacking` | упаковка прямоугольников |
-| `spore` | устранение наложений (`RectangleStripOverlapRemover`, `ScanlineOverlapCheck`) |
+| `layered` | flowcharts / diagrams with edges; inside it there are the Coffman–Graham, MinWidth, StretchWidth, BreadthFirst/DepthFirstModelOrder layerers, a network simplex, a greedy switch for minimising crossings, the routing of loops, compaction |
+| `mrtree` | trees and mind maps |
+| `force`, `stress` | force-directed layouts |
+| `radial` | radial ones |
+| `rectpacking` | the packing of rectangles |
+| `spore` | the removal of overlaps (`RectangleStripOverlapRemover`, `ScanlineOverlapCheck`) |
 
-В UI это «Auto-layout top to bottom» (`shift-alt-v`), «Auto-layout left to right» (`shift-alt-h`),
-«Layout mindmap» (`shift-f12`).
+In the UI this is "Auto-layout top to bottom" (`shift-alt-v`), "Auto-layout left to right" (`shift-alt-h`),
+"Layout mindmap" (`shift-f12`).
 
 ---
 
-## 8. Синхронизация и хранение
+## 8. Synchronisation and storage
 
-### 8.1. Дерево файлов — HTTP, инкрементально
+### 8.1. The tree of files — HTTP, incrementally
 
 `POST /api/items.sync`, `application/transit+json`.
 
-Запрос:
+The request:
 ```clojure
 {:stag-before 3, :deleted? true, :return-log? false, :parent-id #uuid "8d0dc8eb-…"}
 ```
 
-Ответ:
+The answer:
 ```clojure
 {:stag 3
  :parent {:item-id #uuid "…" :item-type :file :parent-id #uuid "…"
@@ -316,127 +316,129 @@ first-mark-ids · last-mark-ids · inset-left · inset-right · word-break? · n
  :changes ()}
 ```
 
-`stag` — монотонный счётчик версии поддерева; клиент присылает, что у него есть, сервер досылает дельту.
-Никакого CRDT: порядок операций назначает сервер.
+`stag` is a monotonic counter of the version of a subtree; the client sends what it has, and the server sends the delta on top.
+No CRDT at all: the order of the operations is assigned by the server.
 
-### 8.2. Содержимое доски — WebSocket
+### 8.2. The contents of a board — a WebSocket
 
-`/api/realtime2.sub`, бинарный (`arraybuffer`), поверх reconnecting-обёртки.
-Подписка оформляется **на файл**; в query уходят id файла, сессия, признак первичного подключения
-и base64-курсор (позиция в логе изменений). Модули: `file.state.ops`, `file.state.upd`,
-`file.state.tree`, `file.state.multiplayer`.
+`/api/realtime2.sub`, binary (`arraybuffer`), over a reconnecting wrapper.
+A subscription is taken out **on a file**; the id of the file, the session, a mark of a first connection
+and a base64 cursor (the position in the log of changes) go into the query. The modules: `file.state.ops`,
+`file.state.upd`, `file.state.tree`, `file.state.multiplayer`.
 
-### 8.3. Мультиплеер
+### 8.3. Multiplayer
 
 `board.multiplayer.views`, `board.multiplayer.selection.state`.
-Режимы отображения чужого выделения: `multiplayer-outlines · multiplayer-rect · outlines`.
-Уровни доступа: `readwrite · comment · view`.
+The modes of showing someone else's selection: `multiplayer-outlines · multiplayer-rect · outlines`.
+The levels of access: `readwrite · comment · view`.
 
-### 8.4. История
+### 8.4. The history
 
-Undo/redo локальные (`defmod-z` / `defmod-shift-z` / `defmod-y`), плюс серверная «Time machine»
-(кнопка в нижней панели) и `page.debug.views.undo`.
+Undo/redo are local (`defmod-z` / `defmod-shift-z` / `defmod-y`), plus a server-side "Time machine"
+(a button in the bottom panel) and `page.debug.views.undo`.
 
 ---
 
-## 9. Импорт
+## 9. The import
 
-Вшиты конвертеры чужих форматов (распознаются по характерным наборам типов):
+Converters of other people's formats are sewn in (recognised by the characteristic sets of types):
 
 * **Excalidraw** — `rectangle, diamond, ellipse, stickynote, text, freedraw, frame, magicframe, image, embeddable, line, group`
 * **tldraw** — `image, video, embed, bookmark, geo, text, note, frame, group, draw, highlight, line`
 * **FigJam** — `shape, sticker, image, document, note`
 * **Miro** — `note, text, shape, sticker, link, loop, image, document, grid, list`
-* **Mermaid** — парсер state / class диаграмм (`state, declaration, transition, composite, note, class-def, class, style`)
-* **PlantUML** — парсер (`actor, systemBoundary, package, usecase, skinparam, allowmixing, newpage, …`)
+* **Mermaid** — a parser of state / class diagrams (`state, declaration, transition, composite, note, class-def, class, style`)
+* **PlantUML** — a parser (`actor, systemBoundary, package, usecase, skinparam, allowmixing, newpage, …`)
 
-Типизированные ошибки импорта:
+The typed errors of an import:
 `too-deep · too-large · invalid-envelope · invalid-data · invalid-host · unsupported-version ·
 unsupported-codec · invalid-objects · invalid-hierarchy · empty-scene · no-supported-objects ·
 conversion-failed · out-of-range`
 
 ---
 
-## 10. Полный каталог инструментов и горячих клавиш
+## 10. The full catalogue of tools and shortcuts
 
-Извлечён из таблиц шорткатов в бандле.
+Extracted from the tables of shortcuts in the bundle.
 
-### Инструменты
-| Клавиша | Инструмент |
+### The tools
+| Key | Tool |
 |---|---|
-| `c` | связь (connector) |
-| `t` | текст |
-| `n` | стикер |
-| `m` | mind map |
-| `x` | иконка |
-| `i` | импорт изображения |
-| `h` / `shift-h` | freehand: перо / маркер |
-| `w` | режим wireframe |
-| `shift-c` | режим карточек |
-| `a` | заметка (в режиме плана) |
-| `s` | стек (в режиме плана) |
+| `c` | an edge (connector) |
+| `t` | text |
+| `n` | a sticky |
+| `m` | a mind map |
+| `x` | an icon |
+| `i` | the import of an image |
+| `h` / `shift-h` | freehand: the pen / the marker |
+| `w` | the wireframe mode |
+| `shift-c` | the mode of cards |
+| `a` | a note (in the plan mode) |
+| `s` | a stack (in the plan mode) |
 
-Freehand полностью: `pen · marker · eraser · lasso`.
+Freehand in full: `pen · marker · eraser · lasso`.
 
-### Фигуры
-`r` прямоугольник · `o` эллипс · `d` ромб · `u` пилюля · `p` параллелограмм · `g` треугольник ·
-`f` шестиугольник · `y` цилиндр · `j` облако · `v` звезда · `c` крест · `b` левая скобка ·
-`l` разделитель · `e` таблица · `a` аннотация · `s` фигура (по умолчанию)
+### The figures
+`r` a rectangle · `o` an ellipse · `d` a diamond · `u` a pill · `p` a parallelogram · `g` a triangle ·
+`f` a hexagon · `y` a cylinder · `j` a cloud · `v` a star · `c` a cross · `b` a left brace ·
+`l` a divider · `e` a table · `a` an annotation · `s` a figure (by default)
 
-### Создание и навигация
+### Creating and navigating
 | | |
 |---|---|
-| `alt-↑/↓/←/→` | новая фигура сверху / снизу / слева / справа |
-| `tab` | дочерний узел mind map |
-| `shift-tab` | выбрать родителя |
-| `defmod-enter` | узел-сосед |
-| `alt-enter` | родительский узел |
-| `↑↓←→` | навигация / панорама |
-| `shift-f12` | разложить mind map |
+| `alt-↑/↓/←/→` | a new figure above / below / to the left / to the right |
+| `tab` | a child node of a mind map |
+| `shift-tab` | select the parent |
+| `defmod-enter` | a neighbouring node |
+| `alt-enter` | a parent node |
+| `↑↓←→` | navigation / a pan |
+| `shift-f12` | lay out the mind map |
 
-### Правка
+### Editing
 | | |
 |---|---|
-| `defmod-c/x/v` | копировать / вырезать / вставить |
-| `defmod-alt-c` | скопировать стиль |
-| `defmod-shift-c` | скопировать как картинку |
-| `defmod-l` | ссылка на объект |
-| `defmod-d` | дублировать |
-| `defmod-shift-d` | сохранить стиль по умолчанию |
-| `defmod-shift-g` | разгруппировать |
-| `backspace` / `delete` | удалить |
-| `defmod-backspace` | удалить, сохранив связи |
-| `enter` / `defmod-r` | редактировать объект |
-| `esc` | выйти из контекста |
-| `defmod-a` | выделить всё |
+| `defmod-c/x/v` | copy / cut / paste |
+| `defmod-alt-c` | copy the style |
+| `defmod-shift-c` | copy as a picture |
+| `defmod-l` | a link to the object |
+| `defmod-d` | duplicate |
+| `defmod-shift-d` | save the style as the default |
+| `defmod-shift-g` | ungroup |
+| `backspace` / `delete` | delete |
+| `defmod-backspace` | delete, keeping the edges |
+| `enter` / `defmod-r` | edit the object |
+| `esc` | leave the context |
+| `defmod-a` | select everything |
 | `defmod-z` / `defmod-shift-z` / `defmod-y` | undo / redo |
-| `shift-↑/↓/←/→` | сдвиг крупным шагом |
-| `defmod-↑/↓/←/→` | сдвиг на 1 px |
-| `defmod-shift-↑/↓/←/→` | изменение размера |
-| `shift-alt-v` / `shift-alt-h` | авто-раскладка вниз / вправо |
-| `shift-ctrl-c` | захватить детей фрейма |
-| `defmod-alt-m` | комментарий |
-| `shift-alt-c` | бейджи комментариев |
-| `defmod-p` | печать |
+| `shift-↑/↓/←/→` | a shift by a large step |
+| `defmod-↑/↓/←/→` | a shift by 1 px |
+| `defmod-shift-↑/↓/←/→` | a change of size |
+| `shift-alt-v` / `shift-alt-h` | an auto-layout downwards / to the right |
+| `shift-ctrl-c` | capture the children of a frame |
+| `defmod-alt-m` | a comment |
+| `shift-alt-c` | the badges of comments |
+| `defmod-p` | print |
 
-### Sequence-диаграммы
-`defmod-enter` добавить событие · `shift-↑/↓` двигать событие · `shift-←/→` сдвигать ·
-`alt-←/→` добавить участника · `defmod-←/→` двигать конец связи · `-` пунктир · `f` развернуть концы
+### Sequence diagrams
+`defmod-enter` add an event · `shift-↑/↓` move an event · `shift-←/→` shift it ·
+`alt-←/→` add a participant · `defmod-←/→` move the end of an edge · `-` a dashed line · `f` turn the ends round
 
 ---
 
-## 11. Что отсюда стоит забрать
+## 11. What is worth taking from here
 
-1. **Canvas для контента + SVG-оверлей для UI.** Контент выигрывает от тайлинга, рамки выделения — от
-   векторного DOM с бесплатным hit-test'ом.
-2. **Draw-ops как данные, а не императивные вызовы.** Это сразу даёт сериализацию, логирование,
-   перекраску тем и — главное — предсказание стоимости отрисовки.
-3. **Калибровка под устройство вместо эвристик.** Решение «кэшировать тайл или рисовать напрямую»
-   принимается по измеренным микросекундам.
-4. **Тёплая зона тайлов** вокруг viewport — панорама не упирается в пустые квадраты.
-5. **FSM для указателя** с явной делегацией инструментам. Это снимает весь класс багов
-   «залипшего драга».
-6. **Цвет как имя, а не hex.** Тема резолвит в момент отрисовки → светлая/тёмная без миграций данных.
-7. **ELK вместо своей раскладки.** Задача разложить граф без пересечений решена и оттестирована.
-8. **Инкрементальный sync с серверным порядком** проще CRDT, но требует своего сервера.
-   Для одиночной разработки это как раз то место, где стоит отступить от Whimsical (см. план).
+1. **A canvas for the content plus an SVG overlay for the UI.** The content gains from the tiling, and the
+   frames of the selection from a vector DOM with a free hit test.
+2. **Draw-ops as data rather than imperative calls.** That gives serialisation, logging,
+   the repainting of themes and — the main thing — the prediction of the cost of drawing straight away.
+3. **Calibration to the device instead of heuristics.** The decision "cache a tile or draw it straight"
+   is taken by measured microseconds.
+4. **A warm zone of tiles** around the viewport — a pan does not run into empty squares.
+5. **An FSM for the pointer** with explicit delegation to the tools. That removes the whole class of
+   "a stuck drag" bugs.
+6. **A colour as a name rather than a hex.** The theme resolves it at the moment of drawing → light/dark with
+   no migrations of data.
+7. **ELK instead of a layout of our own.** The task of laying out a graph with no crossings is solved and
+   tested.
+8. **An incremental sync with a server-side order** is simpler than a CRDT, but demands a server of your own.
+   For solo development that is exactly the place where it is worth stepping away from Whimsical (see the plan).
