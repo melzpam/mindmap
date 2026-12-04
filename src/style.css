@@ -96,6 +96,9 @@ body {
 	/* The rail's width. Unlike the panels it does not move the canvas but lies on
 	   top, yet the lower left corner under it is taken — and the minimap knows it. */
 	--rail: 38px;
+	/* A panel's height: 24 of a button, 6 and 6 of the padding, 1 and 1 of the
+	   border. The minimap stands above the lower panel and must know by how much. */
+	--barh: 38px;
 }
 
 /* ── the canvas ────────────────────────────────────────────────────────── */
@@ -897,6 +900,14 @@ body {
 	scrollbar-width: none;
 }
 
+/* The lower panel: the scale, the steps back, the hints. It stands in the corner
+   the minimap used to hold, and the minimap rose above it by exactly its height —
+   hence the height is a variable rather than a number in two places. */
+.bar.low {
+	top: auto;
+	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
 /* Inside a scrolling row nothing shrinks: a button squeezed to half stays a button
    only in appearance — the label inside it wraps. */
 .bar > *,
@@ -961,6 +972,19 @@ body {
 	font: 400 10px var(--font-mono);
 	letter-spacing: 0.06em;
 	font-variant-numeric: tabular-nums;
+}
+
+/* The readout of the scale is a button whose label is its own state. The width is
+   fixed and the digits are of one width: otherwise the row would jump sideways
+   between "70%" and "100%", and the plus would slide out from under the finger
+   that is pressing it repeatedly. */
+.bar button.num {
+	min-width: 46px;
+	padding: 4px 2px;
+	color: var(--muted);
+	font: 400 11px var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
 }
 
 /* A button with a mark instead of a label: the hamburger. */
@@ -1209,12 +1233,13 @@ body {
 
 /* ── the minimap ───────────────────────────────────────────────────────── */
 
-/* The window lies in the canvas's lower left corner: the lower right already
-   houses the hint. The size is set by view.ts — the world is recomputed into the
-   window by the same number, and it must not have two sources. */
+/* The window lies in the canvas's lower left corner, and now above the lower
+   panel: the corner itself went to the panel, and the window rose by its height
+   and the usual gap. The size is set by view.ts — the world is recomputed into
+   the window by the same number, and it must not have two sources. */
 .mm-mini {
 	position: absolute;
-	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+	bottom: calc(12px + var(--barh) + 6px + env(safe-area-inset-bottom, 0px));
 	/* To the right of the rail: in a low window it reaches the very bottom, and the
 	   window under it would be half covered. */
 	left: calc(12px + var(--rail) + 6px);
@@ -1287,9 +1312,18 @@ body {
 	display: none;
 }
 
-.hint b {
+.hint b,
+.hintblk b {
 	color: var(--ink);
 	font-weight: 500;
+}
+
+/* The hints inside the window by the question mark. The same text as the strip
+   in the corner once was, so the type is the same — but the width is the window's
+   and a line of keys must not be torn in the middle of a combination. */
+.hintblk {
+	font-size: 11px;
+	line-height: 1.75;
 }
 
 .hint code {
@@ -1897,6 +1931,12 @@ kbd {
 	.hint.touch {
 		display: block;
 	}
+
+	/* The question mark holds the hints about the keys, and a finger has none: here
+	   the hints about the gestures are shown by themselves. */
+	.bar [data-cmd="help"] {
+		display: none;
+	}
 }
 
 /* ── a narrow screen ───────────────────────────────────────────────────── */
@@ -1914,6 +1954,14 @@ kbd {
 	}
 
 	.bar .stat {
+		display: none;
+	}
+
+	/* On a phone there is no lower panel: the lower edge belongs to the hints about
+	   the gestures, which are stretched from one side of the canvas to the other,
+	   and everything the panel holds is reachable otherwise — the scale by a pinch,
+	   the undo from the upper panel. */
+	.bar.low {
 		display: none;
 	}
 

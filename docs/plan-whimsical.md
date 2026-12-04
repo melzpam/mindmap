@@ -224,6 +224,29 @@ changes, otherwise the DOM is touched sixty times a second for nothing), the
 zoom menu, the hint moved under the button; `style.css` — `.bar.bottom` and the
 minimap's new corner. **A day.**
 
+**Done.** Measured on the live canvas, a window of 1024 × 768:
+
+| | Before | After |
+|---|---|---|
+| the lower panel | none | 310 × 38 at (12, 718) — eight marks |
+| the zoom in the interface | nothing at all | `−`, the per cent with its menu, `+`, and the keys `=` `-` `0` |
+| the hints | 290 × 349 held for ever | 380 × 272, asked for by the question mark |
+| the minimap | the lower left corner | the same corner raised by `--barh` + 6 = 44 |
+
+The readout follows the camera through `view.onCamera` and is written only when
+the whole per cent changes. Measured: a press of `+` gives exactly 1.25 of the
+scale, `−` after it returns to the very same number, `0` gives 1, `F` gives the
+fit's 15%. The steps back name a step by the line it changed, and six tests in
+`test/history.test.ts` hold that reading in place.
+
+Two decisions differ from the plan above, both after measuring. The minimap
+stays in the left corner and rises above the panel instead of moving into the
+right one: on a touch screen the right corner still belongs to the hints about
+gestures, and a window that moved under them would be worse than one that moved
+up. And `zoom-100` got no button of its own — the keys `0` and the row "100%"
+in the menu are two ways already, and a ninth mark in a row of eight is one too
+many.
+
 ---
 
 ## 2. The file at the top left

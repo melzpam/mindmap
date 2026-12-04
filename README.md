@@ -335,6 +335,10 @@ instead of the keys and is put away with a tap.
 | <kbd>⌘⌫</kbd> | remove a step, sewing the chain: the incoming links move over to the outgoing |
 | <kbd>⌘F</kbd> | a search over the text of the nodes in all the diagrams |
 | <kbd>⌘B</kbd> | the library of documents |
+| <kbd>=</kbd> / <kbd>-</kbd> | the scale, by a step of a quarter, about the middle of the canvas |
+| <kbd>0</kbd> | the scale back to 100% |
+| <kbd>F</kbd> / <kbd>⇧F</kbd> | fit everything · fit what is selected |
+| <kbd>⇧?</kbd> | the hints about the keys |
 | <kbd>Esc</kbd> | drop a drag that was begun and bring things back as they were |
 
 ## The library of documents
@@ -425,9 +429,34 @@ What is not in the list: the folds of the panels — their contents are in the l
 a row per thing — and the sixteen colours: a palette is chosen with the eyes rather than
 by a name.
 
+## The lower panel
+
+In the lower left corner: **undo** and **redo**, the **steps back**, the scale —
+**−**, the per cent, **+** — **fit everything**, and the **question mark** with the
+hints about the keys. Everything there is pressed rather than read, which is why it
+stands apart from the upper panel: the upper one is a row of names that changes with
+the document, this one is eight marks that never move.
+
+The per cent is a button too: it opens "fit everything", "fit what is selected", the
+steps 50, 70, 100, 150, 200% and the switch of the minimap. The scale is changed about
+the middle of the canvas and not of the window — with an open panel those differ by
+half its width, and the diagram would creep aside at every press.
+
+**The steps back** is not a history of versions: the steps live in memory and die with
+the tab. The menu shows the last eight and names each by the line it changed, with the
+markup taken off — "Risks", not `- Risks <!-- mm: color=clay -->`. A row goes back
+exactly as many steps as it promises, and the redo stays right.
+
+**The hints about the keys** used to lie in the corner of the canvas always — nearly
+half the height of the window, read once. Now they are under the question mark and are
+asked for. On a touch screen the button is not there: there the hints are about the
+gestures, they are shown by themselves and a tap removes them for good. On a phone
+there is no lower panel at all — the lower edge belongs to those hints, the scale is a
+pinch, and the undo is in the upper panel.
+
 ## The minimap
 
-In the lower left corner is the whole document and the frame of what is on the screen
+In the lower left corner above the lower panel is the whole document and the frame of what is on the screen
 now. A click moves the camera, a drag leads it along. It is shown when the contents have
 stopped fitting the screen, and hides when they fit again: the row "The minimap" in the
 "View" menu switches it off altogether. On a phone there is none — every pixel is dear

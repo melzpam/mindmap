@@ -3891,6 +3891,14 @@ host.appendChild(noteBox)
 let noteAt: number | null = null
 
 /**
+ * The same window shows the hints, and they belong to no block. A number out of
+ * the document's range rather than a second flag: everything that closes the
+ * window — Esc, a press outside — already looks at `noteAt` alone, and a second
+ * flag would have to be remembered in all those places.
+ */
+const HELP_NOTE = -1
+
+/**
  * A note is a piece of markdown rather than a line. There is no full parse here and
  * no need for one: paragraphs and code blocks cover almost everything that ends up
  * in notes, while a table or a quote stays as lines with inline markup — readable.
@@ -3962,6 +3970,9 @@ document.addEventListener(
 	(e) => {
 		const t = e.target as HTMLElement
 		if (noteAt === null || noteBox.contains(t) || t.classList.contains('mm-note-dot')) return
+		// The button that opened the window must not close it from outside: the press
+		// would land here first, and the command's own toggle would open it again.
+		if (t.closest('[data-cmd="help"]')) return
 		hideNote()
 	},
 	true
@@ -4070,7 +4081,10 @@ function place(cxPx: number, cyPx: number) {
 }
 
 // The panel hangs in screen coordinates, so it follows the camera.
-view.onCamera = () => refreshCtx()
+view.onCamera = () => {
+	refreshCtx()
+	syncZoom()
+}
 
 // ───────────────────────────── the file ──────────────────────────────────────
 
@@ -4839,8 +4853,12 @@ function newStickyBeside(b: Block, side: string) {
 	if (made) startEdit(made, true)
 }
 
-/** A panel button under which its menu unfolds. */
-const anchorOf = (id: string) => bar.querySelector(`[data-cmd="${id}"]`)!
+/**
+ * A panel button under which its menu unfolds. The search goes over both panels:
+ * since the zoom and the steps back moved to the lower one, a menu's anchor is no
+ * longer necessarily in the upper.
+ */
+const anchorOf = (id: string) => host.querySelector(`.bar [data-cmd="${id}"]`)!
 
 /** A menu row from a registry command: the label, the hint and the state come thence. */
 function itemOf(id: string): MenuItem {
@@ -4885,6 +4903,133 @@ function exportOpml() {
 
 function setExportSkin(v: Choice<'exportSkin'>) {
 	prefs.set('exportSkin', v)
+}
+
+// ───────────────────────────── the zoom, the steps, the help ─────────────────
+
+/**
+ * The scale is changed about the middle of the canvas rather than about the
+ * cursor: a button is pressed with the eyes on the canvas, not on the pointer,
+ * and the point the wheel zooms about is the cursor only because the cursor is
+ * where one is looking then.
+ *
+ * The canvas's middle, not the window's: with an open panel they differ by half
+ * its width, and the diagram would creep aside on every press.
+ */
+function zoomBy(factor: number) {
+	const r = canvas.getBoundingClientRect()
+	view.zoomAt(r.x + r.width / 2, r.y + r.height / 2, factor)
+}
+
+/** The scale set outright: a step of the menu, or "to 100%". */
+function setZoom(z: number) {
+	zoomBy(z / view.cam.z)
+}
+
+/** The steps of the zoom menu, in per cent. The row is taken from Whimsical. */
+const ZOOM_STEPS = [50, 70, 100, 150, 200]
+
+/** How much the keys and the buttons change the scale in one press. */
+const ZOOM_STEP = 1.25
+
+/**
+ * The readout in the lower panel. It is written from the camera's own signal and
+ * only when the whole per cent has changed: `onCamera` fires on every frame of a
+ * pinch and of an inertial pan, and writing into the DOM sixty times a second for
+ * the sake of the same "100%" is work for nothing.
+ */
+let zoomShown = -1
+
+function syncZoom() {
+	const el = host.querySelector('[data-cmd="zoom"]')
+	if (!el) return
+	const pct = Math.round(view.cam.z * 100)
+	if (pct === zoomShown) return
+	zoomShown = pct
+	el.textContent = `${pct}%`
+}
+
+function zoomMenu() {
+	openMenu(
+		anchorOf('zoom'),
+		[
+			itemOf('fit'),
+			itemOf('fitsel'),
+			{ kind: 'rule' },
+			{
+				kind: 'grid',
+				id: 'zoom',
+				cols: ZOOM_STEPS.length,
+				options: ZOOM_STEPS.map((p) => ({
+					value: String(p),
+					title: `${p}%`,
+					// The step that is on now is marked: otherwise the row of per cents
+					// says nothing about where one stands.
+					on: Math.round(view.cam.z * 100) === p,
+				})),
+			},
+			{ kind: 'rule' },
+			itemOf('mini'),
+		],
+		onPick
+	)
+}
+
+/**
+ * The steps back. Not a "version history": the steps live in memory and die with
+ * the tab, and the row of the menu says so by its own wording — it names what the
+ * step changed, not when it was.
+ *
+ * A chosen row is as many undos as it promised. Going back through `undo` rather
+ * than by putting the snapshot on at once is deliberate: the redo stack then
+ * stays right, and the library documents the steps carry are put back by the same
+ * road as always.
+ */
+function stepsMenu() {
+	const steps = history.steps(doc)
+	const items: MenuItem[] = steps.length
+		? steps.map((s) => ({ kind: 'cmd' as const, id: `back:${s.back}`, title: s.line, hint: s.back === 1 ? 'the last' : `${s.back} back` }))
+		: [{ kind: 'head' as const, title: 'There is nothing to go back to yet' }]
+	openMenu(anchorOf('steps'), items, (p) => {
+		if (!p.id.startsWith('back:')) return onPick(p)
+		for (let i = Number(p.id.slice(5)); i > 0; i--) undo()
+	})
+}
+
+/**
+ * The hints. They used to lie in the corner of the canvas for ever — 290 × 349 of
+ * a window of 768, that is nearly half its height, and read once. Under a button
+ * they are the same text, asked for rather than given; the corner went back to
+ * the canvas and the minimap rose into it.
+ *
+ * On a touch screen the button is not there: there the hints are about gestures,
+ * they are shown by themselves and a tap removes them for good.
+ */
+const HINT_HTML = `
+  <b>Map:</b> <kbd>Tab</kbd> child · <kbd>Enter</kbd> sibling · <kbd>Space</kbd> fold ·
+  in the “View” menu — the tree’s direction and the edges’ shape<br>
+  <b>Diagram:</b> <kbd>Tab</kbd> step · <kbd>1</kbd>–<kbd>7</kbd> shape · drag the circle — an edge ·
+  <kbd>⌥</kbd> — distances, <kbd>⌥</kbd>+arrows — a shift, <kbd>⌥⇧</kbd> — by a grid step<br>
+  <b>Board:</b> drag a card between the columns<br>
+  <b>Gantt:</b> drag a bar — the dates, the right edge — the duration<br>
+  <b>Sequence:</b> drag a message up and down — the order<br>
+  <b>Selection:</b> <kbd>⇧</kbd>+click — add · <kbd>⇧</kbd>+drag the background — a frame ·
+  <kbd>⌘A</kbd> — everything<br>
+  <b>Common:</b> right click — the menu · a click on a diagram’s heading — its menu ·
+  double click — editing ·
+  <kbd>⇧Enter</kbd> a line break ·
+  <kbd>Tab</kbd> add · <kbd>⌫</kbd> delete ·
+  <kbd>N</kbd> a sheet under the cursor ·
+  <kbd>F</kbd> fit · <kbd>⌘</kbd>+wheel — zoom ·
+  <kbd>=</kbd> <kbd>-</kbd> <kbd>0</kbd> the scale`
+
+function toggleHelp() {
+	if (noteAt === HELP_NOTE) {
+		hideNote()
+		return
+	}
+	noteAt = HELP_NOTE
+	showPopover(`<div class="hintblk">${HINT_HTML}</div>`, anchorOf('help') as HTMLElement)
 }
 
 function fileMenu() {
@@ -5029,6 +5174,25 @@ cmds.add(
 		run: toggleGrid,
 	},
 	{ id: 'fit', title: 'Fit everything', keys: 'F', run: () => view.zoomToFit() },
+	// The scale. Until now there was not a button of it in the whole interface: the
+	// wheel with ⌘ and `F` were all there was, and both have to be known in advance.
+	// The keys are Whimsical's own, because they are the ones the fingers already
+	// know elsewhere — except their `1` for "fit the content": a digit here belongs
+	// to a node's shape, and `F` has done that job since the first day.
+	{ id: 'zoom-in', title: 'Zoom in', keys: '= / +', run: () => zoomBy(ZOOM_STEP) },
+	{ id: 'zoom-out', title: 'Zoom out', keys: '-', run: () => zoomBy(1 / ZOOM_STEP) },
+	{ id: 'zoom-100', title: 'Zoom to 100%', keys: '0', alt: 'reset scale', run: () => setZoom(1) },
+	{ id: 'zoom', title: 'The scale', fold: true, alt: 'zoom per cent', run: zoomMenu },
+	...ZOOM_STEPS.map((p) => ({ id: `zoom:${p}`, title: `Zoom ${p}%`, run: () => setZoom(p / 100) })),
+	{
+		id: 'steps',
+		title: 'The steps back',
+		fold: true,
+		hint: 'What the last edits changed; a row goes back to it',
+		alt: 'history undo list time machine',
+		run: stepsMenu,
+	},
+	{ id: 'help', title: 'Hints', keys: '⇧?', alt: 'keys shortcuts help', run: toggleHelp },
 	{
 		id: 'present',
 		title: 'Presentation',
@@ -5257,31 +5421,72 @@ cmds.add(
 /** The order of the panel's buttons; "|" is a group separator. */
 const BAR = ['docs', '|', 'file', '|', 'undo', 'redo', '|', 'view', '|', 'md', 'cmdk']
 
+/**
+ * The lower panel: what the hand reaches for dozens of times an hour.
+ *
+ * Why a second panel at all, when the upper one scrolls and could hold these too:
+ * because the upper one is read, and this one is aimed at. The scale and the undo
+ * are not looked for by name, they are pressed — and for that they must be in one
+ * place that does not move when a document with a longer name is opened.
+ *
+ * The row is Whimsical's, minus one button. Theirs has a lightning beside the
+ * question mark — their AI and their news; ours would have nothing behind it, and
+ * a button that does nothing is worse than an empty place. Their clock is a
+ * version history on a server; ours is the steps back in memory, and it is called
+ * that.
+ */
+const BAR_LOW = ['undo', 'redo', '|', 'steps', '|', 'zoom-out', 'zoom', 'zoom-in', '|', 'fit', '|', 'help']
+
 /** The panel's buttons with a mark instead of a label: the label goes into the hint. */
 const BAR_ICON: Record<string, string> = {
 	docs: '<svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg>',
+	undo: '<svg viewBox="0 0 20 20"><path d="M7.5 6.5h4.5a4 4 0 0 1 0 8H8M7.5 6.5l3-3M7.5 6.5l3 3"/></svg>',
+	redo: '<svg viewBox="0 0 20 20"><path d="M12.5 6.5H8a4 4 0 0 0 0 8h4M12.5 6.5l-3-3M12.5 6.5l-3 3"/></svg>',
+	steps: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M10 5.8V10l3 1.8"/></svg>',
+	'zoom-out': '<svg viewBox="0 0 20 20"><path d="M4.5 10h11"/></svg>',
+	'zoom-in': '<svg viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></svg>',
+	fit: '<svg viewBox="0 0 20 20"><path d="M3.5 7.5v-4h4M16.5 7.5v-4h-4M3.5 12.5v4h4M16.5 12.5v4h-4"/></svg>',
+	help: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M8 8.2a2 2 0 1 1 2.6 1.9c-.4.15-.6.45-.6.95v.35M10 14.2v.01"/></svg>',
+}
+
+/**
+ * One builder for both panels: the difference between them is the row of
+ * identifiers, not the way a button is made. A `fold` command gets a caret, an
+ * iconless one its label, and the readout of the scale gets neither — its text is
+ * the state and is written by `syncZoom`.
+ */
+function barHtml(ids: string[]): string {
+	return ids
+		.map((id) => {
+			if (id === '|') return '<span class="sep"></span>'
+			const c = cmds.get(id)!
+			const icon = BAR_ICON[c.id]
+			// For a mark the hint is obliged to name the button: it has no label.
+			const tip = icon ? [c.title, c.keys].filter(Boolean).join(' ') : (c.hint ?? c.keys)
+			const label = escapeHtml(c.title) + (c.fold ? ' <span class="caret">▾</span>' : '')
+			const cls = icon ? ' class="icon"' : c.id === 'zoom' ? ' class="num"' : ''
+			const body = icon ?? (c.id === 'zoom' ? '100%' : label)
+			return `<button data-cmd="${c.id}"${cls}${tip ? ` title="${escapeHtml(tip)}"` : ''}>${body}</button>`
+		})
+		.join('')
 }
 
 const bar = document.createElement('div')
 bar.className = 'bar top'
-bar.innerHTML =
-	BAR.map((id) => {
-		if (id === '|') return '<span class="sep"></span>'
-		const c = cmds.get(id)!
-		const icon = BAR_ICON[c.id]
-		// For a mark the hint is obliged to name the button: it has no label.
-		const tip = icon ? [c.title, c.keys].filter(Boolean).join(' ') : (c.hint ?? c.keys)
-		const label = escapeHtml(c.title) + (c.fold ? ' <span class="caret">▾</span>' : '')
-		return `<button data-cmd="${c.id}"${icon ? ' class="icon"' : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}>${icon ?? label}</button>`
-	}).join('') + '<span class="sep"></span><span class="stat" id="stat"></span>'
+bar.innerHTML = `${barHtml(BAR)}<span class="sep"></span><span class="stat" id="stat"></span>`
 host.appendChild(bar)
+
+const barLow = document.createElement('div')
+barLow.className = 'bar low'
+barLow.innerHTML = barHtml(BAR_LOW)
+host.appendChild(barLow)
 
 /**
  * The pressed state of the toggles is visible to the eye: a button that switches
  * something on and says nothing about it makes one check the guess by deed.
  */
 function syncBar() {
-	for (const el of bar.querySelectorAll<HTMLButtonElement>('[data-cmd]')) {
+	for (const el of host.querySelectorAll<HTMLButtonElement>('.bar [data-cmd]')) {
 		const c = cmds.get(el.dataset.cmd!)
 		el.classList.toggle('on', c?.on?.() === true)
 	}
@@ -5307,12 +5512,14 @@ for (const s of [
 }
 paintRail(true)
 
-bar.addEventListener('click', (e) => {
-	const id = (e.target as HTMLElement).closest('button')?.dataset.cmd
-	if (!id) return
-	cmds.run(id)
-	syncBar()
-})
+for (const el of [bar, barLow]) {
+	el.addEventListener('click', (e) => {
+		const id = (e.target as HTMLElement).closest('button')?.dataset.cmd
+		if (!id) return
+		cmds.run(id)
+		syncBar()
+	})
+}
 
 // A press on the summary unfolds the warnings: otherwise their number says
 // nothing, and looking for the misunderstood line in the file by eye is work.
@@ -5322,28 +5529,9 @@ bar.addEventListener('click', (e) => {
 	openMenu(stat, [{ kind: 'head', title: 'The parse did not understand' }, ...doc.warnings.map((w, i) => ({ kind: 'cmd' as const, id: `w${i}`, title: w }))], () => {})
 })
 
-const hint = document.createElement('div')
-hint.className = 'hint'
-hint.innerHTML = `
-  <b>Map:</b> <kbd>Tab</kbd> child · <kbd>Enter</kbd> sibling · <kbd>Space</kbd> fold ·
-  in the “View” menu — the tree’s direction and the edges’ shape<br>
-  <b>Diagram:</b> <kbd>Tab</kbd> step · <kbd>1</kbd>–<kbd>7</kbd> shape · drag the circle — an edge ·
-  <kbd>⌥</kbd> — distances, <kbd>⌥</kbd>+arrows — a shift, <kbd>⌥⇧</kbd> — by a grid step<br>
-  <b>Board:</b> drag a card between the columns<br>
-  <b>Gantt:</b> drag a bar — the dates, the right edge — the duration<br>
-  <b>Sequence:</b> drag a message up and down — the order<br>
-  <b>Selection:</b> <kbd>⇧</kbd>+click — add · <kbd>⇧</kbd>+drag the background — a frame ·
-  <kbd>⌘A</kbd> — everything<br>
-  <b>Common:</b> right click — the menu · a click on a diagram’s heading — its menu ·
-  double click — editing ·
-  <kbd>⇧Enter</kbd> a line break ·
-  <kbd>Tab</kbd> add · <kbd>⌫</kbd> delete ·
-  <kbd>N</kbd> a sheet under the cursor ·
-  <kbd>F</kbd> fit · <kbd>⌘</kbd>+wheel — zoom`
-host.appendChild(hint)
-
-// For a finger the same hints are useless: it has no keys. Exactly one of the two
-// is shown — which, is decided by CSS by what one works with.
+// For a finger the keys' hints are useless: it has no keys. The hints about the
+// gestures are shown by themselves and a tap removes them for good; the ones
+// about the keys live under the question mark of the lower panel (`HINT_HTML`).
 const touchHint = document.createElement('div')
 touchHint.className = 'hint touch'
 touchHint.innerHTML = `
@@ -5511,6 +5699,9 @@ view.setDoc(doc)
 // There we open on the first — the rest are two movements of a finger away.
 view.zoomToFit(window.innerWidth <= 760 ? 20 : 64, window.innerWidth <= 760 ? doc.blocks[0]?.bounds : null)
 updateStats()
+// The readout of the scale would otherwise show the "100%" of the markup until the
+// first move of the camera, while the fit has already set another scale.
+syncZoom()
 window.addEventListener('resize', () => {
 	// The on-screen keyboard on a phone comes as the same resize. To fit the whole
 	// diagram by it means carrying the camera away from the text being edited at

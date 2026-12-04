@@ -105,9 +105,68 @@ export class History {
 		return { doc: parseDoc(step.snap), lib: step.lib }
 	}
 
+	/**
+	 * The last steps, newest first: how many undos reach that state and what the
+	 * step changed.
+	 *
+	 * A step has no label and will not get one: a label would have to be passed at
+	 * every one of the dozens of places that call `push`, and the first forgotten
+	 * one would show an empty row. But a step is a whole snapshot, and two
+	 * neighbouring snapshots say what happened between them by themselves — the
+	 * first line where they differ. What is shown is the line as it BECAME: a step
+	 * is read as "this is what it did", and what it did is in the new text. A line
+	 * that only went away is shown as it was, there being nothing else to show.
+	 *
+	 * The diff is counted for the rows that are shown, not for all hundred and
+	 * twenty: the menu holds eight.
+	 */
+	steps(current: Doc, n = 8): { back: number; line: string }[] {
+		const out: { back: number; line: string }[] = []
+		let after = serializeDoc(current).split('\n')
+		for (let i = this.past.length - 1; i >= 0 && out.length < n; i--) {
+			const before = this.past[i]!.snap.split('\n')
+			out.push({ back: this.past.length - i, line: firstDiff(before, after) })
+			after = before
+		}
+		return out
+	}
+
 	clear() {
 		this.past.length = 0
 		this.future.length = 0
 		this.lastKey = null
 	}
+}
+
+/**
+ * What a step changed, in one line.
+ *
+ * The first line in which the two texts differ — the new text preferred, see
+ * `steps` — with the markup taken off it: a row of the menu reads "Risks", not
+ * `- Risks <!-- mm: color=clay -->`. A line that holds nothing but markup says
+ * nothing and is skipped; if none of the changed lines says anything (a sheet
+ * was put down and not yet typed into), what is left is the count of lines, and
+ * that at least is true.
+ */
+function firstDiff(before: string[], after: string[]): string {
+	const n = Math.max(before.length, after.length)
+	for (let i = 0; i < n; i++) {
+		if (before[i] === after[i]) continue
+		const text = plainLine(after[i] ?? before[i] ?? '')
+		if (text) return text.length > 44 ? `${text.slice(0, 43)}…` : text
+	}
+	const d = after.length - before.length
+	if (d > 0) return `${d} ${d === 1 ? 'line' : 'lines'} more`
+	if (d < 0) return `${-d} ${d === -1 ? 'line' : 'lines'} fewer`
+	return 'the document'
+}
+
+/** A line of the file without the markup: a marker, a quote, a bullet, a heading. */
+function plainLine(s: string): string {
+	return s
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/%%.*$/, '')
+		.replace(/^[\s>#*+-]+/, '')
+		.replace(/^\[[ xX]\]\s*/, '')
+		.trim()
 }
