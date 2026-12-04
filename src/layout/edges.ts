@@ -7,8 +7,31 @@ export interface Pt {
 
 export type Side = 'l' | 'r' | 't' | 'b'
 
-const cx = (n: Node) => n.ax + n.aw / 2
-const cy = (n: Node) => n.ay + n.ah / 2
+/**
+ * What the geometry asks of a node: a box as it stands this frame, and a shape.
+ * Nothing else — not the text, not the children, not the place in the tree.
+ *
+ * A `Node` satisfies this by itself, so nothing at the call sites changes. What
+ * it buys is a second kind of end: a link between blocks joins whole diagrams as
+ * readily as nodes, and a diagram's box is a rectangle with no node behind it.
+ */
+export interface GeomBox {
+	ax: number
+	ay: number
+	aw: number
+	ah: number
+	shape: NodeShape
+}
+
+/** The same for an edge: two boxes and the points between them. */
+export interface GeomEdge {
+	from: GeomBox
+	to: GeomBox
+	bend: Pt[]
+}
+
+const cx = (n: GeomBox) => n.ax + n.aw / 2
+const cy = (n: GeomBox) => n.ay + n.ah / 2
 
 /** The unit outward normal of a side. */
 const NORMAL: Record<Side, Pt> = {
@@ -89,7 +112,7 @@ for (const [shape, poly] of Object.entries(CLIP)) {
  * ray from the centre to the neighbour, and on a flat wide node the ray went out
  * through the bottom — the arrow stuck into a corner tangentially, neighbour aside.
  */
-export function anchor(n: Node, side: Side, off = 0): Pt {
+export function anchor(n: GeomBox, side: Side, off = 0): Pt {
 	const k = REACH.get(n.shape)?.[side] ?? 1
 	const d = NORMAL[side]
 	const p = { x: cx(n) + d.x * (n.aw / 2) * k, y: cy(n) + d.y * (n.ah / 2) * k }
@@ -106,7 +129,7 @@ export function anchor(n: Node, side: Side, off = 0): Pt {
  * a circle and a stadium's sides have an arc, and an offset along the face would
  * take the point inside the figure or into the empty space beside it.
  */
-function flatSpan(n: Node, side: Side): number {
+function flatSpan(n: GeomBox, side: Side): number {
 	const horiz = side === 'l' || side === 'r'
 	if (n.shape === 'rect' || n.shape === 'round') return horiz ? n.ah : n.aw
 	if (n.shape === 'stadium') return horiz ? 0 : Math.max(0, n.aw - n.ah)
@@ -167,7 +190,7 @@ export function edgePorts(edges: Edge[]): Map<string, [number, number]> {
 }
 
 /** The side a node is turned towards a point: by the prevailing direction. */
-export function sideToward(n: Node, to: Pt): Side {
+export function sideToward(n: GeomBox, to: Pt): Side {
 	const dx = to.x - cx(n)
 	const dy = to.y - cy(n)
 	return Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'r' : 'l') : dy >= 0 ? 'b' : 't'
@@ -474,7 +497,7 @@ export interface EdgeGeom {
 }
 
 /** A self-loop: a neat arc to the right of the block. */
-function selfLoop(n: Node): EdgeGeom {
+function selfLoop(n: GeomBox): EdgeGeom {
 	const r = Math.max(18, n.ah * 0.45)
 	const x = n.ax + n.aw
 	const y1 = cy(n) - n.ah * 0.22
@@ -495,7 +518,7 @@ function selfLoop(n: Node): EdgeGeom {
 	}
 }
 
-export function flowGeom(e: Edge, port?: [number, number]): EdgeGeom {
+export function flowGeom(e: GeomEdge, port?: [number, number]): EdgeGeom {
 	if (e.from === e.to) return selfLoop(e.from)
 
 	const inner = e.bend
@@ -530,7 +553,7 @@ export function flowGeom(e: Edge, port?: [number, number]): EdgeGeom {
 }
 
 /** An edge preview: the same exit point, the second end under the cursor. */
-export function previewPath(from: Node, to: Pt): string {
+export function previewPath(from: GeomBox, to: Pt): string {
 	const side = sideToward(from, to)
 	const a = anchor(from, side)
 	const horiz = NORMAL[side].y === 0

@@ -13,8 +13,10 @@
  * no more than twelve slots.
  */
 
+import type { DrawnKind } from './types.ts'
+
 export interface Sel {
-	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code' | 'sticky'
+	kind: DrawnKind
 	/** The flavour of board: journey has mood ratings instead of checkmarks. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
 	/** How many nodes of the same diagram are selected. */

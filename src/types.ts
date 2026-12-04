@@ -134,7 +134,55 @@ export interface Edge {
 	hand?: { x: number; y: number }[]
 }
 
-export type BlockKind = 'mindmap' | 'flow' | 'sequence' | 'gantt' | 'board' | 'table' | 'code' | 'sticky'
+export type BlockKind =
+	| 'mindmap'
+	| 'flow'
+	| 'sequence'
+	| 'gantt'
+	| 'board'
+	| 'table'
+	| 'code'
+	| 'sticky'
+	| 'links'
+
+/**
+ * A kind of block that has nodes on the canvas. A links block has none: it is a
+ * set of rows about other blocks, and the panels that ask "what is selected"
+ * never see it.
+ */
+export type DrawnKind = Exclude<BlockKind, 'links'>
+
+/**
+ * A link between any two objects of the canvas — two nodes of different
+ * diagrams, a sheet and a branch of a map, a whole diagram and a sheet.
+ *
+ * The ends are kept as the anchor TEXT, not as references to nodes, and that is
+ * deliberate. A reference would have to be rebuilt after every parse anyway,
+ * while text survives: a block renamed and renamed back finds its link again,
+ * and a link whose end has gone for the moment is not a crash but a remark.
+ *
+ * The address is `findAnchor`'s own — `#block` for a whole block,
+ * `#block--node` for a node inside it — so the row is working markdown: on
+ * GitHub and in Obsidian it renders as two links one can click.
+ */
+export interface Link {
+	/** Stable across a re-parse: the pair of ends plus the ordinal of a repeat. */
+	uid: string
+	/** The ends as the file writes them, with the leading `#`. */
+	from: string
+	to: string
+	/** The link text of each end — the row keeps the words a person wrote. */
+	fromText: string
+	toText: string
+	label: string
+	style: EdgeStyle
+	arrow: boolean
+	/** A route set by hand, out of the row's trailing marker. */
+	hand?: { x: number; y: number }[]
+	/** Where the ends resolved to just now; null — the address leads nowhere. */
+	a?: { block: Block; node: Node | null } | null
+	b?: { block: Block; node: Node | null } | null
+}
 
 /**
  * A block's decorations: what is drawn besides nodes and edges — the lifelines of
@@ -175,6 +223,14 @@ export interface Block {
 	deco: Deco[]
 	/** gantt: the diagram's caption. */
 	caption?: string
+	/**
+	 * A links block: the links themselves. They live on the block rather than on
+	 * the document, and for one reason — the file. A block is what `serializeDoc`
+	 * walks, what holds its place among the other blocks and what returns its own
+	 * lines verbatim when nothing in it changed. A second home on `Doc` would have
+	 * had to be kept in step with this one, and a pair like that drifts.
+	 */
+	links?: Link[]
 	/** A code block: the language from the opening fence line, as in the file. */
 	lang?: string
 	/** A sticky: a palette colour name. Empty — the default tone. */

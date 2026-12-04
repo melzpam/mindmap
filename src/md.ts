@@ -2,7 +2,7 @@ import { parseDate, parseDuration } from './layout/gantt.ts'
 import { STICKY_EMBED_MAX_H, STICKY_MAX_H, STICKY_PICTURE_MAX_H, STICKY_SIZES, stickySize } from './layout/sticky.ts'
 import { docName, stripLink } from './inline.ts'
 import { colorFromFill, swatchOf } from './palette.ts'
-import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
+import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Link, Node, NodeShape } from './types.ts'
 
 /**
  * A document is an ordinary .md file. Diagrams of two kinds can live in it:
@@ -262,13 +262,13 @@ function connStyle(tok: string): { style: EdgeStyle; arrow: boolean } {
 const POS = /^%%\s*pos\s+([\w\u0400-\u04FF-]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*$/
 
 /**
- * `%% bend <\u043E\u0442\u043A\u0443\u0434\u0430> <\u043A\u0443\u0434\u0430> [#n] x y x y \u2026` \u2014 \u043C\u0430\u0440\u0448\u0440\u0443\u0442 \u0441\u0432\u044F\u0437\u0438, \u0432\u044B\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043D\u044B\u0439 \u0440\u0443\u043A\u0430\u043C\u0438.
+ * `%% bend <from> <to> [#n] x y x y …` — an edge's route set by hand.
  *
- * \u0422\u0430 \u0436\u0435 \u043F\u0440\u0438\u0440\u043E\u0434\u0430, \u0447\u0442\u043E \u0443 `%% pos`: \u0434\u043B\u044F mermaid \u044D\u0442\u043E \u043A\u043E\u043C\u043C\u0435\u043D\u0442\u0430\u0440\u0438\u0439, \u0434\u043B\u044F \u043D\u0430\u0441 \u2014
- * \u043A\u043E\u043E\u0440\u0434\u0438\u043D\u0430\u0442\u044B, \u0438 \u0444\u0430\u0439\u043B \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0432\u0430\u043B\u0438\u0434\u043D\u043E\u0439 \u0441\u0445\u0435\u043C\u043E\u0439 \u0432\u0435\u0437\u0434\u0435, \u0433\u0434\u0435 \u0435\u0433\u043E \u043E\u0442\u043A\u0440\u043E\u044E\u0442.
- * `#n` \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u043E\u0433\u0434\u0430 \u043C\u0435\u0436\u0434\u0443 \u043E\u0434\u043D\u043E\u0439 \u043F\u0430\u0440\u043E\u0439 \u0443\u0437\u043B\u043E\u0432 \u0441\u0432\u044F\u0437\u0435\u0439 \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E: \u0431\u0435\u0437 \u043D\u043E\u043C\u0435\u0440\u0430
- * \u0432\u0435\u0441\u044C \u043C\u0430\u0440\u0448\u0440\u0443\u0442 \u0434\u043E\u0441\u0442\u0430\u043B\u0441\u044F \u0431\u044B \u043F\u0435\u0440\u0432\u043E\u0439 \u0438\u0437 \u043D\u0438\u0445. \u041D\u0443\u043C\u0435\u0440\u0430\u0446\u0438\u044F \u0441 \u0435\u0434\u0438\u043D\u0438\u0446\u044B, \u0438 \u043F\u0435\u0440\u0432\u043E\u0439 \u043D\u043E\u043C\u0435\u0440
- * \u043D\u0435 \u043F\u0438\u0448\u0435\u0442\u0441\u044F \u2014 \u0441\u0442\u0440\u043E\u043A\u0430 \u0438 \u0442\u0430\u043A \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0433\u043B\u0430\u0437\u0430\u043C\u0438.
+ * The same nature as `%% pos`: for mermaid it is a comment, for us coordinates,
+ * and the file stays a valid diagram everywhere it is opened. `#n` appears when
+ * one pair of nodes has several edges: without the number the whole route would
+ * go to the first of them. The count starts at one, and the first is not written —
+ * the line reads well enough without it.
  */
 const BEND =
 	/^%%\s*bend\s+([\w\u0400-\u04FF-]+)\s+([\w\u0400-\u04FF-]+)(?:\s+#(\d+))?\s+(-?[\d.]+(?:\s+-?[\d.]+)*)\s*$/
@@ -632,6 +632,24 @@ export function parseDoc(md: string): Doc {
 			continue
 		}
 
+		if (LINKS_MARK.test(line)) {
+			const start = i
+			i++
+			const rows: string[] = []
+			// The rows go on until something that is not a list item: an empty line
+			// between two rows belongs to the block, an empty line at its end does not.
+			while (i < lines.length && (linkRowish(lines[i]) || !lines[i]!.trim())) {
+				if (!lines[i]!.trim() && !linkRowish(lines[i + 1])) break
+				rows.push(lines[i++]!)
+			}
+			const lk = parseLinks(rows, heading || 'Links', start, i)
+			lk.srcTitle = heading ? headingAt : -1
+			blocks.push(lk)
+			heading = ''
+			headingAt = -1
+			continue
+		}
+
 		// Everything else is prose. Empty lines are kept only between lines of text:
 		// leading and trailing ones will be trimmed by `addNote` anyway.
 		if (line.trim() || pending.length) pending.push(line)
@@ -640,6 +658,19 @@ export function parseDoc(md: string): Doc {
 	if (cur && pending.length) addNote(cur, pending.join('\n'))
 
 	assignUids(blocks)
+	// The ends of the links are resolved once every block is in place: a link is
+	// free to lead forward, to a diagram further down the file.
+	const doc: Doc = { title: docTitle || 'Untitled', blocks, lines, warnings, view: front.view }
+	resolveLinks(doc)
+	for (const b of blocks) {
+		for (const l of b.links ?? []) {
+			if (!l.a) warn(`a link leads nowhere: ${l.from}`)
+			if (!l.b) warn(`a link leads nowhere: ${l.to}`)
+			// Both ends on one object. Nothing is drawn by such a row, and without a word
+			// it would look like a link that got lost on the way.
+			if (l.from === l.to) warn(`a link leads to itself: ${l.from}`)
+		}
+	}
 	// What the block was in the file and what it became after parsing. By this pair
 	// `serializeDoc` later decides whether the lines can be returned verbatim; why —
 	// in `types.ts`. The price is one extra write per block when a file is opened.
@@ -647,7 +678,7 @@ export function parseDoc(md: string): Doc {
 		b.srcLines = lines.slice(b.srcStart, b.srcEnd)
 		b.srcCanon = serializeBlock(b).join('\n')
 	}
-	return { title: docTitle || 'Untitled', blocks, lines, warnings, view: front.view }
+	return doc
 }
 
 /**
@@ -709,6 +740,9 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 	if (b.kind === 'table') return serializeTable(b)
 	// Code is returned verbatim: in it every space matters.
 	if (b.kind === 'code') return [`\`\`\`${b.lang ?? ''}`, ...(b.nodes[0]?.text ?? '').split('\n'), '```']
+	if (b.kind === 'links') {
+		return ['<!-- mm: kind=links -->', '', ...(b.links ?? []).map(linkLine)]
+	}
 	if (b.kind === 'sticky') {
 		const mark = [b.picture ? 'kind=image' : 'kind=sticky']
 		if (b.color) mark.push(`color=${b.color}`)
@@ -1314,6 +1348,182 @@ function parseCode(body: string[], lang: string, title: string, srcStart: number
 	}
 }
 
+// ───────────────────────────── links between blocks ─────────────────────────
+
+/*
+ * A link between any two objects of the canvas, and it is the one thing in this
+ * format that is not geometry.
+ *
+ * Geometry lives in comments — `%% pos`, `%% bend`, `at=` — because a reader has
+ * no business with it. A link is not geometry: it carries a direction and a
+ * label, that is to say meaning, and meaning in this format lives in text. So it
+ * is a block of its own, declared by the usual marker and written as plain
+ * markdown links:
+ *
+ *     ## Links
+ *     <!-- mm: kind=links -->
+ *
+ *     - [growth](#ideas--growth) --> [Q1](#plan--q1): blocks
+ *     - [the budget](#the-budget) -.-> [interviews](#hiring--interviews)
+ *
+ * Four things are taken from what exists and nothing is invented: the address is
+ * `findAnchor`'s own, the arrows are the three of a flow block, the label stands
+ * after a colon as on an edge of a diagram, and the marker is the format's
+ * universal carrier. The gain over a comment is that the row is WORKING markdown
+ * — on GitHub and in Obsidian it renders as two links one can click, and the
+ * anchors are real anchors.
+ */
+
+/** The marker that opens the block. It stands on a line of its own. */
+const LINKS_MARK = /^\s*<!--\s*mm:\s*kind=links\s*-->\s*$/
+
+/**
+ * A row: two markdown links, an arrow between them, a label after a colon.
+ *
+ * The six arrows are mermaid's own, the three of a flow block each with and
+ * without a head: a person who has written one diagram needs nothing new here.
+ */
+const LINK_ROW =
+	/^\s*[-*+]\s+\[([^\]]*)\]\((#[^)\s]+)\)\s*(-->|-\.->|==>|---|-\.-|===)\s*\[([^\]]*)\]\((#[^)\s]+)\)\s*(?::\s*(.*))?$/
+
+const LINK_TOKEN: Record<string, { style: EdgeStyle; arrow: boolean }> = {
+	'-->': { style: 'solid', arrow: true },
+	'-.->': { style: 'dashed', arrow: true },
+	'==>': { style: 'thick', arrow: true },
+	'---': { style: 'solid', arrow: false },
+	'-.-': { style: 'dashed', arrow: false },
+	'===': { style: 'thick', arrow: false },
+}
+
+/** The token back from the pair: one table read the other way, so they cannot drift. */
+export function linkToken(style: EdgeStyle, arrow: boolean): string {
+	for (const [tok, v] of Object.entries(LINK_TOKEN)) {
+		if (v.style === style && v.arrow === arrow) return tok
+	}
+	return arrow ? '-->' : '---'
+}
+
+/** A link's identifier: the pair of ends, and the ordinal of a repeat after it. */
+export function assignLinkUids(links: Link[]) {
+	const seen = new Map<string, number>()
+	for (const l of links) {
+		const pair = `${l.from}>${l.to}`
+		const k = seen.get(pair) ?? 0
+		seen.set(pair, k + 1)
+		l.uid = k === 0 ? `L|${pair}` : `L|${pair}#${k}`
+	}
+}
+
+/**
+ * A row of the block — any list item. The block goes on for as long as the items
+ * do, rather than for as long as they are CORRECT rows: a row with a mistyped
+ * arrow belongs to the block that was declared, and it is there that it earns a
+ * remark. Ending the block on it would turn the row into prose, silently.
+ */
+export const linkRowish = (l: string | undefined) => l !== undefined && /^\s*[-*+]\s+\S/.test(l)
+
+function parseLinks(rows: string[], title: string, srcStart: number, srcEnd: number): Block {
+	const links: Link[] = []
+	for (const raw of rows) {
+		if (!raw.trim()) continue
+		// The trailing marker is taken off first: a hand-made route lives in it, and
+		// without taking it off the label would swallow the comment.
+		let line = raw
+		let hand: { x: number; y: number }[] | undefined
+		const mk = MARK.exec(line)
+		if (mk) {
+			for (const { key, val } of markPairs(mk[1]!)) {
+				if (key === 'bend') hand = parsePoints(val)
+				else warn(`<!-- mm: ${key}=… --> — I do not know such a property of a link`)
+			}
+			line = line.slice(0, mk.index).trimEnd()
+		}
+		const m = LINK_ROW.exec(line)
+		if (!m) {
+			warn(`a link is written as - [a](#anchor) --> [b](#anchor): ${line.trim().slice(0, 40)}`)
+			continue
+		}
+		const tok = LINK_TOKEN[m[3]!]!
+		links.push({
+			uid: '',
+			fromText: m[1]!,
+			from: m[2]!,
+			toText: m[4]!,
+			to: m[5]!,
+			label: (m[6] ?? '').trim(),
+			style: tok.style,
+			arrow: tok.arrow,
+			hand,
+		})
+	}
+	assignLinkUids(links)
+	return {
+		kind: 'links',
+		title,
+		root: null,
+		nodes: [],
+		edges: [],
+		links,
+		dir: 'TD',
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'list',
+		deco: [],
+		manual: false,
+		srcStart,
+		srcEnd,
+		srcTitle: -1,
+	}
+}
+
+/**
+ * `120,40;180,40` — a route by hand, the same pairs as in `%% bend`.
+ *
+ * The separator is a semicolon, and that is not a taste: a marker's contents are
+ * split on SPACES into `key=value` pairs, so a route written through spaces would
+ * have fallen apart before it got here — the second pair would be a property with
+ * no `=` in it, and the parse would complain about it instead of bending the line.
+ */
+function parsePoints(val: string): { x: number; y: number }[] | undefined {
+	const out: { x: number; y: number }[] = []
+	for (const pair of val.split(';')) {
+		const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(pair)
+		if (m) out.push({ x: Number(m[1]), y: Number(m[2]) })
+	}
+	return out.length ? out : undefined
+}
+
+/** One link back into its row. */
+export function linkLine(l: Link): string {
+	const head = `- [${l.fromText}](${l.from}) ${linkToken(l.style, l.arrow)} [${l.toText}](${l.to})`
+	const body = l.label ? `${head}: ${l.label}` : head
+	if (!l.hand?.length) return body
+	const pts = l.hand.map((p: { x: number; y: number }) => `${Math.round(p.x)},${Math.round(p.y)}`)
+	return `${body} <!-- mm: bend=${pts.join(';')} -->`
+}
+
+/**
+ * Where each link's ends lead, counted anew.
+ *
+ * Called after a parse and again on every rebuild of the canvas: the ends are
+ * text, and what that text leads to changes when a block is renamed, deleted or
+ * brought back. Keeping references instead would not save the walk — they would
+ * have to be rebuilt just the same — and would lose the link the first time its
+ * block went away.
+ *
+ * An address that resolves to nothing is neither an error nor a crash. The link
+ * is simply not drawn, and the remark about it is made by the parse, once.
+ */
+export function resolveLinks(doc: Doc) {
+	for (const b of doc.blocks) {
+		for (const l of b.links ?? []) {
+			l.a = findAnchor(doc, l.from)
+			l.b = findAnchor(doc, l.to)
+		}
+	}
+}
+
 // ───────────────────────────── a sticky ─────────────────────────────────────
 
 /*
@@ -1770,7 +1980,70 @@ export function findAnchor(doc: Doc, href: string): { block: Block; node: Node |
 	const block = doc.blocks.find((b) => slug(b.title) === head)
 	if (!block) return null
 	if (!key) return { block, node: null }
+	// The key as the file spells it comes first, and only then the same key in any
+	// case: a diagram's names are case-sensitive (`A` and `a` may be two nodes),
+	// while an anchor written by hand is lower case — that is what anchors are
+	// everywhere. By the slug of the text last of all: it is already lower case.
 	const node =
-		block.nodes.find((n) => n.key === key || slug(n.text) === key) ?? null
+		block.nodes.find((n) => n.key === key) ??
+		block.nodes.find((n) => n.key.toLowerCase() === key.toLowerCase()) ??
+		block.nodes.find((n) => slug(nodeWords(n)) === key) ??
+		null
 	return { block, node }
+}
+
+/**
+ * The address of an object — `findAnchor` read the other way round, and the two
+ * must be read as a pair: whatever this one writes, that one has to find.
+ *
+ * A sheet and a code block are addressed by the block itself: each of them is one
+ * node and that node is the whole block, so two addresses for one object would be
+ * a difference invented rather than found. A node of a map or of a diagram is
+ * addressed inside its block, by its key where the file gave it one (`A`) and by
+ * the slug of its text where it did not.
+ *
+ * Empty means there is nothing to address it by: a block whose name is made of
+ * punctuation alone has no anchor, and neither has a node with no text. The caller
+ * then has something to say to the person, which is better than a link written to
+ * `#`.
+ */
+/**
+ * A node's words — its text with a whole-text link reduced to what is seen.
+ *
+ * A node may be one markdown link, and `[Ads](#map--growth)` is shown as "Ads".
+ * Addressed by its markup it would get an anchor with brackets and a second `--`
+ * in it, which the search then splits in the wrong place. One is addressed by what
+ * one reads.
+ */
+const nodeWords = (n: Node) => stripLink(n.text)?.text ?? n.text
+
+export function anchorOf(block: Block, node: Node | null): string {
+	const head = slug(block.title)
+	if (!head) return ''
+	if (!node || block.kind === 'sticky' || block.kind === 'code') return `#${head}`
+	// Lower case, like every other anchor in the format: a diagram's name may be
+	// `A`, and `#plan--A` among a dozen lower-case rows reads as a slip. What finds
+	// it is `findAnchor`, and it compares the key in any case.
+	const key = node.key.toLowerCase() || slug(nodeWords(node))
+	return key ? `#${head}--${key}` : `#${head}`
+}
+
+/**
+ * The words of a link's end: the object's name as it is seen on the canvas.
+ *
+ * They are written into the file once and are not kept in step with the object
+ * afterwards. That is the point of a markdown link having text apart from its
+ * address: a row may deliberately read "the budget" while pointing at a block
+ * named "Finance", and a rename is no reason to take those words away.
+ *
+ * Square brackets and line breaks are taken out: the text lives inside square
+ * brackets, and there it can hold neither.
+ */
+export function anchorText(block: Block, node: Node | null): string {
+	const raw = !node || block.kind === 'sticky' || block.kind === 'code' ? block.title : nodeWords(node)
+	const flat = raw
+		.replace(/\s+/g, ' ')
+		.replace(/[[\]]/g, '')
+		.trim()
+	return flat || block.title
 }

@@ -125,6 +125,7 @@ is reflected in the markdown at once — "Save" writes the file back.
 | <kbd>Space</kbd> | fold / unfold a branch |
 | <kbd>⇧Space</kbd> | fold the sisterly branches — a focus on one's own |
 | the circle at the edge of a node | the same with a mouse; on a folded one the number of hidden nodes stands |
+| dragging that circle | a link to any other object of the canvas |
 | the arrows | navigation over the tree |
 | the colour fold in the panel | the colour of a branch and the stroke of its line |
 
@@ -166,7 +167,7 @@ document, and leave room for the next keys.
 | <kbd>Tab</kbd> | the next step with a link |
 | <kbd>Enter</kbd> | a branch next door — from the same predecessors |
 | <kbd>1</kbd>–<kbd>7</kbd> | the shape of a block |
-| dragging the circle at the edge | a new link; drop it into emptiness and it creates a step |
+| dragging the circle at the edge | a new link; onto an object of another block — a link across the canvas; into emptiness — a new step |
 | a click on a line | select the link |
 | dragging the circle on a link | a bend point: a pale one adds, a bright one moves |
 | a double click on a point | remove the bend point |
@@ -702,9 +703,10 @@ counted not along a straight line from the brim: a taken one it goes round in st
 without it a press puts a sheet not where one is looking. The place for the showing and for
 the creating is taken by one function, and that is fixed by a test. If the place is taken, the
 candidate steps on by 24 until it is free; "taken" is also "closer than the gap", so a row
-grown by presses from one sheet stays even: 0, 264, 528, 792. No link appears at that, and a
-drag from a dot of a sheet draws nothing: the board is flat, and the structure at ours is set
-by the tree of a map rather than by stickies.
+grown by presses from one sheet stays even: 0, 264, 528, 792. No edge appears at that: the
+board is flat, and the structure at ours is set by the tree of a map rather than by stickies.
+A DRAG from that same dot is another matter — it lays a link onto any object of the canvas
+(see "A link between any two objects"): one handle, two gestures, as at a node of a map.
 
 **A whole document inside a sticky** — a body of one link plus an `embed=yes`:
 
@@ -817,6 +819,69 @@ because it breaks "the file alone is enough".
 four common types through and nothing else: a `data:` row can be a page too, and a page
 inside the page is exactly the hole the escaping was written against. A link (`<a href>`)
 is not widened by this — an address there is read by a person before the press.
+
+## A link between any two objects
+
+A sheet and a branch of a map, two nodes of different diagrams, a whole diagram and a
+sheet — a line can be laid between any two things on the canvas. Inside one diagram
+`A --> B` is that diagram's own edge, written in its own fence; what goes ACROSS the
+blocks is a link, and it has a block of its own.
+
+| | |
+|---|---|
+| dragging the circle at the edge of a selected object | a link; let it go on another object and it is laid |
+| letting it go on a diagram's caption | a link to the whole diagram |
+| letting it go in emptiness | nothing is created — in a diagram, a new step, as before |
+| a click on the line | select it: the panel holds the caption, the style, the arrow, the swap and the deletion |
+| a double click on the line | a caption, without going to the panel |
+| <kbd>⇄</kbd> in the panel | the ends change places: the arrow turns round without the row being retyped |
+
+There is no tool and no mode for this, and that is the point: the handle a selected
+object already shows does both jobs — a press lays a neighbour down, a drag lays a
+link. A board card, a bar of a Gantt and a cell of a table have no such handle, so a
+link cannot be STARTED from them; let go ON them it can, and the swap turns the arrow
+round afterwards.
+
+In the file it is a block of its own, and its rows are working markdown:
+
+```markdown
+## Links
+<!-- mm: kind=links -->
+
+- [growth](#ideas--growth) --> [Q1](#plan--a): blocks
+- [the budget](#the-budget) -.-> [interviews](#hiring--interviews)
+- [the whole plan](#plan) ==> [the report](#the-report)
+```
+
+Four things are taken from what was there and nothing is invented. **The address** is
+the ordinary heading anchor — `#block` for a whole block, `#block--node` for a node in
+it — the same one `⌘L` copies. **The arrows** are the three of a diagram: `-->` solid,
+`-.->` dashed, `==>` thick, and each without a head (`---`, `-.-`, `===`). **The
+caption** stands after a colon, as on an edge. **The marker** is the format's universal
+carrier. The gain over a comment is that on GitHub and in Obsidian the row renders as
+two links one can click, and the anchors are real anchors.
+
+**The words of an end are the person's.** They are written once and are not kept in
+step with the object afterwards: that is what a markdown link's text is for, and a row
+may deliberately read "the budget" while pointing at a block named "Finance". A rename
+is no reason to take those words away.
+
+**An address that leads nowhere is a remark, not a breakage.** The link is simply not
+drawn, and the summary at the top says "1 remark" — the same place a misunderstood
+marker goes. The ends are text rather than references for exactly this reason: a
+reference would have to be rebuilt on every parse anyway, and text survives a block
+that is renamed back.
+
+**The line is the diagram's own.** It is counted after every block has its place, from
+the edge of one box to the edge of another, by the same geometry that draws an edge —
+for the eye a link between two blocks and an edge inside one are the same thing, and
+two shapes for them would be a difference invented rather than found. A route by hand
+lives in a marker at the end of the row, `<!-- mm: bend=120,40;180,40 -->`; the
+semicolon is not a taste — a marker's contents are split on spaces.
+
+**The block itself takes no room.** It has no nodes and nothing to show: it is not
+counted among the diagrams, it is not a slide in the presentation, and nothing snaps to
+it. In the summary the links are named separately, and only when there are any.
 
 ## Other people's plans: OPML and FreeMind
 
@@ -1510,6 +1575,12 @@ alignment and the distribution, the equal gaps and the measuring, the folding of
 a snap, the choice of a skin at an export, a PNG into the clipboard, outside pictures as a `data:` string.
 Over the list there is OPML. Out of the fresh, of 2026, there are the breaks at the crossings of links, the
 snapping with guides, the search and the clipboard.
+
+A fourth about them, [docs/plan-whimsical.md](docs/plan-whimsical.md), is closed whole: five things asked
+for at once — the bar at the bottom, the file with its menu at the top left, a picture as an object, the
+source panel on the left with the caret following a press, and a link between any two objects of the
+canvas. Only two of the five widened the format, `kind=image` and `kind=links`, and nothing already in it
+moved; every step carries in the document the numbers it was checked by on the live canvas.
 
 [docs/plan-canvas.md](docs/plan-canvas.md) is done whole — the minimap, ⌘K, the geometry of the manual
 mode, the small things of a map and the bend points of a link; there too, for every item, what got more

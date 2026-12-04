@@ -48,6 +48,10 @@ import {
 	setBlockTitle,
 	slug,
 	findAnchor,
+	anchorOf as anchorHref,
+	anchorText,
+	assignLinkUids,
+	linkLine,
 	subtreeUids,
 	clampW,
 	clampH,
@@ -65,7 +69,18 @@ import {
 	toggleWrap,
 } from './inline.ts'
 import { PALETTE, PALETTE_NAMES, STICKY_DEFAULT, stickySwatch } from './palette.ts'
-import type { Block, Camera, Doc, Edge, EdgeStyle, FlowDirection, Node, NodeShape, Rect } from './types.ts'
+import type {
+	Block,
+	Camera,
+	Doc,
+	Edge,
+	EdgeStyle,
+	FlowDirection,
+	Link,
+	Node,
+	NodeShape,
+	Rect,
+} from './types.ts'
 import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type Dir } from './layout/arrange.ts'
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
@@ -108,6 +123,12 @@ let doc: Doc = parseDoc(store.text(store.lib.current!) || exampleMd)
 let selection: Node[] = []
 let selected: Node | null = null
 let selectedEdge: Edge | null = null
+/**
+ * A link between blocks is selected on its own rather than together with an edge:
+ * an edge belongs to a diagram and is edited by that diagram's rules, a link
+ * belongs to the canvas. The panel, the deletion and the keys ask about both.
+ */
+let selectedLink: Link | null = null
 let fileHandle: FileSystemFileHandle | null = null
 let fileName = 'mindmap.md'
 
@@ -213,6 +234,7 @@ function selectMany(ns: Node[]) {
 function syncSelection() {
 	selected = selection[selection.length - 1] ?? null
 	selectedEdge = null
+	selectedLink = null
 	view.selectEdge(null)
 	view.setSelected(selection.map((x) => x.uid))
 	// The handles lead an edge from one node, so on a group selection there are none.
@@ -221,8 +243,13 @@ function syncSelection() {
 	// did nothing — four "pluses" promising an action that does not exist.
 	//
 	// By a sheet the "plus" means something else: not an edge but a sheet like it
-	// alongside — a board is flat, there are no edges between sheets. So a drag from
-	// its point draws nothing, while a click creates a neighbour.
+	// alongside — a board is flat, there are no edges between sheets. A click creates
+	// that neighbour, while a drag, as from any other handle, lays a link.
+	//
+	// On a board, in a Gantt, in a table and in a sequence there are still no
+	// handles, so a link cannot be STARTED from them — ended on them it can, and the
+	// swap in its panel turns the arrow round. A handle whose click did nothing would
+	// be the old promise of an action that does not exist, now worth a quarter less.
 	hideNextSheet()
 	const hk = selected ? blockOf(selected)?.kind : null
 	const dots = hk === 'mindmap' || hk === 'flow' || hk === 'sticky'
@@ -241,12 +268,14 @@ function syncSelection() {
  */
 let onSelect: (() => void) | null = null
 
-function selectEdge(e: Edge | null) {
+function selectEdge(e: Edge | Link | null) {
 	selection = []
 	selected = null
 	view.setSelected([])
 	view.showHandles(null)
-	selectedEdge = e
+	const link = e && isLink(e)
+	selectedEdge = link ? null : (e as Edge | null)
+	selectedLink = link ? (e as Link) : null
 	view.selectEdge(e?.uid ?? null)
 	refreshCtx()
 }
@@ -738,7 +767,7 @@ function addNext(n: Node) {
  */
 function addElement(n: Node) {
 	const b = blockOf(n)
-	if (!b) return
+	if (!b || b.kind === 'links') return
 	const k = addKind({ kind: b.kind, board: b.board })
 	if (k === 'none') return
 	if (k === 'child') addTreeNode(n, 'child')
@@ -749,7 +778,7 @@ function addElement(n: Node) {
 /** The kind of element that will be added to the selected node's block. */
 function addRole(): ReturnType<typeof addKind> | null {
 	const b = selected ? blockOf(selected) : null
-	return b ? addKind({ kind: b.kind, board: b.board }) : null
+	return b && b.kind !== 'links' ? addKind({ kind: b.kind, board: b.board }) : null
 }
 
 /** A message after the selected one, between the same participants. */
@@ -868,6 +897,144 @@ function dropBend(e: Edge, i: number) {
 		e.hand = rest.length ? rest : undefined
 	})
 	selectEdge(e)
+}
+
+// ───────────────────────────── links between blocks ──────────────────────────
+
+/*
+ * A link joins what a diagram's own edges cannot: a sheet and a branch of a map,
+ * two nodes of different diagrams, a whole diagram and a sheet. In the file it is
+ * a row of a `kind=links` block; everything here is about that row.
+ *
+ * There is no tool and no mode, and that is the point. The handle a selected
+ * object already shows does both jobs: a press lays a neighbour down, a drag onto
+ * another object lays a link. So "join anything to anything" needed no button in
+ * the rail, and the decision written down in `rail.ts` stands untouched.
+ */
+
+/** Where a link's end leads: a node in a block, or the whole block. */
+type Place = { block: Block; node: Node | null }
+
+/**
+ * A link rather than an edge of a diagram. They are told apart by the ends: an
+ * edge holds nodes, a link holds the text of an anchor. That is the difference
+ * itself, not a flag put beside it.
+ */
+const isLink = (x: Edge | Link): x is Link => typeof x.from === 'string'
+
+function linkById(id: string): Link | null {
+	for (const b of doc.blocks) {
+		for (const l of b.links ?? []) if (l.uid === id) return l
+	}
+	return null
+}
+
+/**
+ * A line by the uid its hit area carries. There is no index for the links: a
+ * document holds a handful of them, while the index is rebuilt after every edit —
+ * paying for it would cost more than the walk it saves.
+ */
+const lineById = (id: string): Edge | Link | null => (id.startsWith('L|') ? linkById(id) : edgeById(id))
+
+/**
+ * The blocks that have something on the canvas. A links block has not: it is a set
+ * of rows about other blocks. Wherever blocks are counted, paged through as slides,
+ * snapped to or asked for a free place, it must not be among them — its 0×0
+ * rectangle at the origin would be an empty slide, a phantom guide and a place taken
+ * where nothing stands.
+ */
+const drawnBlocks = () => doc.blocks.filter((b) => b.kind !== 'links')
+
+/** The block of a link — the one whose rows it is written in. */
+const blockOfLink = (l: Link) => doc.blocks.find((b) => b.links?.includes(l)) ?? null
+
+/**
+ * A link from one place to another.
+ *
+ * The ends go into the file as addresses, and an address is what a block or a node
+ * may fail to have: a block whose name is punctuation alone has no anchor. Then
+ * nothing is written and it is said why — a row leading to `#` would be a link
+ * that cannot be followed.
+ *
+ * The new link is selected at once: its panel is then already open on it, and a
+ * wrong end is one press from being swapped or undone.
+ */
+function addLink(a: Place, b: Place) {
+	const from = anchorHref(a.block, a.node)
+	const to = anchorHref(b.block, b.node)
+	if (!from || !to) {
+		flash('Such an object cannot be linked: it has no name to address it by')
+		return
+	}
+	// Both ends on one object: there is nothing to draw and nothing to say by it.
+	if (from === to) return
+	const fresh: Link = {
+		uid: '',
+		from,
+		to,
+		fromText: anchorText(a.block, a.node),
+		toText: anchorText(b.block, b.node),
+		label: '',
+		style: 'solid',
+		arrow: true,
+	}
+	const had = doc.blocks.find((x) => x.kind === 'links')
+	if (had) {
+		mutate(() => {
+			had.links = [...(had.links ?? []), fresh]
+			assignLinkUids(had.links)
+		})
+		selectEdge(linkById(fresh.uid))
+		return
+	}
+	// The first link of a document brings the block with it, and as text: that way
+	// it is by construction expressible in markdown, and a person opening the file
+	// sees how the kind is written (the same rule as in `appendBlock`).
+	appendBlock(`## Links\n<!-- mm: kind=links -->\n\n${linkLine(fresh)}\n`)
+	selectEdge(linkById(`L|${from}>${to}`))
+}
+
+/**
+ * Taking a link away. The last one takes its block with it: a `kind=links` marker
+ * with no rows under it is a heading about nothing, and it would stay in the file
+ * for good — a block is not deleted by deleting what is inside it.
+ */
+function dropLink(l: Link) {
+	const b = blockOfLink(l)
+	if (!b?.links) return
+	if (b.links.length === 1) {
+		dropBlocks([b])
+		selectEdge(null)
+		return
+	}
+	mutate(() => {
+		b.links = b.links!.filter((x) => x !== l)
+		assignLinkUids(b.links)
+	})
+	selectEdge(null)
+}
+
+/**
+ * Swapping the ends: the arrow turns round without the row being retyped.
+ *
+ * A hand-made route is read from the first end to the second, so with the ends
+ * swapped it is reversed too — otherwise the line would bend the wrong way round
+ * and the swap would look like a bug in the drawing.
+ */
+function swapLink(l: Link) {
+	const b = blockOfLink(l)
+	if (!b?.links) return
+	mutate(() => {
+		const from = l.from
+		const text = l.fromText
+		l.from = l.to
+		l.fromText = l.toText
+		l.to = from
+		l.toText = text
+		if (l.hand) l.hand = [...l.hand].reverse()
+		assignLinkUids(b.links!)
+	})
+	selectEdge(l)
 }
 
 /**
@@ -1181,6 +1348,10 @@ function dropBlocks(list: Block[]) {
 }
 
 function deleteSelection() {
+	if (selectedLink) {
+		dropLink(selectedLink)
+		return
+	}
 	if (selectedEdge) {
 		const b = blockOfEdge(selectedEdge)
 		if (!b) return
@@ -1303,7 +1474,7 @@ function toggleCollapse(n: Node) {
 
 // ───────────────────────────── editing text ──────────────────────────────────
 
-let editing: { node?: Node; edge?: Edge; el: HTMLElement; lib?: { id: string; before: string } } | null =
+let editing: { node?: Node; edge?: Edge | Link; el: HTMLElement; lib?: { id: string; before: string } } | null =
 	null
 
 function startEdit(n: Node, all = false) {
@@ -1359,9 +1530,13 @@ function startEdit(n: Node, all = false) {
 	view.relayout(false)
 }
 
-function startEdgeEdit(e: Edge) {
-	const b = blockOfEdge(e)
-	if (!b) return
+/**
+ * A label on a line — on an edge of a diagram and on a link between blocks alike.
+ * Both carry one field of words, and the editing is about those words: there is no
+ * second kind of label to invent here.
+ */
+function startEdgeEdit(e: Edge | Link) {
+	if (!isLink(e) && !blockOfEdge(e)) return
 	if (!e.label) {
 		mutate(() => {
 			e.label = 'text'
@@ -1531,7 +1706,14 @@ type Drop = { target: Node; mode: 'child' | 'before' | 'after' }
 type Drag =
 	| { kind: 'pan'; id: number; x: number; y: number; moved: number }
 	| { kind: 'maybeLink'; id: number; from: Node; side: string; sx: number; sy: number }
-	| { kind: 'link'; id: number; from: Node; over: string | null }
+	| {
+			kind: 'link'
+			id: number
+			from: Node
+			over: string | null
+			/** The number of the block whose caption is under the pointer: a whole-block end. */
+			onTitle: number | null
+	  }
 	/** The node was pressed, but it is not decided yet: is this a click or a drag? */
 	| { kind: 'maybe'; id: number; node: Node; sx: number; sy: number }
 	/** Dragging a map's node: the place in the tree changes, not the coordinate. */
@@ -2096,13 +2278,13 @@ canvas.addEventListener('pointerdown', (e) => {
 	// 3. an edge — we select it (caught by the wide transparent copy)
 	const hit = t.closest('.mm-edge-hit') as SVGPathElement | null
 	if (hit?.dataset.edge) {
-		const edge = edgeById(hit.dataset.edge)
-		selectEdge(edge)
+		const line = lineById(hit.dataset.edge)
+		selectEdge(line)
 		// The order of the messages is the diagram's content, so they can be
 		// reordered; in diagrams the vertical means nothing, and there is no reason
 		// to drag an edge.
-		if (edge && blockOfEdge(edge)?.kind === 'sequence') {
-			drag = { kind: 'maybeMsg', id: e.pointerId, edge, sx: e.clientX, sy: e.clientY }
+		if (line && !isLink(line) && blockOfEdge(line)?.kind === 'sequence') {
+			drag = { kind: 'maybeMsg', id: e.pointerId, edge: line, sx: e.clientX, sy: e.clientY }
 			capture(e.pointerId)
 		}
 		return
@@ -2242,14 +2424,10 @@ canvas.addEventListener('pointermove', (e) => {
 
 	if (drag.kind === 'maybeLink') {
 		if (!moved(e, drag)) return
-		const b = blockOf(drag.from)
-		if (b?.kind !== 'flow') {
-			// In a map the structure is set by the tree, by a sheet the board is flat —
-			// there is nothing to draw an edge with in either.
-			drag = null
-			return
-		}
-		drag = { kind: 'link', id: drag.id, from: drag.from, over: null }
+		// A drag from a handle draws a line from any object: inside one diagram it is
+		// that diagram's own edge, between any two objects — a link on the canvas.
+		// Which of the two it is, is decided where it is dropped, not where it began.
+		drag = { kind: 'link', id: drag.id, from: drag.from, over: null, onTitle: null }
 	}
 
 	if (drag.kind === 'maybeMsg') {
@@ -2349,7 +2527,7 @@ canvas.addEventListener('pointermove', (e) => {
 				gy: w0.y - b.bounds.y,
 				// There is something to snap to: the other blocks' edges. Stickies are put
 				// in a row, and levelling them by eye is extra work.
-				near: doc.blocks.filter((o) => o !== b).map((o) => ({ ...o.bounds })),
+				near: drawnBlocks().filter((o) => o !== b).map((o) => ({ ...o.bounds })),
 			}
 		} else if (grab === 'card') {
 			drag = { kind: 'card', id: drag.id, node: n, cell: null }
@@ -2531,6 +2709,14 @@ canvas.addEventListener('pointermove', (e) => {
 		if (drag.over) view.elementOf(drag.over)?.classList.remove('droptarget')
 		drag.over = overId && overId !== drag.from.uid ? overId : null
 		if (drag.over) view.elementOf(drag.over)?.classList.add('droptarget')
+	}
+	// A whole diagram is an end too, and it is pointed at by its caption: that is the
+	// only part of a block which is the block itself rather than something in it.
+	const title = drag.over ? null : view.blockTitleAt(e.clientX, e.clientY)
+	if (title !== drag.onTitle) {
+		if (drag.onTitle !== null) view.titleOf(drag.onTitle)?.classList.remove('droptarget')
+		drag.onTitle = title
+		if (title !== null) view.titleOf(title)?.classList.add('droptarget')
 	}
 })
 
@@ -2716,18 +2902,29 @@ function endDrag(e: PointerEvent) {
 
 	view.setPreview(null, null)
 	if (d.over) view.elementOf(d.over)?.classList.remove('droptarget')
+	if (d.onTitle !== null) view.titleOf(d.onTitle)?.classList.remove('droptarget')
 
 	const b = blockOf(d.from)
-	if (!b || b.kind !== 'flow') return
-
 	const target = d.over ? nodeById(d.over) : null
-	if (target) {
-		mutate(() => connect(b, d.from, target))
-		select(target)
+	const onBlock = d.onTitle !== null ? doc.blocks[d.onTitle] : null
+	if (target || onBlock) {
+		const into = target ? blockOf(target) : onBlock
+		if (!b || !into) return
+		// Inside one diagram a drop makes that diagram's own edge: a link is for what
+		// the diagram's edges cannot join, and inside one block they can.
+		if (target && into === b && b.kind === 'flow') {
+			mutate(() => connect(b, d.from, target))
+			select(target)
+			return
+		}
+		addLink({ block: b, node: d.from }, { block: into, node: target })
 		return
 	}
 
-	// Dropped into emptiness — there we create a new step.
+	// Dropped into emptiness — in a diagram there we create a new step; in a map the
+	// structure is set by the tree, by a sheet the board is flat, and a link that
+	// invented its own far end would be guessing. So there nothing is created.
+	if (!b || b.kind !== 'flow') return
 	const p = view.screenToWorld(e.clientX, e.clientY)
 	let created: Node | null = null
 	mutate(() => {
@@ -2828,10 +3025,22 @@ canvas.addEventListener('dblclick', (e) => {
 	}
 	const label = t.closest('.mm-label') as HTMLElement | null
 	if (label?.dataset.edge) {
-		const edge = edgeById(label.dataset.edge)
-		if (edge) {
-			selectEdge(edge)
-			startEdgeEdit(edge)
+		const line = lineById(label.dataset.edge)
+		if (line) {
+			selectEdge(line)
+			startEdgeEdit(line)
+		}
+		return
+	}
+	// A double click on the line itself names it. On a link there is nothing else to
+	// aim at: until it is named it has no label, and the gesture would be left
+	// without an answer. An edge gets the same way in — one gesture, not two.
+	const lineHit = t.closest('.mm-edge-hit') as SVGPathElement | null
+	if (lineHit?.dataset.edge) {
+		const line = lineById(lineHit.dataset.edge)
+		if (line) {
+			selectEdge(line)
+			startEdgeEdit(line)
 		}
 		return
 	}
@@ -2885,16 +3094,17 @@ slideAt.className = 'slide-at'
 host.appendChild(slideAt)
 
 function showSlide(i: number) {
-	const n = doc.blocks.length
+	const blocks = drawnBlocks()
+	const n = blocks.length
 	if (!n) return
 	slide = Math.max(0, Math.min(n - 1, i))
 	// The margins are wider than usual: on a slide a diagram must not butt into the edges.
-	view.zoomToFit(window.innerWidth <= 760 ? 24 : 96, doc.blocks[slide]!.bounds)
+	view.zoomToFit(window.innerWidth <= 760 ? 24 : 96, blocks[slide]!.bounds)
 	slideAt.textContent = `${slide + 1} / ${n}`
 }
 
 function startPresent() {
-	if (slide !== null || !doc.blocks.length) return
+	if (slide !== null || !drawnBlocks().length) return
 	camBefore = { ...view.cam }
 	select(null)
 	setPane(false)
@@ -2932,8 +3142,8 @@ function fitSelection() {
 	}
 	const r = canvas.getBoundingClientRect()
 	const c = view.screenToWorld(r.left + r.width / 2, r.top + r.height / 2)
-	const block =
-		doc.blocks.find((bl) => c.y >= bl.bounds.y && c.y <= bl.bounds.y + bl.bounds.h) ?? doc.blocks[0]
+	const blocks = drawnBlocks()
+	const block = blocks.find((bl) => c.y >= bl.bounds.y && c.y <= bl.bounds.y + bl.bounds.h) ?? blocks[0]
 	if (block) view.zoomToFit(pad, block.bounds)
 }
 
@@ -2976,7 +3186,7 @@ window.addEventListener('keydown', (e) => {
 		else if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'PageDown') showSlide(slide + 1)
 		else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') showSlide(slide - 1)
 		else if (k === 'Home') showSlide(0)
-		else if (k === 'End') showSlide(doc.blocks.length - 1)
+		else if (k === 'End') showSlide(drawnBlocks().length - 1)
 		return
 	}
 
@@ -3015,14 +3225,17 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
-	if (selectedEdge) {
-		// Deleting an edge is the common "Delete" command, it fired above.
-		if (e.key === 'Tab') {
+	const line = selectedEdge ?? selectedLink
+	if (line) {
+		// Deleting a line is the common "Delete" command, it fired above.
+		// Tab is a diagram's own: it adds the next message to a sequence, and a link
+		// between blocks has no "next" to add.
+		if (e.key === 'Tab' && selectedEdge) {
 			e.preventDefault()
 			addMessageAfter(selectedEdge)
 		} else if (e.key === 'Enter') {
 			e.preventDefault()
-			startEdgeEdit(selectedEdge)
+			startEdgeEdit(line)
 		}
 		return
 	}
@@ -3349,7 +3562,8 @@ let railKey = '\u0000'
 
 function paintRail(force = false) {
 	const b = selected ? blockOf(selected) : null
-	const sel: RailSel | null = b ? { kind: b.kind, board: b.board, hasParent: !!selected!.parent } : null
+	const sel: RailSel | null =
+		b && b.kind !== 'links' ? { kind: b.kind, board: b.board, hasParent: !!selected!.parent } : null
 	const key = sel ? `${sel.kind}/${sel.board ?? ''}/${sel.hasParent}` : ''
 	if (key === railKey && !force) return
 	railKey = key
@@ -3423,15 +3637,23 @@ ctx.addEventListener('click', (e) => {
 	else if (act === 'auto' && selected) {
 		const b = blockOf(selected)
 		if (b) relayoutBlock(b)
-	} else if ((act === 'dash' || act === 'thick' || act === 'arrow') && selectedEdge) {
-		const edge = selectedEdge
-		const want = act === 'dash' ? 'dashed' : 'thick'
-		mutate(() => {
-			if (act === 'arrow') edge.arrow = !edge.arrow
-			else edge.style = edge.style === want ? 'solid' : (want as EdgeStyle)
-		})
-		selectEdge(edge)
-	} else if (act === 'label' && selectedEdge) startEdgeEdit(selectedEdge)
+	} else if (act === 'dash' || act === 'thick' || act === 'arrow') {
+		// The style and the arrow are the same two fields on an edge and on a link, so
+		// the buttons are the same too: whichever of the two is selected is changed.
+		const line = selectedEdge ?? selectedLink
+		if (line) {
+			const want = act === 'dash' ? 'dashed' : 'thick'
+			mutate(() => {
+				if (act === 'arrow') line.arrow = !line.arrow
+				else line.style = line.style === want ? 'solid' : (want as EdgeStyle)
+			})
+			selectEdge(line)
+		}
+	} else if (act === 'swap' && selectedLink) swapLink(selectedLink)
+	else if (act === 'label') {
+		const line = selectedEdge ?? selectedLink
+		if (line) startEdgeEdit(line)
+	}
 })
 
 // ───────────────────────────── the node panel's slots ────────────────────────
@@ -3699,6 +3921,32 @@ function onFoldPick(p: MenuPick, n: Node, b: Block, anchor: Element | Rect) {
 
 function refreshCtx() {
 	paintRail()
+	// A link's panel is the edge's panel plus one button: the swap. A link has two
+	// ends written as text, so which of them the arrow points at is a thing one can
+	// change — on an edge of a diagram that would mean rewriting the row of the
+	// source, and the diagram has its own ways of doing that.
+	if (selectedLink) {
+		const g = view.edgeMidScreen(selectedLink.uid)
+		if (!g) {
+			ctx.classList.remove('on')
+			return
+		}
+		const st = selectedLink.style
+		ctx.innerHTML = `
+			<button data-act="label" class="wide">Label</button>
+			<span class="sep"></span>
+			<button data-act="dash" class="wide ${st === 'dashed' ? 'on' : ''}" title="Dashed">- -</button>
+			<button data-act="thick" class="wide ${st === 'thick' ? 'on' : ''}" title="Thick">━</button>
+			<button data-act="arrow" class="wide ${selectedLink.arrow ? 'on' : ''}" title="With an arrow">→</button>
+			<span class="sep"></span>
+			<button data-act="swap" class="wide" title="Swap the ends">⇄</button>
+			<span class="sep"></span>
+			<button data-act="del" class="danger" title="Delete the link">
+				<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
+			</button>`
+		place(g.x, g.y)
+		return
+	}
 	if (selectedEdge) {
 		const g = view.edgeMidScreen(selectedEdge.uid)
 		if (!g) {
@@ -3723,6 +3971,12 @@ function refreshCtx() {
 
 	const b = selected ? blockOf(selected) : null
 	if (!selected || !b) {
+		ctx.classList.remove('on')
+		return
+	}
+	// A links block has no nodes, so nothing of it can be selected and there is no
+	// panel to draw for it. The check is the type's, not a doubt about the model.
+	if (b.kind === 'links') {
 		ctx.classList.remove('on')
 		return
 	}
@@ -5001,7 +5255,7 @@ function nextSheet(b: Block, side: string) {
 	const h = clampH(b.bounds.h)
 	// The original's edge in whole numbers: the file holds whole ones, the gap is even.
 	const from = { x: Math.round(b.bounds.x), y: Math.round(b.bounds.y), w, h: Math.round(b.bounds.h) }
-	const taken = doc.blocks.filter((o) => o !== b).map((o) => o.bounds)
+	const taken = drawnBlocks().filter((o) => o !== b).map((o) => o.bounds)
 	const at = stickySpot(from, { w, h }, s, taken)
 	return { ...at, w, h }
 }
@@ -5435,7 +5689,7 @@ cmds.add(
 		keys: 'P',
 		hint: 'Blocks of the document as slides; the arrows page, Esc leaves',
 		alt: 'slides presentation talk',
-		when: () => doc.blocks.length > 0,
+		when: () => drawnBlocks().length > 0,
 		run: startPresent,
 	},
 	{
@@ -5519,7 +5773,7 @@ cmds.add(
 		title: 'Delete',
 		keys: '⌫',
 		alt: 'erase remove delete',
-		when: () => !!selected || !!selectedEdge,
+		when: () => !!selected || !!selectedEdge || !!selectedLink,
 		run: deleteSelection,
 	},
 	{
@@ -5537,7 +5791,7 @@ cmds.add(
 		keys: '⌘A',
 		alt: 'all nodes whole',
 		run: () => {
-			const b = selected ? blockOf(selected) : doc.blocks[0]
+			const b = selected ? blockOf(selected) : drawnBlocks()[0]
 			if (b) selectMany(b.nodes.filter((n) => !n.dummy))
 		},
 	},
@@ -5847,11 +6101,16 @@ if (!store.live) flash(noRoom())
 store.onStuck = () => flash(noRoom())
 
 function updateStats() {
+	const blocks = drawnBlocks().length
 	const nodes = doc.blocks.reduce((a, b) => a + b.nodes.filter((n) => !n.dummy).length, 0)
 	const edges = doc.blocks.reduce((a, b) => a + b.edges.length, 0)
+	const links = doc.blocks.reduce((a, b) => a + (b.links?.length ?? 0), 0)
 	const stat = document.getElementById('stat')
 	if (!stat) return
-	stat.textContent = `${doc.blocks.length} ${plural(doc.blocks.length, 'diagram', 'diagrams')} · ${nodes} ${plural(nodes, 'node', 'nodes')} · ${edges} ${plural(edges, 'edge', 'edges')}`
+	stat.textContent = `${blocks} ${plural(blocks, 'diagram', 'diagrams')} · ${nodes} ${plural(nodes, 'node', 'nodes')} · ${edges} ${plural(edges, 'edge', 'edges')}`
+	// The links are named only when there are any: in a document without them the
+	// summary is to stay exactly as it was.
+	if (links) stat.textContent += ` · ${links} ${plural(links, 'link', 'links')}`
 	// The parse's warnings live where the counters do: this is the same summary about
 	// the document. Louder is not allowed — they are not errors, and quieter is
 	// impossible: as it is, a misunderstood marker vanishes completely.
@@ -6113,7 +6372,7 @@ resolveEmbeds(doc)
 view.setDoc(doc)
 // On a phone "fit everything" squeezes nine diagrams to an unreadable size.
 // There we open on the first — the rest are two movements of a finger away.
-view.zoomToFit(window.innerWidth <= 760 ? 20 : 64, window.innerWidth <= 760 ? doc.blocks[0]?.bounds : null)
+view.zoomToFit(window.innerWidth <= 760 ? 20 : 64, window.innerWidth <= 760 ? drawnBlocks()[0]?.bounds : null)
 updateStats()
 // The readout of the scale would otherwise show the "100%" of the markup until the
 // first move of the camera, while the fit has already set another scale.

@@ -719,6 +719,14 @@ body {
 	outline: calc(var(--stroke-strong) * 2) solid var(--accent-tint);
 }
 
+/* A whole block as a link's end: one points at it by its caption, and the caption
+   is marked the same way a node is — the mark says "let go here", and it must not
+   depend on what one is letting go onto. */
+.mm-title.droptarget {
+	background: var(--accent-tint);
+	outline: calc(var(--stroke-strong) * 2) solid var(--accent);
+}
+
 /* A sign rather than just a dot. It has two jobs — a click adds a node (on a map a
    child, on a diagram a step on the side that was pressed), a drag on a diagram
    draws an edge — and a bare dot gives away neither; the "plus" names the main one.

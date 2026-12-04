@@ -19,8 +19,10 @@
  * As with the selection panel, only the rule is here. app.ts draws and executes.
  */
 
+import type { DrawnKind } from './types.ts'
+
 export interface RailSel {
-	kind: 'mindmap' | 'flow' | 'board' | 'gantt' | 'sequence' | 'table' | 'code' | 'sticky'
+	kind: DrawnKind
 	/** The flavour of board; set for lanes too, together with kind: 'flow'. */
 	board?: 'kanban' | 'swimlane' | 'journey' | 'story'
 	/** The selected node has a parent: so it has a sibling, and a place above it. */

@@ -1,4 +1,11 @@
-# Five things after Whimsical: the project
+# Five things after Whimsical: the project — DONE
+
+> **All five are closed**, in the order 1 → 2 → 5 → 4 → 3: the bar at the bottom,
+> the file at the top left, a picture as an object, the source on the left with
+> the caret following a press, and a link between any two objects. Each step
+> carries a **Done.** of its own below, with the numbers it was checked by. Two
+> of them widened the format and nothing else in it moved: `kind=image` beside
+> `kind=sticky`, and `kind=links` as a block of its own.
 
 > The request: a bar at the bottom like Whimsical's, with the same icons — work
 > out from the code how it is made; the hamburger opens the store of files at
@@ -383,6 +390,69 @@ write, the resolution, the warnings), `types.ts` (`Link`, `Doc.links`), a new
 `layout/links.ts`, `view.ts` (the layer and the hit test), `app.ts` (the drag
 from a handle to anything, the label, the menu), the README (a section and a row
 in the gestures table). **Three days.**
+
+**Done.** Measured on the live canvas: three rows of a `kind=links` block on a
+document of a map, a diagram and a sheet.
+
+| the row | what it joined | on screen |
+|---|---|---|
+| `[growth](#ideas--growth) --> [Q1](#plan--a): blocks` | a map's node → a diagram's node | solid, 1.2 px, a head, the caption at the middle |
+| `[the budget](#the-budget) -.-> [Word of mouth](#…)` | a sheet → a map's node | dashed, `4,3`, 463 px long |
+| `[the whole plan](#plan) ==> [Ads](#ideas--ads)` | a WHOLE diagram → a map's node | thick, 2.4 px |
+
+The three styles reach the screen as a diagram's own do, because they are drawn
+by the same `flowGeom` and the same CSS: there is no second kind of line in the
+project. The summary reads `3 diagrams · 7 nodes · 4 edges · 3 links` — the links
+block is not among the diagrams, and the links are named only when there are any.
+
+The gestures were checked by synthetic pointer events, and every one of them
+wrote what it promised. A drag from a sheet's handle onto a map's node gave
+`- [The budget](#the-budget) --> [Word of mouth](#ideas--word-of-mouth)` with the
+`## Links` heading and the marker created above it; a drag from a diagram's node
+onto a CAPTION gave `#plan--a --> #ideas`, with the caption lit as a drop target
+on the way. `⇄` turned it into `#ideas --> #plan--a`, the style buttons changed
+the arrow of the row, a double click on the LINE itself opened the caption, and
+the deletion took the last row away together with its block — a marker with no
+rows under it would have stayed in the file for good. Undo brings back both the
+row and the block.
+
+Two things went otherwise than the plan wrote them. The links live on the BLOCK
+(`Block.links`) rather than on `Doc`: the writer walks the blocks and emits each
+one's lines, so anything that must come back into the file has to be a real
+block — on `Doc` the rows would have had nowhere to be written from. And the
+view got no layer of its own: the lines went into the same maps as the edges',
+which is what made selecting, labelling, styling and deleting one path for both
+instead of two.
+
+Five things the plan did not say.
+
+**The handle is not everywhere.** On a board, in a Gantt, in a table and in a
+sequence there is none — it was taken away because a press there did nothing, and
+a drag alone would not bring it back honestly. So a link cannot be STARTED from a
+card; ended on it it can, and `⇄` turns the arrow round. That is the one place
+where "anything to anything" is reached in two steps instead of one.
+
+**A whole block is pointed at by its caption.** Nothing else on the canvas is the
+block itself rather than something inside it, so `view.blockTitleAt` finds it the
+way `nodeAt` finds a node, and the caption lights up the same way.
+
+**The route by hand goes through a semicolon**, `bend=120,40;180,40`: a marker's
+contents are split on SPACES into `key=value`, so the spaces of `%% bend` would
+have broken the row apart before it was read. Measured — they do: the second pair
+arrives as a property with no `=` and is answered as one.
+
+**Three remarks instead of one.** The plan named the dead end; a row that is not
+a row and a link onto itself needed one too. For that the block goes on for as
+long as the LIST ITEMS do rather than as long as the correct rows do: a mistyped
+arrow belongs to the block that was declared, and silently becoming prose is
+worse than a word about it.
+
+**An anchor is lower case, a diagram's names are not.** `#plan--a` has to find
+the node `A`, so `findAnchor` tries the key as the file spells it first and in
+any case after — and `anchorOf` writes it lower, like every other anchor in the
+format.
+
+Twelve tests in `test/links.test.ts`, and the file comes back byte for byte.
 
 ---
 

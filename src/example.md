@@ -163,3 +163,10 @@ journey
   section Outcome
     Saved: 5: Newcomer
 ```
+
+## Links
+
+<!-- mm: kind=links -->
+
+- [Storage in .md](#map--storage-in-md) --> [Parsing an incoming request](#parsing-an-incoming-request): the format
+- [Publication](#publishing-algorithm--publish) -.-> [Channels](#map--channels)

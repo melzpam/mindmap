@@ -1,5 +1,5 @@
 import { docName, escapeHtml, renderBlocks, renderInline, stripLink } from './inline.ts'
-import { findAnchor, STICKY_W } from './md.ts'
+import { findAnchor, resolveLinks, STICKY_W } from './md.ts'
 import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
 import { branchColor, branchWidth, classicWidth, stickySwatch, swatchOf, type Skin } from './palette.ts'
@@ -13,6 +13,7 @@ import {
 	treePath,
 	type Pt,
 } from './layout/edges.ts'
+import { linkGeom } from './layout/links.ts'
 import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
@@ -24,7 +25,7 @@ import { layoutSticky, stickySize } from './layout/sticky.ts'
 import { layoutTable } from './layout/table.ts'
 import type { Guide } from './layout/snap.ts'
 import { layoutTidy } from './layout/tidy.ts'
-import type { Block, Camera, Doc, Edge, LayoutOptions, Node, Rect, Size } from './types.ts'
+import type { Block, Camera, Doc, Edge, EdgeStyle, LayoutOptions, Link, Node, Rect, Size } from './types.ts'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
@@ -542,6 +543,7 @@ export class View {
 	 */
 	private listNodes: Node[] | null = null
 	private listEdges: { block: Block; edge: Edge }[] | null = null
+	private listLinks: Link[] | null = null
 
 	private allNodes(): Node[] {
 		if (this.listNodes) return this.listNodes
@@ -570,10 +572,83 @@ export class View {
 		return out
 	}
 
+	/**
+	 * The links between blocks whose both ends lead somewhere. A link with a dead
+	 * end is not in the list at all: it has nothing to be drawn by, and the remark
+	 * about it has already been made by the parse.
+	 */
+	private allLinks(): Link[] {
+		if (this.listLinks) return this.listLinks
+		const out: Link[] = []
+		for (const b of this.doc?.blocks ?? []) {
+			for (const l of b.links ?? []) if (l.a && l.b) out.push(l)
+		}
+		this.listLinks = out
+		return out
+	}
+
+	/**
+	 * The elements of one line: the line itself, a wide transparent copy to press,
+	 * the head and the label. One and the same for a diagram's edge and for a link
+	 * between blocks — they differ in what sets their geometry, not in what they are
+	 * made of.
+	 *
+	 * The head and the label are not only created by their flags but removed by them
+	 * too. Without that, turning an arrow off left the old head on screen and an
+	 * emptied label kept its old words: the elements lived until the line itself
+	 * went away.
+	 */
+	private syncLineDom(uid: string, style: EdgeStyle, arrow: boolean, label: string, hit: boolean) {
+		let p = this.paths.get(uid)
+		if (!p) {
+			p = document.createElementNS(SVG_NS, 'path')
+			p.setAttribute('class', 'mm-edge')
+			this.edgeLayer.appendChild(p)
+			this.paths.set(uid, p)
+		}
+		p.dataset.style = style
+		if (hit && !this.hits.has(uid)) {
+			const hp = document.createElementNS(SVG_NS, 'path')
+			hp.setAttribute('class', 'mm-edge-hit')
+			hp.dataset.edge = uid
+			this.edgeLayer.appendChild(hp)
+			this.hits.set(uid, hp)
+		}
+		const h = this.heads.get(uid)
+		if (arrow && !h) {
+			const el = document.createElementNS(SVG_NS, 'path')
+			el.setAttribute('class', 'mm-head')
+			this.edgeLayer.appendChild(el)
+			this.heads.set(uid, el)
+		} else if (!arrow && h) {
+			h.remove()
+			this.heads.delete(uid)
+		}
+		const l = this.labels.get(uid)
+		if (label) {
+			let el = l
+			if (!el) {
+				el = document.createElement('div')
+				el.className = 'mm-label'
+				el.dataset.edge = uid
+				this.labelLayer.appendChild(el)
+				this.labels.set(uid, el)
+			}
+			if (el.textContent !== label) el.textContent = label
+		} else if (l) {
+			l.remove()
+			this.labels.delete(uid)
+		}
+	}
+
 	/** Brings the DOM in line with the model: creates the new, marks what has gone. */
 	private syncDom() {
 		this.listNodes = null
 		this.listEdges = null
+		this.listLinks = null
+		// Where a link's ends lead is counted anew on every rebuild: the ends are
+		// text, and a block renamed or brought back changes what that text finds.
+		if (this.doc) resolveLinks(this.doc)
 		const seen = new Set<string>()
 
 		for (const b of this.doc?.blocks ?? []) {
@@ -720,38 +795,16 @@ export class View {
 		const seenE = new Set<string>()
 		for (const { block, edge } of edges) {
 			seenE.add(edge.uid)
-			if (!this.paths.has(edge.uid)) {
-				const p = document.createElementNS(SVG_NS, 'path')
-				p.setAttribute('class', 'mm-edge')
-				this.edgeLayer.appendChild(p)
-				this.paths.set(edge.uid, p)
-			}
-			// A map's edges are not selected: they are wholly set by the list's nesting.
-			if (block.kind !== 'mindmap' && !this.hits.has(edge.uid)) {
-				const hp = document.createElementNS(SVG_NS, 'path')
-				hp.setAttribute('class', 'mm-edge-hit')
-				hp.dataset.edge = edge.uid
-				this.edgeLayer.appendChild(hp)
-				this.hits.set(edge.uid, hp)
-			}
-			this.paths.get(edge.uid)!.dataset.style = edge.style
-			if (edge.arrow && !this.heads.has(edge.uid)) {
-				const h = document.createElementNS(SVG_NS, 'path')
-				h.setAttribute('class', 'mm-head')
-				this.edgeLayer.appendChild(h)
-				this.heads.set(edge.uid, h)
-			}
-			if (edge.label) {
-				let l = this.labels.get(edge.uid)
-				if (!l) {
-					l = document.createElement('div')
-					l.className = 'mm-label'
-					l.dataset.edge = edge.uid
-					this.labelLayer.appendChild(l)
-					this.labels.set(edge.uid, l)
-				}
-				if (l.textContent !== edge.label) l.textContent = edge.label
-			}
+			// A map's edges are not selected: they are wholly set by the list's nesting,
+			// so they get no copy to press.
+			this.syncLineDom(edge.uid, edge.style, edge.arrow, edge.label, block.kind !== 'mindmap')
+		}
+		// A link between blocks lives in the same maps as an edge: for the drawing and
+		// for pressing they are one line, and a second set of maps would mean a second
+		// copy of the creating, the pruning, the selecting and the dragging.
+		for (const l of this.allLinks()) {
+			seenE.add(l.uid)
+			this.syncLineDom(l.uid, l.style, l.arrow, l.label, true)
 		}
 		for (const [id, p] of this.paths) {
 			if (seenE.has(id)) continue
@@ -915,6 +968,13 @@ export class View {
 
 		let cursorY = 0
 		for (const b of this.doc.blocks) {
+			// A links block takes no place in the column: it has no nodes and nothing to
+			// show by itself — its lines are drawn by the ends they lead to. Given a place
+			// it would leave a gap of a block that is not there.
+			if (b.kind === 'links') {
+				b.bounds = { x: 0, y: 0, w: 0, h: 0 }
+				continue
+			}
 			let r: Rect
 			if (b.kind === 'mindmap') r = layoutTidy(b, this.opts)
 			else if (b.kind === 'sequence') r = layoutSequence(b)
@@ -1101,6 +1161,10 @@ export class View {
 		this.titleLayer.textContent = ''
 		this.doc?.blocks.forEach((b, i) => {
 			if (!b.title) return
+			// A links block has no place of its own, so its caption would land at the
+			// origin, on top of whatever stands there. In the file its `## Links` heading
+			// stays: it is for the reader of the markdown, not for the canvas.
+			if (b.kind === 'links') return
 			// A sticky's name without a `##` of its own is taken from the first line of
 			// the body — and above the body it would be an echo of that same line. Only
 			// a sticky given a heading separately gets a caption.
@@ -1305,7 +1369,10 @@ export class View {
 		const t = fit(this.miniContent, MINI)
 		this.miniFit = t
 		const total = blocks.reduce((s, b) => s + b.nodes.length, 0)
-		this.setMiniShapes(blocks.map((b) => rectPath(total > MINI_DETAIL ? [b.bounds] : this.miniRects(b), t)))
+		// A links block is left out: a zero rectangle at the origin would show in the
+		// map as a dot where there is nothing.
+		const shown = blocks.filter((b) => b.kind !== 'links')
+		this.setMiniShapes(shown.map((b) => rectPath(total > MINI_DETAIL ? [b.bounds] : this.miniRects(b), t)))
 	}
 
 	private setMiniShapes(paths: string[]) {
@@ -1553,6 +1620,7 @@ export class View {
 			if (h) h.style.opacity = a < 1 ? a.toFixed(2) : ''
 		}
 
+		this.drawLinks(shapes)
 		this.drawXlinks()
 		// While the diagram is moving, the breaks are not computed: the crossing check
 		// is pairwise, and on the fly they are wrong anyway — a stroke would end up on
@@ -1560,6 +1628,43 @@ export class View {
 		// breaks, and on the last frame they appear all at once.
 		if (this.animating) this.clearBreaks()
 		else this.drawBreaks(shapes)
+	}
+
+	/**
+	 * The lines of the links between blocks.
+	 *
+	 * The geometry is taken by rectangles alone (`linkGeom`), and from it comes
+	 * everything an edge gets from its own: the line, the copy to press, the head,
+	 * the place of the label, the bend handles and the shape for the crossings.
+	 *
+	 * A line of its own is what a link does not get: for the eye a link between two
+	 * blocks and an edge inside one are the same thing, and two shapes for them
+	 * would be a difference invented rather than found.
+	 */
+	private drawLinks(shapes: { uid: string; pts: Pt[] }[]) {
+		for (const l of this.allLinks()) {
+			const p = this.paths.get(l.uid)
+			if (!p) continue
+			const g = linkGeom(l)
+			// No geometry means both ends are on one box: nothing to draw, and the
+			// elements are left empty rather than removed — the ends are counted anew
+			// on every rebuild, and the line comes back the moment one of them moves.
+			const d = g?.d ?? ''
+			p.setAttribute('d', d)
+			this.hits.get(l.uid)?.setAttribute('d', d)
+			const h = this.heads.get(l.uid)
+			if (h) h.setAttribute('d', g ? arrowHead(g.tip, g.angle) : '')
+			const lb = this.labels.get(l.uid)
+			if (lb) {
+				lb.style.display = g ? '' : 'none'
+				if (g) {
+					lb.style.transform = `translate3d(${g.mid.x.toFixed(1)}px, ${g.mid.y.toFixed(1)}px, 0) translate(-50%, -50%)`
+				}
+			}
+			// A link takes part in the crossings on a par with the edges: a line that
+			// goes across the whole canvas crosses more than any of them.
+			if (g) shapes.push({ uid: l.uid, pts: g.pts })
+		}
 	}
 
 	/**
@@ -1583,8 +1688,11 @@ export class View {
 					const to = hit?.node ?? hit?.block.nodes.find((x) => !x.dummy)
 					if (!to || to === n) continue
 					// A link already drawn by the tree is not drawn with a second line:
-					// that would be a second line about the same thing.
+					// that would be a second line about the same thing. Nor is one a row of
+					// a links block already draws: the file may say it both ways — in the
+					// words of a node and in a row — and the canvas says it once.
 					if (b.edges.some((e) => (e.from === n && e.to === to) || (e.from === to && e.to === n))) continue
+					if (this.linkJoins(n, to)) continue
 					const key = `${n.uid}~${to.uid}`
 					if (seen.has(key)) continue
 					seen.add(key)
@@ -1597,6 +1705,13 @@ export class View {
 			el.remove()
 			this.xpaths.delete(key)
 		}
+	}
+
+	/** Is this pair of nodes already joined by a row of a links block? */
+	private linkJoins(a: Node, b: Node): boolean {
+		return this.allLinks().some(
+			(l) => (l.a?.node === a && l.b?.node === b) || (l.a?.node === b && l.b?.node === a)
+		)
 	}
 
 	/** One temporary edge for all the arcs: created with the very first one. */
@@ -2059,7 +2174,33 @@ export class View {
 			const g = flowGeom(edge, this.ports.get(edge.uid))
 			return this.worldToScreen(g.mid.x, g.mid.y)
 		}
+		for (const l of this.allLinks()) {
+			if (l.uid !== edgeId) continue
+			const g = linkGeom(l)
+			return g ? this.worldToScreen(g.mid.x, g.mid.y) : null
+		}
 		return null
+	}
+
+	/**
+	 * A block's caption, by its number. A link drag may end on it, and the mark that
+	 * it may is put on the caption itself.
+	 */
+	titleOf(i: number): HTMLElement | null {
+		return this.titleLayer.querySelector(`.mm-title[data-block="${i}"]`)
+	}
+
+	/**
+	 * The block whose caption is under a screen point — for finishing a link drag.
+	 *
+	 * The caption is the only part of a block that is the block itself rather than
+	 * something inside it: everywhere else one points at a node. So a whole diagram
+	 * becomes a link's end exactly here.
+	 */
+	blockTitleAt(clientX: number, clientY: number): number | null {
+		const el = document.elementFromPoint(clientX, clientY)
+		const t = (el as HTMLElement | null)?.closest('.mm-title') as HTMLElement | null
+		return t?.dataset.block ? Number(t.dataset.block) : null
 	}
 
 	/** The node under a screen point — for finishing an edge drag. */
