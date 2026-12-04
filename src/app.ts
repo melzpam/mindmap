@@ -2,6 +2,7 @@ import './style.css'
 import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { cmds, rank, type Rankable } from './cmd.ts'
+import { edgePull, edgeStep } from './edge.ts'
 import { openMenu, place as placeBox, type MenuItem, type MenuPick } from './menu.ts'
 import { panelSlots, type Sel } from './panel.ts'
 import { addKind, railSlots, type RailSel } from './rail.ts'
@@ -1716,6 +1717,82 @@ canvas.addEventListener('pointerdown', (e) => {
  */
 let cursor: { x: number; y: number } | null = null
 
+/*
+ * Прокрутка у края: пока что-то тащат, холст сам едет под указателем.
+ *
+ * Правило и числа — в edge.ts, здесь только кадры. Кадр делает две вещи:
+ * сдвигает камеру и повторяет то же самое движение указателя с последним его
+ * положением. Повторяет, а не дублирует: указатель стоит на месте, но мир под
+ * ним уехал, и узел обязан доехать вместе с миром — со всем прилипанием,
+ * направляющими и подсветкой цели, которые уже написаны в обработчике ниже.
+ * Второй код, двигающий узел сам, разошёлся бы с ними на первой же правке.
+ *
+ * Панорама в этот список не входит: холст при ней и так едет за указателем.
+ * Рамка выделения — тоже, и это ограничение, а не недосмотр: её начало живёт
+ * в экранных координатах, так что прокрутка не растила бы рамку, а возила бы
+ * её по схеме целиком.
+ */
+const EDGE_DRAG = new Set(['move', 'sticky', 'card', 'reorder', 'link', 'msg', 'bend', 'bar', 'barResize'])
+
+let edge: {
+	x: number
+	y: number
+	alt: boolean
+	id: number
+	type: string
+	pull: { x: number; y: number }
+	/** Когда указатель вошёл в полосу у кромки, и когда был прошлый кадр. */
+	since: number
+	prev: number
+	raf: number
+} | null = null
+
+/** Холст в координатах окна: полоса у кромки считается от него. */
+function hostBox() {
+	const r = canvas.getBoundingClientRect()
+	return { x: r.left, y: r.top, w: r.width, h: r.height }
+}
+
+function edgeStop() {
+	if (edge) cancelAnimationFrame(edge.raf)
+	edge = null
+}
+
+function edgeWatch(e: PointerEvent) {
+	if (!drag || !EDGE_DRAG.has(drag.kind)) return edgeStop()
+	// Полосу расширяет палец, а не устройство: на планшете с мышью кромка
+	// остаётся узкой, потому что мышью в неё попадают.
+	const pull = edgePull({ x: e.clientX, y: e.clientY }, hostBox(), e.pointerType === 'touch')
+	if (!pull.x && !pull.y) return edgeStop()
+	const at = { x: e.clientX, y: e.clientY, alt: e.altKey, id: e.pointerId, type: e.pointerType, pull }
+	// Часы задержки идут с первого кадра у кромки: ушёл и вернулся — отсчёт заново.
+	if (edge) Object.assign(edge, at)
+	else {
+		const now = performance.now()
+		edge = { ...at, since: now, prev: now, raf: requestAnimationFrame(edgeFrame) }
+	}
+}
+
+function edgeFrame(now: number) {
+	const d = edge
+	if (!d) return
+	if (!drag || !EDGE_DRAG.has(drag.kind)) return edgeStop()
+	const s = edgeStep(d.pull, now - d.since, now - d.prev, hostBox())
+	d.prev = now
+	d.raf = requestAnimationFrame(edgeFrame)
+	if (!s.dx && !s.dy) return
+	view.panBy(s.dx, s.dy)
+	canvas.dispatchEvent(
+		new PointerEvent('pointermove', {
+			pointerId: d.id,
+			pointerType: d.type,
+			clientX: d.x,
+			clientY: d.y,
+			altKey: d.alt,
+		})
+	)
+}
+
 canvas.addEventListener('pointermove', (e) => {
 	cursor = { x: e.clientX, y: e.clientY }
 	if (e.pointerType === 'touch') {
@@ -1744,6 +1821,7 @@ canvas.addEventListener('pointermove', (e) => {
 		}
 	}
 	if (!drag || e.pointerId !== drag.id) return
+	edgeWatch(e)
 
 	if (drag.kind === 'maybeLink') {
 		if (!moved(e, drag)) return
@@ -2035,6 +2113,7 @@ function afterDrag() {
 function endDrag(e: PointerEvent) {
 	if (e.pointerType === 'touch') untrackTouch(e)
 	if (!drag || e.pointerId !== drag.id) return
+	edgeStop()
 	const d = drag
 	drag = null
 	release(e.pointerId)
