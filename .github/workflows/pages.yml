@@ -30,6 +30,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The check runs on bun: its type checker and its test runner are its own,
+      # they are in no dependency of the project, and so `npm ci` does not bring
+      # them. The version is pinned for the reason the lockfile is: what reaches
+      # the demo is what was checked.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       # Out of package-lock.json rather than npm install: the same versions of
       # vite and tsc everything was checked with locally have to reach the demo.
       - run: npm ci
