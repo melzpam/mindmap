@@ -302,7 +302,7 @@ const MARK_LINE = /^[ \t]*>?[ \t]*<!--\s*mm:[^>]*-->[ \t]*\n?/gm
 const MARK_TAIL = /[ \t]*<!--\s*mm:[^>]*-->/g
 
 /*
- * A sheet as a window into a document: three transitions.
+ * A sheet as a window into a document: three transitions and an edit in place.
  *
  * One rule holds the whole thing up: in the canvas's file lies a LINK, not the
  * contents. The moment the text were in two files, a divergence would appear,
@@ -327,11 +327,42 @@ function linkSticky(b: Block, n: Node, title: string) {
  */
 function promoteSticky(b: Block, n: Node) {
 	if (!n.text.trim()) return
-	const id = store.create(n.text)
-	const title = store.lib.docs.find((d) => d.id === id)?.title ?? 'Untitled'
-	library.refresh()
+	const title = importDoc(n.text)
 	linkSticky(b, n, title)
 	flash(`The document "${title}" is in the library`)
+}
+
+/**
+ * A text becomes a document of the library, and the library answers with its name.
+ *
+ * The name is not given here: the store takes it off the first line, as it does
+ * for every document. A file brought in off the disk is no exception — its name on
+ * the disk stays on the disk. Writing it into the text as a heading would be an
+ * edit of somebody's file nobody asked for, and keeping it beside the text would
+ * be a second truth about the same thing (see "A link by the name" in the plan).
+ */
+function importDoc(md: string): string {
+	const id = store.create(md)
+	library.refresh()
+	return store.lib.docs.find((d) => d.id === id)?.title ?? 'Untitled'
+}
+
+/**
+ * A file off the disk into a sheet: its text becomes a document of the library,
+ * and the sheet a window into that document.
+ *
+ * The tie to the file on the disk breaks here, and that is said out loud rather
+ * than kept quiet: we cannot re-read it and write back into it — the same thing
+ * the product says of an outline. A live tie is possible, but only in Chrome and
+ * in Edge, and it is a step of its own (docs/plan-sticky-md.md, step 6).
+ */
+async function importFileFor(b: Block, n: Node) {
+	const got = await pickTextFile()
+	if (!got) return
+	const { md } = textToMarkdown(got.name, got.text)
+	const title = importDoc(md)
+	linkSticky(b, n, title)
+	flash(`The document "${title}" is in the library; the tie to the file is broken`)
 }
 
 /**
@@ -349,6 +380,58 @@ function unlinkSticky(b: Block, n: Node) {
 		n.text = text.trim() || STICKY_NEW
 		b.embed = false
 	})
+}
+
+/**
+ * The end of an edit of a window sheet: what was typed goes into the document.
+ *
+ * Three things happen here besides the writing itself, and each is a promise of
+ * its own (docs/plan-sticky-md.md).
+ *
+ * **The step of the undo carries the text of the document**, because the canvas's
+ * snapshot does not: on the canvas lies a link, and it has not changed. Into the
+ * step goes what is in the document NOW rather than what the edit began with — if
+ * somebody wrote into it in between, it is their version the undo has to bring
+ * back, otherwise the undo would quietly take it away as well.
+ *
+ * **Somebody else's edit does not stop ours.** The person has just typed this;
+ * throwing their work away because another tab was quicker would be worse than a
+ * divergence. So the last writing wins, the former version lies in the undo, and
+ * it is said out loud — a silent loss is not allowed, and a silent refusal to
+ * write is not either.
+ *
+ * **A renamed document takes its links along.** The store names a document by its
+ * first heading, so an edit of the first line renames it. The links are in our
+ * memory and we rewrite them ourselves — every sheet on this canvas that looks
+ * into this document, not the one being edited alone: a second window left on the
+ * old name goes blank, and that is measurable. Links out of OTHER documents break,
+ * as they break at a renaming out of the library: those canvases are not loaded.
+ *
+ * Which sheets look here is counted BEFORE the writing: after it the document
+ * answers to the new name, and the old links find nobody. And they are rewritten
+ * only at a renaming — otherwise an edit would quietly straighten out a link
+ * somebody wrote by hand in their own way.
+ */
+function writeLibEdit(lib: { id: string; before: string }, text: string): string {
+	const now = store.text(lib.id)
+	const clash = now !== lib.before
+	const windows = doc.blocks.filter((b) => {
+		if (b.kind !== 'sticky' || !b.embed) return false
+		const link = stripLink(b.nodes[0]?.text ?? '')
+		return !!link && docNamed(linkedDoc(link.href))?.id === lib.id
+	})
+	const was = store.lib.docs.find((d) => d.id === lib.id)?.title
+	history.push(doc, undefined, { id: lib.id, before: now, after: text })
+	store.write(lib.id, text)
+	const title = store.lib.docs.find((d) => d.id === lib.id)?.title
+	if (title && title !== was) for (const b of windows) b.nodes[0]!.text = docBody(title)
+	// Every other sheet looking into this document is repainted by the same round:
+	// the contents are taken by the link, and the link is resolved for all at once.
+	resolveEmbeds(doc)
+	library.refresh()
+	// The message is not said here but handed back: the end of the edit writes the
+	// summary into that same line a little later and would wipe it at once.
+	return clash ? 'The document was changed from the outside — the former version is in the undo' : ''
 }
 
 /** The list of library documents under the button: the picked one goes into the sheet. */
@@ -405,13 +488,25 @@ function applyDoc(next: Doc, opts: { fit?: boolean; animate?: boolean; keepUid?:
 	touch()
 }
 
+/*
+ * A step of the history can move a library document too: the edit of a window
+ * sheet went into another file, and the canvas's snapshot says nothing about it.
+ * The document is written FIRST — `applyDoc` resolves the embeds, and by then
+ * what lies behind the link has to be the restored text already.
+ */
 function undo() {
-	const next = history.undo(doc)
-	if (next) applyDoc(next)
+	const step = history.undo(doc)
+	if (!step) return
+	if (step.lib) store.write(step.lib.id, step.lib.before)
+	applyDoc(step.doc)
+	if (step.lib) library.refresh()
 }
 function redo() {
-	const next = history.redo(doc)
-	if (next) applyDoc(next)
+	const step = history.redo(doc)
+	if (!step) return
+	if (step.lib) store.write(step.lib.id, step.lib.after)
+	applyDoc(step.doc)
+	if (step.lib) library.refresh()
 }
 
 // ───────────────────────────── editing a map ─────────────────────────────────
@@ -1200,24 +1295,42 @@ function toggleCollapse(n: Node) {
 
 // ───────────────────────────── editing text ──────────────────────────────────
 
-let editing: { node?: Node; edge?: Edge; el: HTMLElement } | null = null
+let editing: { node?: Node; edge?: Edge; el: HTMLElement; lib?: { id: string; before: string } } | null =
+	null
 
 function startEdit(n: Node, all = false) {
 	const el = view.elementOf(n.uid)
 	if (!el) return
-	// An embedded document is edited where it lives. An edit on the canvas would go
-	// off into someone else's file, while the person sees a sticky before them and
-	// edits, as it seems to them, that. So instead of editing — a jump.
+	/*
+	 * A window sheet is edited in place, and what is edited is the DOCUMENT: under
+	 * the cursor goes its file, and the end of the edit writes it back into the
+	 * library (docs/plan-sticky-md.md). It used to be a jump instead of an edit —
+	 * "it is edited where it lives" — and that promise is changed deliberately.
+	 *
+	 * What is shown is the file as it is, the service markers included, while the
+	 * showing cuts them out. The inconsistency is deliberate: what is written back
+	 * is exactly what was shown in the editor, and guessing where to put a marker
+	 * back into a text a person has moved around would cost somebody else's canvas.
+	 */
 	const b = blockOf(n)
+	let src: string | undefined
+	let lib: { id: string; before: string } | undefined
 	if (b?.kind === 'sticky' && b.embed) {
 		const link = stripLink(n.text)
-		if (link) openDocNamed(linkedDoc(link.href))
-		return
+		const hit = link ? docNamed(linkedDoc(link.href)) : null
+		// There is nothing to edit: the document is gone, or it is this very canvas.
+		// The jump stays for those two — it says out loud what is the matter.
+		if (!hit || hit.id === store.lib.current) {
+			if (link) openDocNamed(linkedDoc(link.href))
+			return
+		}
+		src = store.text(hit.id)
+		lib = { id: hit.id, before: src }
 	}
-	editing = { node: n, el }
+	editing = { node: n, el, lib }
 	// While editing we show the source markdown: otherwise `**bold**` would turn into
 	// "bold" and the markup would be lost on saving.
-	view.showRawText(n, true)
+	view.showRawText(n, true, src)
 	// We start the editing on the text itself rather than on the first child: a task
 	// node has the tick first, and it is not the tick that must be selected.
 	beginContentEdit(el, (el.querySelector('.mm-text') as HTMLElement | null) ?? el, all)
@@ -1314,16 +1427,31 @@ function editedText(el: HTMLElement): string {
 
 function endEdit(commit: boolean) {
 	if (!editing) return
-	const { node, edge, el } = editing
+	const { node, edge, el, lib } = editing
 	editing = null
 	el.removeAttribute('contenteditable')
 	el.classList.remove('editing')
 	// In plaintext-only a break comes as an ordinary \n, but the trailing empty
 	// lines have to be cut: otherwise the node silently grows with every edit.
-	const text = editedText(el).replace(/\r/g, '').replace(/\n+$/, '').trim()
+	const tidy = (t: string) => t.replace(/\r/g, '').replace(/\n+$/, '').trim()
+	const text = tidy(editedText(el))
 
 	let changed = false
-	if (node) {
+	/** What to say about the writing once the summary has been put in its place. */
+	let said = ''
+	if (node && lib) {
+		// A window sheet: under the cursor was the document's file, and the writing
+		// goes there. The comparison is with the tidied text — otherwise the trailing
+		// line feed of a file alone would count as an edit and write on every exit.
+		// An empty text does not commit, as at any node: a document is emptied from
+		// the library rather than by a slip of the hand on the canvas.
+		if (commit && text && text !== tidy(lib.before)) {
+			said = writeLibEdit(lib, text)
+			changed = true
+		}
+		view.showRawText(node, false)
+		view.relayout(true)
+	} else if (node) {
 		if (commit && text && text !== node.text) {
 			// The snapshot is put here rather than on the way into the edit: an
 			// ordinary click now opens an edit too, and a history step for every
@@ -1357,6 +1485,7 @@ function endEdit(commit: boolean) {
 	el.blur()
 	history.seal()
 	updateStats()
+	if (said) flash(said)
 	/*
 	 * Editing text is the same edit of the document as any other, and it must end with
 	 * what `mutate` ends with: show the new markdown and start the writing timer.
@@ -2429,8 +2558,8 @@ function clickEdit(n: Node, e: PointerEvent) {
 	if (editing) return
 	if (selection.length !== 1 || selection[0] !== n) return
 	startEdit(n)
-	// The edit may not have started at all: on a sheet with an embedded document the
-	// same gesture opens the document rather than editing the link to it.
+	// The edit may not have started at all: a window sheet whose document is gone —
+	// or is this very canvas — opens the document by the same gesture instead.
 	const el = view.elementOf(n.uid)
 	if (!el?.hasAttribute('contenteditable')) return
 	// The place by a point the browser can work out itself. Where it cannot, what is
@@ -3499,14 +3628,15 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 			items.push({ kind: 'rule' })
 			items.push({ kind: 'cmd', id: 'doc:off', title: 'Unlink', hint: 'keep the text' })
 		} else {
+			// Two ways to bring something in stand together, and the one that carries
+			// out stands after them: it is about this sheet's own text rather than
+			// about somebody else's document. A file can always be brought in, so the
+			// menu is never empty — even at an empty sheet with an empty library.
 			if (others.length) items.push({ kind: 'cmd', id: 'doc:lib', title: 'From the library…' })
+			items.push({ kind: 'cmd', id: 'doc:file', title: 'A file off the disk…', hint: '.md, .opml, .mm' })
 			if (n.text.trim()) {
 				items.push({ kind: 'cmd', id: 'doc:new', title: 'Carry the text out into a document' })
 			}
-			// An empty sheet with an empty library: there is nothing to put in and
-			// nothing to carry out. An empty menu opened in silence looks like a
-			// breakage, hence a row that says what is missing.
-			if (!items.length) items.push({ kind: 'head', title: 'Nothing to put in: write some text' })
 		}
 	} else {
 		items.push(...nodeMenu(false, n, b))
@@ -3526,6 +3656,7 @@ function onFoldPick(p: MenuPick, n: Node, b: Block, anchor: Element | Rect) {
 	else if (p.id === 'fold') toggleCollapse(n)
 	else if (p.id === 'doc:lib') pickDocFor(b, n, anchor)
 	else if (p.id === 'doc:new') promoteSticky(b, n)
+	else if (p.id === 'doc:file') void importFileFor(b, n)
 	else if (p.id === 'doc:off') unlinkSticky(b, n)
 	else if (p.id === 'doc:open') openDocNamed(stripLink(n.text)?.href ?? '')
 	else if (p.id === 'dup') duplicate(n)
@@ -3982,7 +4113,24 @@ function textToMarkdown(name: string, text: string): { md: string; own: boolean 
 	return { md: outlineToMarkdown(single ? roots[0]!.kids : roots, title), own: false }
 }
 
-async function open() {
+/** What we can read off the disk: the dialog, the drop and the sheet take the same. */
+const FILE_KINDS = /\.(md|markdown|opml|mm)$/i
+
+/**
+ * Choose a file on the disk and read it. One path for everyone who asks for a
+ * file: the whole canvas ("Open"), and a single sheet (the fold "Document").
+ *
+ * Where there is a picker, a handle comes with the file — the live tie to the
+ * file on the disk is built on it. Where there is none, an ordinary
+ * `<input type=file>` is left, and with it there is only the text: the tie
+ * cannot be held, and nobody promises it.
+ */
+async function pickTextFile(): Promise<{
+	name: string
+	text: string
+	handle: FileSystemFileHandle | null
+	seen: number
+} | null> {
 	const picker = (window as unknown as { showOpenFilePicker?: Function }).showOpenFilePicker
 	if (picker) {
 		try {
@@ -3995,30 +4143,83 @@ async function open() {
 				],
 			})
 			const f = await handle.getFile()
-			const { md, own } = textToMarkdown(handle.name, await f.text())
-			fileHandle = own ? handle : null
-			fileName = own ? handle.name : `${handle.name.replace(/\.[^.]+$/, '')}.md`
-			fileSeen = f.lastModified
-			load(md)
-			if (!own) flash('The outline has been read; it will be saved as .md')
+			return { name: handle.name, text: await f.text(), handle, seen: f.lastModified }
 		} catch {
-			/* the dialog was closed */
+			return null /* the dialog was closed */
 		}
+	}
+	return new Promise((done) => {
+		const input = document.createElement('input')
+		input.type = 'file'
+		input.accept = '.md,.markdown,.opml,.mm,text/markdown'
+		input.onchange = async () => {
+			const f = input.files?.[0]
+			done(f ? { name: f.name, text: await f.text(), handle: null, seen: f.lastModified } : null)
+		}
+		// A closed dialog gives no event anywhere except `cancel`, and where there is
+		// no `cancel` the promise simply never settles — nobody is waiting on it.
+		input.oncancel = () => done(null)
+		input.click()
+	})
+}
+
+async function open() {
+	const got = await pickTextFile()
+	if (!got) return
+	const { md, own } = textToMarkdown(got.name, got.text)
+	// With no handle the tie is not held: a save will ask where to put the file.
+	// Keeping the former handle would be worse — a save would go into the file
+	// opened before this one.
+	fileHandle = own ? got.handle : null
+	fileName = own ? got.name : `${got.name.replace(/\.[^.]+$/, '')}.md`
+	fileSeen = got.seen
+	load(md)
+	if (!own) flash('The outline has been read; it will be saved as .md')
+}
+
+/**
+ * A file dropped onto the canvas becomes a window sheet in the very place it was
+ * dropped. The place has been named by the drop itself, so nothing is asked — the
+ * same rule as at the right click: what already knows the place does not ask for
+ * it (see `aimSticky`).
+ *
+ * The whole canvas is not replaced by a drop, and that is a choice: "Open" in the
+ * panel is for that, and it says what it does. A drop points at a place, and a
+ * place is what only a sheet has.
+ *
+ * Any file is intercepted, not only one we can read: the browser's own answer to
+ * a dropped file is to open it in place of the page, and the canvas would be gone
+ * along with the unsaved. Without the same interception on `dragover` the drop
+ * does not come at all.
+ */
+const draggingFile = (e: DragEvent) => [...(e.dataTransfer?.items ?? [])].some((i) => i.kind === 'file')
+
+canvas.addEventListener('dragover', (e) => {
+	if (!draggingFile(e)) return
+	e.preventDefault()
+	if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+})
+
+canvas.addEventListener('drop', (e) => {
+	const files = [...(e.dataTransfer?.files ?? [])]
+	if (!files.length) return
+	e.preventDefault()
+	const f = files.find((x) => FILE_KINDS.test(x.name))
+	if (!f) {
+		flash('A sheet is made out of a .md, an .opml or a .mm')
 		return
 	}
-	const input = document.createElement('input')
-	input.type = 'file'
-	input.accept = '.md,.markdown,.opml,.mm,text/markdown'
-	input.onchange = async () => {
-		const f = input.files?.[0]
-		if (!f) return
-		const { md, own } = textToMarkdown(f.name, await f.text())
-		fileName = own ? f.name : `${f.name.replace(/\.[^.]+$/, '')}.md`
-		load(md)
-		if (!own) flash('The outline has been read; it will be saved as .md')
-	}
-	input.click()
-}
+	const spot = { x: e.clientX, y: e.clientY }
+	void f.text().then((text) => {
+		const { md } = textToMarkdown(f.name, text)
+		const title = importDoc(md)
+		const at = stickySpotAt(spot)
+		appendBlock(
+			`> <!-- mm: kind=sticky color=${STICKY_DEFAULT} at=${at.x},${at.y} w=${at.w} h=${at.h} embed=yes -->\n> ${docBody(title)}\n`
+		)
+		flash(`The document "${title}" is in the library; the tie to the file is broken`)
+	})
+})
 
 /** Give the file to the person. The only way that works everywhere. */
 function download(blob: Blob, name: string) {

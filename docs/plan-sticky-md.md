@@ -25,13 +25,13 @@ measured "what there is", then the decision, then what it is paid for with.
 |---|---|---|---|---|
 | 0. Markdown in the body of a sticky | headings, lists, quotes, a fence of code, pictures | — | — | **there already** |
 | 1. Put a document into a sticky | a button of the panel: out of the library, off the disk, carry one's own text out | no, the record is the same | `app.ts`, `md.ts`, `panel.ts` | **done** |
-| 2. An edit in place with a write into the document | the contents of the document are edited, a `store.write` is written | no | `app.ts`, `store.ts`, `view.ts` | 1.5 days |
-| 3. A file off the disk | a choice of an `.md` → a document of the library → a link | no | `app.ts` | 0.5 days |
+| 2. An edit in place with a write into the document | the contents of the document are edited, a `store.write` is written | no | `app.ts`, `history.ts`, `view.ts` | **done** |
+| 3. A file off the disk | a choice of an `.md` → a document of the library → a link; a drop onto the canvas | no | `app.ts` | **done** |
 | 4. When there is no document | gone, renamed, embedded into itself | no | `app.ts` | 0.5 days |
 | 5. The size and the reading | a ceiling of 400 at the showing, the ordinary one at an edit, a plate with the name | no | `view.ts`, `layout/sticky.ts` | 0.5 days |
 | 6. A live file off the disk | a handle to a sticky, a watch over somebody else's edit | no | `app.ts`, a new `handles.ts` | 2 days, separately |
 
-In all about three days for the steps 2–5; the sixth is not a part of the
+In all about a day for the steps 4–5; the sixth is not a part of the
 promise but a continuation, and it has a price of its own (the section "A live
 file").
 
@@ -199,9 +199,10 @@ memory, and leaving it hanging on the old name would be laziness. The links out
 of other documents will break, as they break now too at a renaming out of the
 library.
 
-**The third: what counts as the end of an edit.** By an `Esc` it is a
-cancellation, nothing is written. By a loss of the focus and by a `⌘Enter` it
-is a writing, if the text has changed. After the writing: a `resolveEmbeds`
+**The third: what counts as the end of an edit.** The keys are not its own: an
+`Esc` drops the edit, an `Enter` and a loss of the focus write it, a
+`⇧Enter` is a line break — the rule every node lives by, and a window sheet
+does not get one of its own to learn. After the writing: a `resolveEmbeds`
 anew, the layout, a repaint of the list of the library. All the other stickies
 looking into that same document are updated by that same round — that is free.
 
@@ -292,18 +293,57 @@ do that already. The files: `app.ts` (the transitions), `md.ts` (`docHref` and
 
 *A value in itself: before that it was done only by an edit of the file by hand.*
 
-**Step 2. An edit in place.** The `startEdit` for a window shows the
-`store.text(id)`; the end of the edit writes a `store.write`, rewrites its own
-link at a change of the name, puts down a step of the undo, and repaints every
-window into that document. The files: `app.ts`, `store.ts` (the writing returns
-the former text), `view.ts` (the plate with the name). The tests: a check of
-"what was shown is what was written" at the level of the data; on the live
-canvas a measurement of the markers being seen in an edit and not at the
-showing.
+**Step 2. An edit in place — done.** The `startEdit` of a window puts the
+`store.text(id)` under the cursor; the end of the edit writes a `store.write`,
+takes the links along at a change of the name, puts down a step of the undo and
+repaints every window into that document. The files: `app.ts`, `history.ts` (a
+step carries a `LibEdit` — the two texts of the document), `view.ts`
+(`showRawText` takes a text of its own). The tests: three in `inline.test.ts` —
+a step with a document does not fall away as a repeat, does not merge with a
+neighbour, and gives its `before` to the undo and its `after` to the redo. The
+plate with the name of the document is step 5, together with the ceiling.
 
-**Step 3. A file off the disk.** The `showOpenFilePicker` with a spare
-`<input type=file>`, an import into the library, a link. Plus a taking of an
-`.md` dropped onto the canvas. The files: `app.ts`.
+One thing the measurement corrected, and it is worth writing down: the link is
+rewritten not at the edited sheet alone but at EVERY window into this document
+on this canvas. A second window left on the former name goes blank at once —
+seen with the eyes, and the fix costs a filter of the blocks taken before the
+writing, while the document still answers to the old name.
+
+| what was done | what came out |
+|---|---|
+| a click on a window sheet | an edit opened in the FILE of the document, the `<!-- mm: … -->` markers included, while in the showing there are none |
+| wrote and finished with `Enter` | the document holds exactly what stood in the editor, to the letter; in the canvas's file the link alone |
+| a second window into the same document | repainted by the same round |
+| an edit of the first line | the library renamed the document, and both windows took the new link `[Ideas of growth](Ideas%20of%20growth.md)` |
+| `⌘Z` | the text of the document, its name and both links came back together; `⌘⇧Z` took them forward again |
+| somebody wrote into the document while the edit was open | ours was written all the same, THEIR version lies in the undo, and the line said: "The document was changed from the outside — the former version is in the undo" |
+
+**Step 3. A file off the disk — done.** The `showOpenFilePicker` with a spare
+`<input type=file>` behind it — one `pickTextFile` for everyone who asks for a
+file, the panel's "Open a file" included — an import into the library
+(`importDoc`), a link. Plus a taking of a file dropped onto the canvas: the place
+has been named by the drop, so nothing is asked. The files: `app.ts`. No test of
+its own: what could be a pure function here — the address of a document in a link
+— is covered already (`markdown.test.ts`, step 1), and what is left is a dialog of
+the browser and a drop, which are measured on the live canvas.
+
+One thing the measurement showed, and it is worth writing down: any file has to be
+intercepted, not only one we can read. The browser's own answer to a dropped file
+is to open it in place of the page — the canvas would be gone along with
+everything unsaved — and without the same interception on `dragover` the drop does
+not come at all.
+
+| what was done | what came out |
+|---|---|
+| the row "A file off the disk…" in the fold `Document ▾` | the hint ".md, .opml, .mm" beside it; the dialog of the browser a probe cannot press, so for the measurement the picker was replaced by a stand-in |
+| a file was chosen | the document "Imported off the disk" in the library, the sheet a window into it, the button says "Document: Imported off the disk", and the line: "the tie to the file is broken" |
+| a `.md` dropped at (700, 420) | a window sheet of 240 × 240 at `at=154,-207` — its middle a pixel from the point of the drop, off the rounding of the place to a whole pixel at a zoom of 2 |
+| what went into the file | `> <!-- mm: kind=sticky color=mustard at=154,-207 w=240 h=240 embed=yes -->` and a row with the link; the document holds the bytes of the file to the letter |
+| a file without a heading | the library took the name off the first live line, as at every document — the name on the disk stayed on the disk |
+| a `.pdf` dropped | the drop is intercepted all the same, the page in place, nothing is made, and the line says: "A sheet is made out of a .md, an .opml or a .mm" |
+| a `.pdf` and an `.md` in one drop | the one that fits is taken, the other is not looked at |
+| the fold at an empty sheet | "From the library…" and "A file off the disk…"; the carrying out is gone, and the menu is no longer ever empty |
+| `⌘Z` after a drop | the sheet left the file, the document stayed in the library — the same as at "Carry the text out" |
 
 **Step 4. When there is no document.** The four cases above, the "Find anew",
 the "Unlink". The files: `app.ts`, `view.ts`.

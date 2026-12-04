@@ -175,6 +175,7 @@ document, and leave room for the next keys.
 | the panel above a node | the shape, the colour, the alignment, the deletion |
 | the menu of a diagram | the direction of the flow, the layout, "Remove the emptiness" |
 | the rail on the left | a new block of any type at the end of the file; a sticky — where one presses |
+| a file dragged onto the canvas | a sheet with that document, in the very place of the drop |
 
 The arrows in a diagram look for a neighbour in a cone of forty-five degrees rather
 than strictly opposite: opposite there may be nobody, while by eye a person sees
@@ -667,29 +668,67 @@ by the tree of a map rather than by stickies.
 > [Ideas of growth](ideas-of-growth.md)
 ```
 
-The addressing is the ordinary one, the same by which neighbouring documents are opened.
-Inside a sticky such a document is only shown: an edit would go off into somebody else's
-file, so instead of an edit there is a passage. The depth is exactly one, the markers of an
-embedded document are taken off, and its own stickies are shown as quotes. A document that
-has gone missing is visible directly, and the link in the file stays: bring the document back
-and the contents will come back.
+The addressing is the ordinary one, the same by which neighbouring documents are opened. The
+depth is exactly one, the markers of an embedded document are taken off, and its own stickies
+are shown as quotes. A document that has gone missing is visible directly, and the link in the
+file stays: bring the document back and the contents will come back.
+
+**Such a document is edited right on the canvas**, and what is edited is it rather than the
+sheet: under the cursor goes its file — the service markers included, which the showing cuts
+out — and the end of the edit writes that file back into the library. Into the canvas's file
+nothing of it goes: there lies a link, and the contents live in one place. Every other sheet
+looking into the same document is repainted by the same round. The keys are the ones every
+node lives by: <kbd>Esc</kbd> drops the edit, <kbd>Enter</kbd> and a loss of the focus write
+it, <kbd>⇧Enter</kbd> is a line break.
+
+Three things follow, and every one of them is a price. **A renamed document takes its links
+along**: a document is named by its first heading, so an edit of the first line renames it,
+and every window on this canvas gets the new name — links out of other documents break, as
+they break at a renaming out of the library. **The undo across two files is exactly one
+step**: the step carries the former text of the document and puts it back through the store,
+and further the history of the canvas does not go — a document is not a canvas, and its
+history is not ours. **The last writing wins**: if the document was changed from the outside
+while the edit was open — another tab, another sheet, an agent — it is written all the same,
+the former version lands in that very step of the undo, and it is said out loud. A silent
+loss is not allowed, and a silent refusal to write is not either.
 
 **The record is set by the panel too**, by the button `Document ▾`, and the rows in it depend
 on what the sheet is now. At a sheet of its own: "From the library…" — a list of the documents
-without the current one — and "Carry the text out into a document", which makes a document out
-of the body and turns the sheet into a window into it; at an empty sheet only the first row is
-left, because there is nothing to carry out. At a window: "Open the document", "Another
+without the current one — "A file off the disk…" and "Carry the text out into a document",
+which makes a document out of the body and turns the sheet into a window into it; at an empty
+sheet the carrying out goes away, because there is nothing to carry out, while to bring one in
+is possible always, so the menu is never empty. At a window: "Open the document", "Another
 document…" and "Unlink", which gives the contents back to the sheet as its own body and leaves
 the document in the library untouched. The name of the document stands on the button itself,
 so what a sheet looks into is seen without opening the menu. Into the file at that goes only
 what was there before: the `embed=yes` and a row with a link
 ([docs/plan-sticky-md.md](docs/plan-sticky-md.md)).
 
+**A file off the disk becomes a document too.** In the same fold stands the row "A file off
+the disk…" — a `.md`, an `.opml` or a `.mm`, the same ones "Open a file" takes: the text goes
+into the library, the sheet becomes a window into it, and the tie to the file breaks there.
+That is said out loud rather than kept quiet: to re-read the file and to write back into it we
+cannot. The name of the document is not invented either — the library takes it off the first
+heading, and where there is none off the first live line, exactly as at every other document;
+the name on the disk stays on the disk.
+
+**A file dragged onto the canvas becomes a sheet in the place of the drop.** The place has been
+named by the drop itself, so nothing is asked — the same rule as at the right click. The whole
+canvas is not replaced by that, and that is a choice: "Open a file" in the panel is for
+replacing, and it says what it does, while a drop points at a place, and a place is what only a
+sheet has. Any file is intercepted, not only one we can read: the browser's own answer to a
+dropped file is to open it in place of the page, and the canvas would be gone along with
+everything unsaved. So an unfamiliar one gets a remark naming what is taken, and of several
+files at once the first that fits is taken. An undo takes the sheet out of the file and leaves
+the document in the library — the same as at "Carry the text out": a document of the library is
+not a part of this canvas.
+
 ## Other people's plans: OPML and FreeMind
 
 A map is rarely begun from nothing — more often it has been drawn somewhere already. So
 "Open a file" accepts not only a `.md` but also an `.opml` and a `.mm`: the formats XMind,
-FreeMind, MindManager and Workflowy exchange in.
+FreeMind, MindManager and Workflowy exchange in. A sheet and a drop onto the canvas take the
+same three; only there a plan becomes a document of the library rather than the canvas itself.
 
 Inside, both are one and the same tree of captions in XML: at OPML it is nested
 `<outline text="…">`, at FreeMind `<node TEXT="…">`. The difference is the name of the tag

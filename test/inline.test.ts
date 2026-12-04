@@ -155,10 +155,10 @@ test('the history: an undo brings the past text back', () => {
 	const doc = parseDoc('# t\n\n- a\n')
 	h.push(doc)
 	doc.blocks[0]!.root!.children[0]!.text = 'b'
-	const back = h.undo(doc)!
+	const back = h.undo(doc)!.doc
 	assert.equal(back.blocks[0]!.root!.children[0]!.text, 'a')
 	assert.equal(h.canRedo, true)
-	const fwd = h.redo(back)!
+	const fwd = h.redo(back)!.doc
 	assert.equal(fwd.blocks[0]!.root!.children[0]!.text, 'b')
 })
 
@@ -192,8 +192,34 @@ test('the history: a snapshot is the markdown itself', () => {
 	const doc = parseDoc('# t\n\n- a\n  - b\n')
 	h.push(doc)
 	doc.blocks[0]!.root!.children[0]!.children.length = 0
-	const back = h.undo(doc)!
+	const back = h.undo(doc)!.doc
 	assert.equal(serializeDoc(back).includes('  - b'), true)
+})
+
+test('the history: a step carries the text of a library document too', () => {
+	// An edit of a window sheet goes into another file, and the canvas is the same
+	// to the letter: a step by the snapshot alone would be dropped as a repeat, and
+	// the undo would have nothing to bring the document back by.
+	const h = new History()
+	const doc = parseDoc('# t\n\n> <!-- mm: kind=sticky embed=yes -->\n> [A doc](a-doc.md)\n')
+	h.push(doc, undefined, { id: 'd1', before: '# A doc\n\nwas', after: '# A doc\n\nbecame' })
+	assert.equal(h.canUndo, true, 'the step fell away although the document had changed')
+	const back = h.undo(doc)!
+	assert.equal(back.lib?.before, '# A doc\n\nwas')
+	// The redo carries the same document: the other side of the step.
+	const fwd = h.redo(back.doc)!
+	assert.equal(fwd.lib?.after, '# A doc\n\nbecame')
+})
+
+test('the history: a step with a document does not merge with a neighbour', () => {
+	// Two edits of one sheet in a row are two writings into a file, and one step
+	// would bring back only the half of them.
+	const h = new History()
+	const doc = parseDoc('# t\n\n- a\n')
+	h.push(doc, 'text:1', { id: 'd1', before: 'one', after: 'two' })
+	h.push(doc, 'text:1', { id: 'd1', before: 'two', after: 'three' })
+	assert.equal(h.undo(doc)!.lib?.before, 'two')
+	assert.equal(h.undo(doc)!.lib?.before, 'one')
 })
 
 // ───────────────────────────── the highlight and the sizes ───────────────────

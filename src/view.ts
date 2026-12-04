@@ -2001,12 +2001,18 @@ export class View {
 	 * what was there was finished HTML, and the drawer would have believed it and
 	 * done nothing.
 	 */
-	showRawText(n: Node, raw: boolean) {
+	/**
+	 * `src` — what to put under the cursor instead of the node's own text. It is
+	 * needed by a sheet that is a window into a document: on the canvas lies a
+	 * link, and what is edited is the document's file. Whose text it is the view
+	 * does not decide — it only shows what it was handed.
+	 */
+	showRawText(n: Node, raw: boolean, src?: string) {
 		const el = this.els.get(n.uid)
 		if (!el) return
 		const span = this.textOf(el)
 		if (raw) {
-			span.textContent = n.text
+			span.textContent = src ?? n.text
 			return
 		}
 		// The edit may have cut the text into several pieces: parsing a paste of
