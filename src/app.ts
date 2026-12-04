@@ -51,6 +51,8 @@ import {
 	subtreeUids,
 	clampW,
 	clampH,
+	docBody,
+	docHref,
 	STICKY_H,
 	STICKY_W,
 } from './md.ts'
@@ -247,6 +249,12 @@ function mutate(fn: () => void, mergeKey?: string) {
 	history.push(doc, mergeKey)
 	fn()
 	reindex()
+	// An edit may have changed a window sheet's link, and what is shown is taken by
+	// that link. Forgetting `resolveEmbeds` here has already cost a sheet its
+	// contents once — on the second path, the one that puts a whole document in
+	// place (see `applyDoc`); these edits became the third path, and their meeting
+	// point is one.
+	resolveEmbeds(doc)
 	// A map's uids depend on the place in the tree, so after any rebuild they have to
 	// be put in anew — otherwise the DOM is reused for the wrong nodes.
 	assignUids(doc.blocks)
@@ -292,6 +300,71 @@ function resolveEmbeds(d: Doc) {
  */
 const MARK_LINE = /^[ \t]*>?[ \t]*<!--\s*mm:[^>]*-->[ \t]*\n?/gm
 const MARK_TAIL = /[ \t]*<!--\s*mm:[^>]*-->/g
+
+/*
+ * A sheet as a window into a document: three transitions.
+ *
+ * One rule holds the whole thing up: in the canvas's file lies a LINK, not the
+ * contents. The moment the text were in two files, a divergence would appear,
+ * behind it a merge, and to the question "which version is right" a product with
+ * no server has no honest answer. The write-up is in docs/plan-sticky-md.md.
+ */
+
+/** The sheet looks into a document: a link in its body, its contents on the paper. */
+function linkSticky(b: Block, n: Node, title: string) {
+	mutate(() => {
+		n.text = docBody(title)
+		b.embed = true
+	})
+}
+
+/**
+ * Carry a sheet's text out into a library document: what was written on the paper
+ * becomes a file of its own, and the sheet a window into it. The text does not
+ * change by a single character: into the document goes exactly it, into the
+ * sheet's body a link. The name is given to the document by its first line, as to
+ * any library document.
+ */
+function promoteSticky(b: Block, n: Node) {
+	if (!n.text.trim()) return
+	const id = store.create(n.text)
+	const title = store.lib.docs.find((d) => d.id === id)?.title ?? 'Untitled'
+	library.refresh()
+	linkSticky(b, n, title)
+	flash(`The document "${title}" is in the library`)
+}
+
+/**
+ * Unlink: the contents stay on the sheet as its own text, the document in the
+ * library untouched. This is the one place where contents are doubled, and here
+ * they are doubled on a direct request.
+ *
+ * What is taken is what was shown — the text without the service marks: someone
+ * else's marks mean nothing on our canvas. If there is no document, what is left
+ * is the name from the link — the sheet had nothing else anyway.
+ */
+function unlinkSticky(b: Block, n: Node) {
+	const text = b.embedText ?? stripLink(n.text)?.text ?? n.text
+	mutate(() => {
+		n.text = text.trim() || STICKY_NEW
+		b.embed = false
+	})
+}
+
+/** The list of library documents under the button: the picked one goes into the sheet. */
+function pickDocFor(b: Block, n: Node, anchor: Element | Rect) {
+	const others = store.lib.docs.filter((d) => d.id !== store.lib.current)
+	openMenu(
+		anchor,
+		// The hint is what will go into the file: it shows at once that the pick
+		// gives a file name rather than some internal "document".
+		others.map((d) => ({ kind: 'cmd' as const, id: d.id, title: d.title, hint: docHref(d.title) })),
+		(hit) => {
+			const d = store.lib.docs.find((x) => x.id === hit.id)
+			if (d) linkSticky(b, n, d.title)
+		}
+	)
+}
 
 /**
  * Put the document in place. The single path for everyone who changes it entirely:
@@ -3212,6 +3285,7 @@ const ICON = {
 	edit: '<svg viewBox="0 0 20 20"><path d="M4 16v-3l9-9 3 3-9 9H4zM12 5l3 3"/></svg>',
 	dup: '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
 	del: '<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>',
+	doc: '<svg viewBox="0 0 20 20"><path d="M5 2.5h6l4 4v11H5zM11 2.5v4h4"/></svg>',
 	check: '<svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 10l2.5 2.5 5-5"/></svg>',
 	link: '<svg viewBox="0 0 20 20"><path d="M8 12a3 3 0 0 0 4 0l3-3a3 3 0 0 0-4-4l-1 1M12 8a3 3 0 0 0-4 0l-3 3a3 3 0 0 0 4 4l1-1"/></svg>',
 	align: '<svg viewBox="0 0 20 20"><path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/></svg>',
@@ -3257,6 +3331,13 @@ function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
 	if (id.startsWith('fold:')) {
 		const k = id.slice(5)
 		if (k === 'text') return fold(k, 'More styles', '⋮')
+		if (k === 'doc') {
+			// The document's name stands on the button: from the panel one sees what
+			// the sheet looks into without opening the menu — the same trick as with
+			// the shape and the type size.
+			const link = b.embed ? stripLink(n.text) : null
+			return fold(k, link ? `Document: ${link.text}` : 'Put a document in', ICON.doc)
+		}
 		if (k === 'shape') {
 			const cur = SHAPES.find((s) => s.id === n.shape) ?? SHAPES[1]!
 			// The button shows the current shape: the slot remembers what was chosen, and
@@ -3406,13 +3487,34 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 				options: SPREAD.map(([v, title, body]) => ({ value: v, title, icon: svg(body) })),
 			})
 		}
+	} else if (kind === 'doc') {
+		// What is in it depends on whether this is a window already or still a sheet:
+		// one and the same menu, where "put in" and "unlink" never stand side by
+		// side — otherwise half the rows would have to be greyed out.
+		const link = b.embed ? stripLink(n.text) : null
+		const others = store.lib.docs.filter((d) => d.id !== store.lib.current)
+		if (link) {
+			items.push({ kind: 'cmd', id: 'doc:open', title: 'Open the document', hint: link.text })
+			if (others.length) items.push({ kind: 'cmd', id: 'doc:lib', title: 'Another document…' })
+			items.push({ kind: 'rule' })
+			items.push({ kind: 'cmd', id: 'doc:off', title: 'Unlink', hint: 'keep the text' })
+		} else {
+			if (others.length) items.push({ kind: 'cmd', id: 'doc:lib', title: 'From the library…' })
+			if (n.text.trim()) {
+				items.push({ kind: 'cmd', id: 'doc:new', title: 'Carry the text out into a document' })
+			}
+			// An empty sheet with an empty library: there is nothing to put in and
+			// nothing to carry out. An empty menu opened in silence looks like a
+			// breakage, hence a row that says what is missing.
+			if (!items.length) items.push({ kind: 'head', title: 'Nothing to put in: write some text' })
+		}
 	} else {
 		items.push(...nodeMenu(false, n, b))
 	}
-	openMenu(anchor, items, (p) => onFoldPick(p, n, b))
+	openMenu(anchor, items, (p) => onFoldPick(p, n, b, anchor))
 }
 
-function onFoldPick(p: MenuPick, n: Node, b: Block) {
+function onFoldPick(p: MenuPick, n: Node, b: Block, anchor: Element | Rect) {
 	if (p.id.startsWith('mark:')) toggleMark(p.id.slice(5))
 	else if (p.id === 'shape') setShape(p.value as NodeShape)
 	else if (p.id === 'color') setColor(p.value || null)
@@ -3422,6 +3524,10 @@ function onFoldPick(p: MenuPick, n: Node, b: Block) {
 	else if (p.id === 'wire') setBranchWire(b, n, p.value as EdgeStyle)
 	else if (p.id === 'edit') startEdit(n, true)
 	else if (p.id === 'fold') toggleCollapse(n)
+	else if (p.id === 'doc:lib') pickDocFor(b, n, anchor)
+	else if (p.id === 'doc:new') promoteSticky(b, n)
+	else if (p.id === 'doc:off') unlinkSticky(b, n)
+	else if (p.id === 'doc:open') openDocNamed(stripLink(n.text)?.href ?? '')
 	else if (p.id === 'dup') duplicate(n)
 	else if (p.id === 'copy') copySelection()
 	else if (p.id === 'del') deleteSelection()
@@ -3806,7 +3912,7 @@ canvas.addEventListener('contextmenu', (e) => {
 	// what the menu is about.
 	if (!selection.includes(n)) select(n)
 	const b = blockOf(n)
-	if (b) openMenu(at, nodeMenu(true, n, b), (p) => onFoldPick(p, n, b))
+	if (b) openMenu(at, nodeMenu(true, n, b), (p) => onFoldPick(p, n, b, at))
 })
 
 function place(cxPx: number, cyPx: number) {

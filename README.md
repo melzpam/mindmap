@@ -634,8 +634,8 @@ second sheet, a third, while the chosen one lives until the first press. A right
 empty canvas does not ask for a place: it has named it already, and a sticky out of that menu
 stands right in the point of the click.
 
-**The panel of a sheet**: edit · `− Auto +` · the colour of the paper · `narrower` /
-`wider` · duplicate · delete. The type steps along the same scale and from the size that is
+**The panel of a sheet**: edit · `Document ▾` · `− Auto +` · the colour of the paper ·
+`narrower` / `wider` · duplicate · delete. The type steps along the same scale and from the size that is
 visible — even if it was chosen not by a person but by the fitting; the middle button shows
 the present type and at a press returns the fitting. The width goes in steps of 48: from 240
 it brings one exactly onto the floor in four presses. Buttons pressed in a row are one step
@@ -673,6 +673,17 @@ file, so instead of an edit there is a passage. The depth is exactly one, the ma
 embedded document are taken off, and its own stickies are shown as quotes. A document that
 has gone missing is visible directly, and the link in the file stays: bring the document back
 and the contents will come back.
+
+**The record is set by the panel too**, by the button `Document ▾`, and the rows in it depend
+on what the sheet is now. At a sheet of its own: "From the library…" — a list of the documents
+without the current one — and "Carry the text out into a document", which makes a document out
+of the body and turns the sheet into a window into it; at an empty sheet only the first row is
+left, because there is nothing to carry out. At a window: "Open the document", "Another
+document…" and "Unlink", which gives the contents back to the sheet as its own body and leaves
+the document in the library untouched. The name of the document stands on the button itself,
+so what a sheet looks into is seen without opening the menu. Into the file at that goes only
+what was there before: the `embed=yes` and a row with a link
+([docs/plan-sticky-md.md](docs/plan-sticky-md.md)).
 
 ## Other people's plans: OPML and FreeMind
 

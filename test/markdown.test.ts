@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { findAnchor, parseDoc, serializeBlock, serializeDoc, setBlockTitle, slug } from '../src/md.ts'
+import { docBody, docHref, findAnchor, parseDoc, serializeBlock, serializeDoc, setBlockTitle, slug } from '../src/md.ts'
 import type { Block, Node } from '../src/types.ts'
 
 /**
@@ -456,6 +456,23 @@ test('the anchor of a heading is made as in GitHub', () => {
 	// Letters outside Latin are kept rather than thrown away: the headings of a
 	// document in any language have to stay reachable by an anchor.
 	assert.equal(slug('Алгоритм публикации'), 'алгоритм-публикации')
+})
+
+test('the address of a document in a link is its name, and a slug where a name will not do', () => {
+	// A space breaks a link in round brackets, so in the address it is %20 — and the
+	// name itself stays readable, which is the whole point of addressing by name.
+	assert.equal(docHref('Ideas of growth'), 'Ideas%20of%20growth.md')
+	assert.equal(docBody('Ideas of growth'), '[Ideas of growth](Ideas%20of%20growth.md)')
+	// A name that cannot be a file name — a colon, a slash, a hash, a question mark —
+	// goes into the address as a slug, and the document is still found by it.
+	assert.equal(docHref('Launch: a plan'), 'launch-a-plan.md')
+	// A slug drops such a sign rather than turning it into a hyphen — only a space
+	// becomes one, as at an anchor of a heading.
+	assert.equal(docHref('Before/after'), 'beforeafter.md')
+	// A name of punctuation alone has nothing to make an address out of: its slug is
+	// empty, and `.md` is not a name. It is left as it is, and the sheet says honestly
+	// that there is no document at such a link.
+	assert.equal(docHref('???'), '???.md')
 })
 
 test('an internal link finds a diagram, and with a name a node too', () => {

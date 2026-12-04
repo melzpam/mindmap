@@ -1,6 +1,6 @@
 import { parseDate, parseDuration } from './layout/gantt.ts'
 import { STICKY_EMBED_MAX_H, STICKY_MAX_H, STICKY_SIZES, stickySize } from './layout/sticky.ts'
-import { stripLink } from './inline.ts'
+import { docName, stripLink } from './inline.ts'
 import { colorFromFill, swatchOf } from './palette.ts'
 import type { Block, Doc, DocView, Edge, EdgeStyle, FlowDirection, Node, NodeShape } from './types.ts'
 
@@ -1687,6 +1687,33 @@ export const slug = (s: string) =>
 		// Every space gets its own hyphen, as on GitHub: collapsing them would be
 		// prettier, but then the link would stop matching its anchor.
 		.replace(/ /g, '-')
+
+/**
+ * The address of a library document in a link.
+ *
+ * What addresses it is the name, not the identifier: the identifier lives in one
+ * browser and survives neither exporting the file nor passing it on, while the
+ * name survives — and the same link opens the neighbouring file in someone else's
+ * reader.
+ *
+ * A space inside round brackets breaks the link, so in the address it is `%20`.
+ * And a name that cannot be a file name — one with a colon, a slash, a hash or a
+ * question mark — goes into the address as a slug: `[Launch: plan](launch-plan.md)`.
+ * A document at such an address is still found: the search by name compares slugs
+ * as well.
+ */
+export function docHref(title: string): string {
+	const plain = `${title.trim().replace(/ /g, '%20')}.md`
+	if (docName(plain)) return plain
+	const s = slug(title)
+	// A name made of punctuation alone has nothing to address it by: its slug is
+	// empty, and `.md` is not a name. We leave it as it is, and the sheet will say
+	// honestly that there is no document at such a link.
+	return s ? `${s}.md` : plain
+}
+
+/** The body of a window sheet: one link to a document, and nothing else. */
+export const docBody = (title: string) => `[${title}](${docHref(title)})`
 
 /**
  * Where an internal link leads.

@@ -45,7 +45,24 @@ export function panelSlots(s: Sel): string[] {
 	// "a notch bigger", not "exactly 18". Duplicate is in sight rather than in "…",
 	// because a sheet has no "…": it never has a branch or children to hide in one.
 	if (s.kind === 'sticky') {
-		return ['edit', '|', 'size-', 'size', 'size+', '|', 'fold:color', 'narrower', 'wider', '|', 'dup', 'del']
+		// The "Document" fold stands next to editing: both are about what is ON the
+		// paper, not about the paper itself. In it a sheet is made a window into a
+		// library document, and there it is unlinked again (docs/plan-sticky-md.md).
+		return [
+			'edit',
+			'fold:doc',
+			'|',
+			'size-',
+			'size',
+			'size+',
+			'|',
+			'fold:color',
+			'narrower',
+			'wider',
+			'|',
+			'dup',
+			'del',
+		]
 	}
 
 	const flow = s.kind === 'flow'
