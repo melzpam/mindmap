@@ -1,14 +1,14 @@
 /*
- * Оформление построено на семантических ролях, а не на конкретных цветах.
- * Правило простое: ниже не должно быть ни одного hex — только var(--role).
- * Тогда смена шкуры это замена одной таблицы, а не вычёсывание значений
- * по всему файлу.
+ * The styling is built on semantic roles rather than on particular colours.
+ * The rule is simple: there must not be a single hex below — only var(--role).
+ * Then changing the skin is replacing one table rather than combing values out
+ * across the whole file.
  *
- * Роли, пороги контраста, токены штриха и шаг сетки взяты из системы
- * diagram-design; разбор — в docs/diagram-types.md.
+ * The roles, the contrast thresholds, the stroke tokens and the grid step are
+ * taken from the diagram-design system; the analysis is in docs/diagram-types.md.
  */
 
-/* ── токены ────────────────────────────────────────────────────────────── */
+/* ── tokens ────────────────────────────────────────────────────────────── */
 
 .skin-dark {
 	--paper: #2d3142;
@@ -22,7 +22,7 @@
 	--accent-tint: rgb(240 138 89 / 0.1);
 	--link: #739fdf;
 
-	/* Производные. Правило инверсии: те же прозрачности, RGB наоборот. */
+	/* Derived. The inversion rule: the same alphas, the RGB the other way round. */
 	--fill-node: rgb(245 245 245 / 0.05);
 	--fill-hover: rgb(245 245 245 / 0.09);
 	--dots: rgb(245 245 245 / 0.1);
@@ -46,16 +46,16 @@
 }
 
 :root {
-	/* Стикер. Бумагу и чернила кладёт `view` переменными из палитры
-	   (`--sfill`, `--sink`): пару «бумага ↔ чернила» считает палитра,
-	   она же её и проверяет. Здесь только выведенное из бумаги, а потому
-	   общее для обеих шкур: линия тени под листком и подложка ограды кода
-	   внутри него. Тень ложится на холст, но чёрным по обоим: на светлом
-	   она серая, на тёмном глуше — и там, и там читается как край. */
+	/* A sticky. The paper and the ink are put in by `view` as variables from the
+	   palette (`--sfill`, `--sink`): the "paper ↔ ink" pair is computed by the
+	   palette, which also checks it. Here is only what follows from the paper and
+	   is therefore common to both skins: the shadow line under the sheet and the
+	   backing of a code fence inside it. The shadow falls on the canvas, but black
+	   on both: on light it is grey, on dark duller — an edge reads either way. */
 	--sticky-shade: rgb(0 0 0 / 0.3);
 	--sticky-code: rgb(0 0 0 / 0.22);
 
-	/* Шаг 4 — жёсткое правило системы: каждый размер и зазор кратен четырём. */
+	/* A step of 4 is a hard rule of the system: every size and gap divides by four. */
 	--stroke-thin: 0.8px;
 	--stroke-default: 1px;
 	--stroke-strong: 1.2px;
@@ -64,9 +64,9 @@
 	--radius-lg: 8px;
 	--grid: 4px;
 
-	/* Три семейства, не больше. Веб-шрифты не подключаются: приложение
-	   работает без сети, поэтому каждый стек заканчивается системным
-	   начертанием, а установленные Geist и Instrument Serif подхватятся сами. */
+	/* Three families, no more. No web fonts are loaded: the application works
+	   without a network, so every stack ends with a system typeface, while installed
+	   Geist and Instrument Serif are picked up by themselves. */
 	--font-title: "Instrument Serif", "Noto Serif", Georgia, serif;
 	--font-sans: "Geist", ui-sans-serif, -apple-system, system-ui, sans-serif;
 	--font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -90,15 +90,15 @@ body {
 	overflow: hidden;
 	background: var(--paper);
 	color: var(--ink);
-	/* Ширина боковых панелей: холст живёт между ними, панели их и выставляют. */
+	/* The side panels' width: the canvas lives between them, and they set it. */
 	--lib: 0px;
 	--pane: 0px;
-	/* Ширина рельса. В отличие от панелей он не двигает холст, а лежит поверх,
-	   но левый нижний угол под ним занят — и миникарта это знает. */
+	/* The rail's width. Unlike the panels it does not move the canvas but lies on
+	   top, yet the lower left corner under it is taken — and the minimap knows it. */
 	--rail: 38px;
 }
 
-/* ── холст ─────────────────────────────────────────────────────────────── */
+/* ── the canvas ────────────────────────────────────────────────────────── */
 
 .mm-host {
 	position: absolute;
@@ -108,13 +108,13 @@ body {
 	overflow: hidden;
 	background-image: radial-gradient(var(--dots) 1px, transparent 1px);
 	background-position: 0 0;
-	/* Жесты холст разбирает сам, браузеру их отдавать нельзя: иначе щипок
-	   масштабировал бы страницу, а протяжка прокручивала её. */
+	/* The canvas parses the gestures itself, they must not be given to the browser:
+	   otherwise a pinch would zoom the page and a drag would scroll it. */
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
-	/* Долгое нажатие у нас значит «добавить к выделению», а не «выделить
-	   текст и показать меню», которое iOS предлагает по умолчанию. */
+	/* A long press means "add to the selection" for us, not "select the text and
+	   show the menu" that iOS offers by default. */
 	-webkit-touch-callout: none;
 }
 
@@ -132,10 +132,10 @@ body {
 	top: 0;
 	left: 0;
 	transform-origin: 0 0;
-	/* `will-change: transform` здесь было и ухудшало картинку: слой с ним
-	   растрируется раз и дальше растягивается, так что на приближении граница
-	   в пиксель размазывалась в шесть. Теперь его ставит и снимает вид —
-	   только на время, пока масштаб меняется. */
+	/* `will-change: transform` used to be here and made the picture worse: a layer
+	   with it is rasterised once and then stretched, so on zooming in a one-pixel
+	   border smeared into six. Now the view sets and removes it — only while the
+	   scale is changing. */
 }
 
 .mm-edges {
@@ -156,20 +156,20 @@ body {
 	height: 0;
 }
 
-/* ── заголовок схемы ───────────────────────────────────────────────────── */
+/* ── a diagram's heading ───────────────────────────────────────────────── */
 
-/* Лежит в мировых координатах, но размер держит экранный: на общем плане
-   подпись нужна читаемой как раз тогда, когда схема ужалась до штрихов. */
+/* It lies in world coordinates but keeps a screen size: in the wide view the
+   caption needs to be readable exactly when the diagram is squeezed to strokes. */
 .mm-title {
 	position: absolute;
 	top: 0;
 	left: 0;
-	/* Привязка — левый ВЕРХНИЙ угол, а вверх подпись поднимает `translateY(-100%)`
-	   внутри масштаба (см. `scaleTitles`). Привязка за нижний угол выглядит
-	   тем же самым и работает при масштабе 1, но этот угол лежит на высоту
-	   подписи ниже точки привязки — и лежит в МИРОВЫХ пикселях, которые растут
-	   вместе с зумом. При четырёхкратном приближении подпись уезжала на схему
-	   на семьдесят пикселей. */
+/* The anchor is the TOP left corner, and the caption is lifted by
+   `translateY(-100%)` inside the scale (see `scaleTitles`). An anchor at the
+   bottom corner looks like the same thing and works at scale 1, but that corner
+   lies the caption's height below the anchor point — and lies in WORLD pixels,
+   which grow together with the zoom. At a fourfold zoom the caption moved onto
+   the diagram by seventy pixels. */
 	transform-origin: 0 0;
 	width: max-content;
 	padding: 2px 6px;
@@ -188,7 +188,7 @@ body {
 	}
 }
 
-/* Правка имени на месте: поле занимает место подписи и выглядит как она. */
+/* Renaming in place: the field takes the caption's place and looks like it. */
 .mm-title input {
 	width: 12em;
 	padding: 0;
@@ -200,7 +200,7 @@ body {
 	outline: none;
 }
 
-/* ── связи ─────────────────────────────────────────────────────────────── */
+/* ── edges ─────────────────────────────────────────────────────────────── */
 
 .mm-edge {
 	fill: none;
@@ -209,10 +209,10 @@ body {
 	stroke-linecap: round;
 }
 
-/* Дуга по внутренней ссылке. Нарочно не похожа на связь: связь — это
-   структура, а дуга лишь показывает, куда ведёт ссылка в тексте. Поэтому
-   точками, тоньше и бледнее. Нажатия не ловит: по ссылке щёлкают в самом
-   тексте узла, и перехватывать клик линией значило бы отнимать его у холста. */
+/* An arc of an internal link. Deliberately unlike an edge: an edge is structure,
+   while an arc only shows where a link in the text leads. So it is dotted, thinner
+   and paler. It catches no presses: a link is clicked in the node's own text, and
+   intercepting the click with a line would mean taking it from the canvas. */
 .mm-xlink {
 	fill: none;
 	stroke: var(--soft);
@@ -231,8 +231,8 @@ body {
 	stroke-width: calc(var(--stroke-strong) * 2);
 }
 
-/* Разрыв на пересечении: штрих бумагой поперёк нижней линии. Он рисуется
-   перед своей связью, поэтому режет только то, что лежит под ней. */
+/* A break at a crossing: a stroke of paper across the lower line. It is drawn
+   before its own edge, so it cuts only what lies under it. */
 .mm-break {
 	fill: none;
 	stroke: var(--paper);
@@ -250,8 +250,8 @@ body {
 	stroke: none;
 }
 
-/* Широкая прозрачная копия ребра: попадание ловит браузер, считать
-   расстояние до кривой вручную не приходится. */
+/* A wide transparent copy of an edge: the browser catches the hit, and there is no
+   need to compute the distance to a curve by hand. */
 .mm-edge-hit {
 	fill: none;
 	stroke: transparent;
@@ -273,9 +273,9 @@ body {
 	stroke-dasharray: 6 5;
 }
 
-/* Направляющая живёт доли секунды и не должна спорить со схемой: тонкая
-   линия акцентом. Толщина не зависит от масштаба — это подсказка экрана,
-   а не часть рисунка. */
+/* A guide lives for a fraction of a second and must not argue with the diagram: a
+   thin line in the accent colour. The thickness does not depend on the scale — this
+   is a hint of the screen, not part of the drawing. */
 .mm-guide {
 	fill: none;
 	stroke: var(--accent);
@@ -285,8 +285,8 @@ body {
 	pointer-events: none;
 }
 
-/* Метка равного интервала. Сплошная и короткая — ровно тот зазор, который
-   меряет: пунктир через весь холст значил бы «выровнено», а не «столько же». */
+/* An equal-interval label. Solid and short — exactly the gap it measures: a dashed
+   line across the whole canvas would mean "aligned", not "the same amount". */
 .mm-space {
 	fill: none;
 	stroke: var(--accent);
@@ -326,7 +326,7 @@ body {
 	user-select: text;
 }
 
-/* ── узлы ──────────────────────────────────────────────────────────────── */
+/* ── nodes ─────────────────────────────────────────────────────────────── */
 
 .mm-node {
 	position: absolute;
@@ -335,8 +335,8 @@ body {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	/* Абсолютный блок внутри контейнера нулевой ширины схлопнулся бы
-	   в минимум, поэтому ширину считает max-content. */
+	/* An absolute block inside a container of zero width would collapse to the
+	   minimum, so the width is computed by max-content. */
 	width: max-content;
 	max-width: 260px;
 	min-height: 36px;
@@ -355,9 +355,9 @@ body {
 }
 
 /*
- * Наведение описано только там, где есть курсор. На тач-экране :hover
- * залипает: после тапа браузер оставляет его на том, во что попали, и узел
- * так и стоит подсвеченным, пока не ткнёшь в другой.
+ * Hover is described only where there is a cursor. On a touch screen :hover
+ * sticks: after a tap the browser leaves it on whatever was hit, and the node
+ * stands highlighted until you poke another one.
  */
 @media (hover: hover) {
 	.mm-node:hover {
@@ -366,22 +366,22 @@ body {
 	}
 }
 
-/* Найденное поиском: тот же контур, что у выделения, но синий. Текущее
-   совпадение вдобавок выделено, и акцент ложится поверх. */
+/* A search hit: the same outline as the selection, but blue. The current match is
+   also selected, and the accent lies on top. */
 .mm-node.found {
 	border-color: var(--link);
 	outline: var(--stroke-strong) solid var(--link);
 	outline-offset: 2px;
 }
 
-/* Выделение контуром: он не входит в размер блока и не сдвигает раскладку. */
+/* Selection by outline: it is not in the block's size and shifts no layout. */
 .mm-node.selected {
 	border-color: var(--accent);
 	outline: var(--stroke-strong) solid var(--accent);
 	outline-offset: 2px;
 }
 
-/* В правке текст снова обычный: его выделяют, в него ставят курсор пальцем. */
+/* While editing the text is ordinary again: it is selected, a caret is put in it. */
 .mm-node[contenteditable="true"] {
 	cursor: text;
 	user-select: text;
@@ -393,8 +393,8 @@ body {
 	pointer-events: none;
 }
 
-/* Картинка внутри узла: `![](url)`. Потолок по размеру обязателен — иначе
-   одна фотография растянет схему на экран и утащит за собой раскладку. */
+/* An image inside a node: `![](url)`. A size ceiling is a must — otherwise one
+   photograph stretches the diagram across the screen and drags the layout along. */
 .mm-img {
 	display: block;
 	max-width: 220px;
@@ -410,8 +410,8 @@ body {
 	font: 400 0.92em var(--font-mono);
 }
 
-/* Формы. clip-path срезает рамку, поэтому у таких фигур контур не рисуется —
-   роль обводки берёт на себя более плотная заливка. */
+/* The shapes. clip-path cuts the border off, so such figures get no outline —
+   the stroke's role is taken over by a denser fill. */
 .mm-node[data-shape="rect"] {
 	border-radius: var(--radius-sm);
 }
@@ -446,7 +446,7 @@ body {
 	background: var(--fill-hover);
 }
 
-/* Корень карты — единственный фокальный элемент, поэтому акцент. */
+/* A map's root is the only focal element, hence the accent. */
 .mm-node[data-kind="mindmap"][data-depth="0"] {
 	background: var(--accent-tint);
 	border-color: var(--accent);
@@ -457,9 +457,9 @@ body {
 	font-weight: 600;
 }
 
-/* Полоса Ганта: ширину задаёт длительность, поэтому её выставляет раскладка
-   инлайном. Снимаем потолок в 260px и запрещаем тексту растягивать блок,
-   но саму ширину не трогаем — !important здесь перебил бы раскладку. */
+/* A Gantt bar: the width is set by the duration, so the layout sets it inline. We
+   remove the 260px ceiling and forbid the text to stretch the block, but we do not
+   touch the width itself — !important here would override the layout. */
 .mm-node[data-kind="gantt"] {
 	max-width: none;
 	min-width: 0;
@@ -471,7 +471,7 @@ body {
 	font-weight: 500;
 }
 
-/* Явно заданный цвет перекрывает всё: это выбор автора схемы. */
+/* An explicitly set colour overrides everything: this is the author's choice. */
 .mm-node[data-color] {
 	background: var(--nfill) !important;
 	border-color: var(--nstroke) !important;
@@ -483,12 +483,12 @@ body {
 	border: none !important;
 }
 
-/* Свёрнутая ветка: точка-признак, что внутри что-то есть. */
-/* ── кружок сворачивания ───────────────────────────────────────────────── */
+/* A folded branch: a dot as a sign that there is something inside. */
+/* ── the fold circle ───────────────────────────────────────────────────── */
 
-/* Вне потока: размер узла меряется по DOM, и кружок в потоке раздвигал бы
-   сам узел. Обводка бумагой — чтобы кружок читался поверх связи, которая
-   из этого же места и выходит. */
+/* Out of flow: a node's size is measured by the DOM, and a circle in the flow would
+   push the node itself apart. An outline in paper — so the circle reads above the
+   edge that leaves from this very place. */
 .mm-fold {
 	position: absolute;
 	display: grid;
@@ -506,9 +506,9 @@ body {
 	user-select: none;
 }
 
-/* Смещение −5, а не −7: при кружке в 14 пикселей девять остаются внутри
-   прямоугольника узла, поэтому курсор, наехавший на кружок, ещё держит
-   `:hover` узла — и кружок не исчезает из-под курсора. */
+/* An offset of −5 rather than −7: with a circle of 14 pixels, nine stay inside the
+   node's rectangle, so a cursor that has moved onto the circle still holds the
+   node's `:hover` — and the circle does not vanish from under the cursor. */
 .mm-fold[data-side="r"] {
 	right: -5px;
 	top: 50%;
@@ -533,17 +533,17 @@ body {
 	transform: translateX(-50%);
 }
 
-/* Свёрнутую ветку видно всегда: это состояние схемы, а не подсказка.
-   Число — сколько узлов развернётся. */
+/* A folded branch is always visible: this is the diagram's state, not a hint.
+   The number is how many nodes will unfold. */
 .mm-node.mm-collapsed .mm-fold {
 	border-color: var(--accent);
 	background: var(--accent);
 	color: var(--paper);
 }
 
-/* Развёрнутую — только под курсором и у выделенного: иначе у каждой ветки
-   висит кружок, которым пользуются раз в сеанс. Пальцем наведения нет,
-   поэтому там кружок виден всегда — правило живёт внутри `hover: hover`. */
+/* An unfolded one — only under the cursor and on a selected node: otherwise every
+   branch has a circle hanging on it that is used once a session. With a finger
+   there is no hover, so there it is always visible — the rule lives in `hover: hover`. */
 @media (hover: hover) {
 	.mm-node:not(.mm-collapsed) .mm-fold {
 		opacity: 0;
@@ -557,9 +557,9 @@ body {
 	}
 }
 
-/* Пальцу цель крупнее самой метки — тот же приём, что у точек на краю узла:
-   прозрачный ::after на 10 пикселей наружу даёт 34 вместо 14. Он абсолютный
-   и потому не становится элементом сетки — иначе сдвинул бы число вбок. */
+/* A finger's target is larger than the mark itself — the same trick as with the
+   points on a node's edge: a transparent ::after 10 pixels outwards gives 34
+   instead of 14. Absolute, so it is no grid item — or it would shift the number. */
 @media (pointer: coarse) {
 	.mm-fold::after {
 		content: "";
@@ -569,14 +569,14 @@ body {
 	}
 }
 
-/* В правке кружка нет: он оказался бы внутри правимого содержимого.
-   Селектор по наличию атрибута, а не по `="true"`: правка ставит
-   `contenteditable="plaintext-only"`, и сравнение со строкой не сработало бы. */
+/* While editing there is no circle: it would end up inside the editable content.
+   The selector is by the attribute's presence rather than by `="true"`: editing
+   sets `contenteditable="plaintext-only"`, and a comparison with the string fails. */
 .mm-node[contenteditable] .mm-fold {
 	display: none;
 }
 
-/* ── оформление «ветки»: текст без рамок, цвет по ветви ────────────────── */
+/* ── the "branch" skin: text without frames, colour by branch ──────────── */
 
 .mm-host.theme-branch .mm-node[data-kind="mindmap"] {
 	background: none;
@@ -608,7 +608,7 @@ body {
 	outline: var(--stroke-strong) solid var(--accent);
 }
 
-/* ── украшения: линии жизни, полосы секций, шкала ──────────────────────── */
+/* ── decorations: lifelines, section bands, the scale ──────────────────── */
 
 .mm-d-line {
 	stroke: var(--soft);
@@ -638,14 +638,14 @@ body {
 	font: 500 11px var(--font-sans);
 }
 
-/* Оси и подписи строк — технический регистр, поэтому моноширинный. */
+/* The axes and the row labels are a technical register, hence monospace. */
 .mm-d-text.dim {
 	fill: var(--soft);
 	font: 400 9px var(--font-mono);
 	letter-spacing: 0.06em;
 }
 
-/* ── перетаскивание ────────────────────────────────────────────────────── */
+/* ── dragging ──────────────────────────────────────────────────────────── */
 
 .mm-ghost {
 	position: absolute;
@@ -691,11 +691,11 @@ body {
 	outline: calc(var(--stroke-strong) * 2) solid var(--accent-tint);
 }
 
-/* Знак, а не просто точка. Дел у неё два — клик добавляет узел (в карте
-   ребёнка, в схеме шаг с той стороны, с которой нажали), протяжка в схеме
-   ведёт связь, — и по голой точке не угадать ни одного; «плюс» называет
-   главное. Размер взят у кружка свёртки: стоя рядом с ним (вынос считает
-   `positionHandles`), они читаются парой кнопок, а не одним пятном. */
+/* A sign rather than just a dot. It has two jobs — a click adds a node (on a map a
+   child, on a diagram a step on the side that was pressed), a drag on a diagram
+   draws an edge — and a bare dot gives away neither; the "plus" names the main one.
+   The size is taken from the fold circle: standing beside it (the offset is computed
+   by `positionHandles`), they read as a pair of buttons rather than as one blob. */
 .mm-handle {
 	position: absolute;
 	top: 0;
@@ -714,15 +714,15 @@ body {
 	user-select: none;
 }
 
-/* Знак — в `::before`, потому что `::after` занят площадью нажатия. Она
-   абсолютная и потому не становится вторым элементом сетки — иначе сдвинула
-   бы «плюс» вбок; тот же приём, что у кружка свёртки с его числом. */
+/* The sign is in `::before`, because `::after` is taken by the press area. That is
+   absolute and so does not become a second grid item — otherwise it would shift the
+   "plus" sideways; the same trick as with the fold circle and its number. */
 .mm-handle::before {
 	content: "+";
 }
 
-/* Площадь нажатия больше самого знака: попасть мышью в 14 пикселей трудно.
-   Двадцать четыре — ровно столько же, сколько было у десятипиксельной точки. */
+/* The press area is larger than the sign itself: hitting 14 pixels with a mouse is
+   hard. Twenty-four is exactly as much as the ten-pixel dot used to have. */
 .mm-handle::after {
 	content: "";
 	position: absolute;
@@ -736,12 +736,12 @@ body {
 	}
 }
 
-/* Угловые ручки размера у листка. Не «плюс», а именно пустой кружок: «плюс»
-   занят созданием соседа по серединам сторон, и две разные кнопки на одном
-   листе обязаны выглядеть по-разному. Белый в обводке — тот же приём, что
-   у точки изгиба: кружок виден и на тёмной бумаге, и на светлой. Размер
-   меньше «плюса», потому что целятся в угол, а не в знак; попасть в него
-   помогает площадь нажатия, а не сам кружок (разбор, раздел 8). */
+/* The corner size handles of a sticky. Not a "plus" but exactly an empty circle:
+   the "plus" is busy creating a neighbour at the sides' middles, and two different
+   buttons on one sheet must look different. White in an outline — the same trick as
+   with a bend point: the circle is visible on dark paper and on light. The size is
+   smaller than the "plus", because the aim is a corner rather than a sign; hitting
+   it is helped by the press area, not by the circle itself (analysis, section 8). */
 .mm-grip {
 	position: absolute;
 	top: 0;
@@ -754,8 +754,8 @@ body {
 	transform-origin: 50% 50%;
 }
 
-/* Курсор называет ось, по которой угол повезут: иначе угловая ручка
-   неотличима от «взять и перенести». */
+/* The cursor names the axis the corner will be carried along: otherwise a corner
+   handle is indistinguishable from "take it and move it". */
 .mm-grip[data-corner="tl"],
 .mm-grip[data-corner="br"] {
 	cursor: nwse-resize;
@@ -773,22 +773,22 @@ body {
 	border-radius: 50%;
 }
 
-/* Лист, которого ещё нет: предпросмотр соседа при наведении на «плюс».
-   Это `.mm-node[data-kind="sticky"]` со всеми его стилями, и добавить к ним
-   нужно ровно два свойства. Нажатия он не ловит: под ним пусто, и клик
-   обязан доставать до холста. Тени нет — она у листка означает «лежит
-   сверху», а этот ещё не лежит нигде; по ней только и отличишь его от
-   настоящего, и это единственное отличие, которое мы себе позволили. */
+/* A sheet that is not there yet: a preview of the neighbour on hover over the
+   "plus". This is `.mm-node[data-kind="sticky"]` with all its styles, and exactly
+   two properties have to be added to them. It catches no presses: there is nothing
+   under it, and the click must reach the canvas. There is no shadow — on a sticky it
+   means "lies on top", and this one lies nowhere yet; it is the only thing that
+   tells it from a real one, and the only difference we allowed ourselves. */
 .mm-node.mm-sheet[data-kind="sticky"] {
 	pointer-events: none;
 	box-shadow: none;
 }
 
-/* ── точки изгиба связи ────────────────────────────────────────────────── */
+/* ── an edge's bend points ─────────────────────────────────────────────── */
 
-/* Своя точка маршрута — белый кружок в обводке цвета связи; её хорошо видно
-   на самой линии. Серединная — та же точка, но бледная: она ещё не существует
-   и появится только от протяжки. */
+/* A point of its own route — a white circle outlined in the edge's colour; it is
+   clearly visible on the line itself. A middle one is the same point but pale: it
+   does not exist yet and will appear only from a drag. */
 .mm-bend {
 	position: absolute;
 	top: 0;
@@ -810,7 +810,7 @@ body {
 	opacity: 0.75;
 }
 
-/* Площадь нажатия больше самой точки — ровно как у точек на краю узла. */
+/* The press area is larger than the point itself — as with a node's edge points. */
 .mm-bend::after {
 	content: "";
 	position: absolute;
@@ -829,7 +829,7 @@ body {
 	}
 }
 
-/* ── панели ────────────────────────────────────────────────────────────── */
+/* ── the panels ────────────────────────────────────────────────────────── */
 
 .bar,
 .hint,
@@ -847,18 +847,18 @@ body {
 	gap: var(--grid);
 	align-items: center;
 	padding: 6px 8px;
-	/* Холст идёт под чёлку и скруглённые углы, панели — нет. */
+	/* The canvas goes under the notch and the rounded corners, the panels do not. */
 	top: calc(12px + env(safe-area-inset-top, 0px));
 	left: calc(12px + var(--lib) + env(safe-area-inset-left, 0px));
-	/* Кнопок больше, чем влезает в экран планшета, не говоря о телефоне.
-	   Панель упирается в край и прокручивается вбок. */
+	/* There are more buttons than fit a tablet's screen, let alone a phone's. The
+	   panel butts into the edge and scrolls sideways. */
 	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
 	overflow-x: auto;
 	scrollbar-width: none;
 }
 
-/* Внутри прокручиваемой строки ничто не сжимается: кнопка, ужатая до
-   половины, остаётся кнопкой только на вид — подпись в ней переносится. */
+/* Inside a scrolling row nothing shrinks: a button squeezed to half stays a button
+   only in appearance — the label inside it wraps. */
 .bar > *,
 .ctx > *,
 .rail > * {
@@ -899,7 +899,7 @@ body {
 	background: var(--accent-tint);
 }
 
-/* Галочка у кнопки, которая раскрывает меню, а не делает дело сразу. */
+/* A tick on a button that opens a menu rather than doing the deed at once. */
 .bar .caret {
 	margin-left: 2px;
 	color: var(--soft);
@@ -923,7 +923,7 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
-/* Кнопка со значком вместо подписи: бутерброд. */
+/* A button with a mark instead of a label: the hamburger. */
 .bar button.icon {
 	display: grid;
 	place-items: center;
@@ -942,10 +942,10 @@ body {
 	stroke-linecap: round;
 }
 
-/* ── рельс: что положить на холст ──────────────────────────────────────── */
+/* ── the rail: what to put on the canvas ───────────────────────────────── */
 
-/* Стоит слева под панелью: это первая колонка интерфейса, и уезжает она
-   вместе с панелью, когда библиотека забирает себе левый край. */
+/* It stands on the left under the panel: this is the interface's first column, and
+   it moves together with the panel when the library takes the left edge. */
 .rail {
 	display: flex;
 	flex-direction: column;
@@ -954,8 +954,8 @@ body {
 	padding: 5px 4px;
 	top: calc(58px + env(safe-area-inset-top, 0px));
 	left: calc(12px + var(--lib) + env(safe-area-inset-left, 0px));
-	/* Низкое окно короче рельса: он упирается в край экрана и прокручивается,
-	   как и верхняя панель, — а не уезжает под нижнюю кромку. */
+	/* A low window is shorter than the rail: it butts into the screen's edge and
+	   scrolls, as the top panel does — rather than running under the bottom edge. */
 	max-height: calc(100dvh - 82px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 	overflow-y: auto;
 	scrollbar-width: none;
@@ -999,7 +999,7 @@ body {
 	background: var(--rule-solid);
 }
 
-/* Пальцу нужна цель крупнее; ширину рельса знает миникарта. */
+/* A finger needs a larger target; the rail's width is known to the minimap. */
 @media (pointer: coarse) {
 	#app {
 		--rail: 48px;
@@ -1016,7 +1016,7 @@ body {
 	}
 }
 
-/* ── панель выделенного узла ───────────────────────────────────────────── */
+/* ── the selected node's panel ─────────────────────────────────────────── */
 
 .ctx {
 	z-index: 20;
@@ -1024,10 +1024,10 @@ body {
 	gap: 3px;
 	align-items: center;
 	padding: 4px 5px;
-	/* Шире холста панель быть не может: место ей выбирают от края холста,
-	   и панель, которая туда не влезает, упиралась бы в левый край и свисала
-	   поверх открытого редактора markdown — там ей делать нечего. Кнопок
-	   больше, чем влезает, — строка прокручивается, как у верхней панели. */
+	/* The panel cannot be wider than the canvas: its place is chosen from the
+	   canvas's edge, and a panel that does not fit there would butt into the left
+	   edge and hang over the open markdown editor — where it has no business. There
+	   are more buttons than fit, so the row scrolls, as the top panel's does. */
 	max-width: calc(100vw - var(--lib) - var(--pane) - 16px);
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -1079,7 +1079,7 @@ body {
 	}
 }
 
-/* Свёртка цвета в панели: кнопка показывает нынешний цвет узла. */
+/* The colour fold in the panel: the button shows the node's current colour. */
 .ctx .swatch {
 	width: 18px;
 	height: 18px;
@@ -1091,12 +1091,12 @@ body {
 	background: var(--sw-fill, var(--fill-node));
 }
 
-/* ── поиск ─────────────────────────────────────────────────────────────── */
+/* ── search ────────────────────────────────────────────────────────────── */
 
 .find {
 	position: absolute;
 	top: calc(12px + env(safe-area-inset-top, 0px));
-	/* Центр холста, а не окна: панели по бокам забирают своё. */
+	/* The canvas's centre, not the window's: the panels at the sides take theirs. */
 	left: calc(var(--lib) + (100vw - var(--lib) - var(--pane)) / 2);
 	z-index: 20;
 	display: none;
@@ -1167,16 +1167,16 @@ body {
 	}
 }
 
-/* ── миникарта ─────────────────────────────────────────────────────────── */
+/* ── the minimap ───────────────────────────────────────────────────────── */
 
-/* Окошко лежит в левом нижнем углу холста: справа внизу уже живёт подсказка.
-   Размер задаёт view.ts — по нему же идёт пересчёт мира в окошко, и двух
-   источников у этого числа быть не должно. */
+/* The window lies in the canvas's lower left corner: the lower right already
+   houses the hint. The size is set by view.ts — the world is recomputed into the
+   window by the same number, and it must not have two sources. */
 .mm-mini {
 	position: absolute;
 	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-	/* Правее рельса: в низком окне он достаёт до самого низа, и окошко под ним
-	   оказалось бы наполовину закрыто. */
+	/* To the right of the rail: in a low window it reaches the very bottom, and the
+	   window under it would be half covered. */
 	left: calc(12px + var(--rail) + 6px);
 	z-index: 9;
 	display: none;
@@ -1191,8 +1191,8 @@ body {
 	display: block;
 }
 
-/* На телефоне окошка нет вовсе: там дорог каждый пиксель, а панорама
-   пальцем и так дешёвая. */
+/* On a phone there is no window at all: every pixel is dear there, and panning
+   with a finger is cheap anyway. */
 @media (max-width: 760px) {
 	.mm-mini.on {
 		display: none;
@@ -1205,9 +1205,9 @@ body {
 	height: 100%;
 }
 
-/* Схема в окошке ориентирует, а смысл несёт рамка. Поэтому схема бледная —
-   это тот случай, для которого в контракте и сделана оговорка про
-   декоративное, — а рамка в полный тон. */
+/* The diagram in the window orients, while the frame carries the meaning. Hence
+   the diagram is pale — this is the case the contract's proviso about the
+   decorative was made for — and the frame is at full strength. */
 .mm-mini-block {
 	fill: var(--muted);
 	fill-opacity: 0.55;
@@ -1223,17 +1223,17 @@ body {
 	pointer-events: none;
 }
 
-/* ── подсказка ─────────────────────────────────────────────────────────── */
+/* ── the hint ──────────────────────────────────────────────────────────── */
 
 .hint {
-	/* Угол холста, а не окна. Панели — дети `#app`, то есть лежат во всю
-	   ширину окна, и про сузившийся холст каждая узнаёт сама. Без `--pane`
-	   подсказка при открытом редакторе уходила под него целиком, а не краем:
-	   на окне 1024 стояла на 722–1012 при холсте, кончающемся на 604. */
+	/* The canvas's corner, not the window's. The panels are children of `#app`, that
+	   is they lie across the window's whole width, and each learns about the narrowed
+	   canvas by itself. Without `--pane` the hint went entirely under the open editor
+	   rather than by an edge: on a window of 1024 it stood at 722–1012 with the canvas ending at 604. */
 	right: calc(12px + var(--pane) + env(safe-area-inset-right, 0px));
 	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-	/* Холст бывает уже самой подсказки — в узком окне с обеими панелями.
-	   Тогда она сжимается по холсту, а не наезжает на библиотеку слева. */
+	/* The canvas is sometimes narrower than the hint itself — in a narrow window with
+	   both panels. Then it shrinks by the canvas instead of riding onto the library. */
 	max-width: min(290px, calc(100vw - var(--lib) - var(--pane) - 24px));
 	padding: 10px 12px;
 	color: var(--soft);
@@ -1241,8 +1241,8 @@ body {
 	line-height: 1.65;
 }
 
-/* Подсказок две: про клавиши и про жесты. Видна всегда ровно одна — какая,
-   решает не ширина экрана, а то, чем в него тычут. */
+/* There are two hints: about the keys and about the gestures. Exactly one is always
+   visible — which, is decided not by the screen's width but by what pokes it. */
 .hint.touch {
 	display: none;
 }
@@ -1266,7 +1266,7 @@ kbd {
 	color: var(--ink);
 }
 
-/* ── библиотека документов ─────────────────────────────────────────────── */
+/* ── the document library ──────────────────────────────────────────────── */
 
 .libpane {
 	position: absolute;
@@ -1342,8 +1342,8 @@ kbd {
 	margin-top: 6px;
 }
 
-/* Строка проекта и строка документа держат один ритм: разница только
-   в раскрывающей стрелке и в весе шрифта. */
+/* A project's row and a document's row keep one rhythm: the difference is only in
+   the unfolding arrow and in the font's weight. */
 .libgroup,
 .libdoc {
 	position: relative;
@@ -1400,8 +1400,8 @@ kbd {
 	font: 400 10px var(--font-mono);
 }
 
-/* Кнопка меню лежит поверх строки справа и появляется, когда до строки
-   есть дело: иначе три точки стоят в каждой строке и спорят с названием. */
+/* The menu button lies over the row on the right and appears when there is business
+   with the row: otherwise three dots stand in every row and argue with the name. */
 .libdots {
 	position: absolute;
 	top: 50%;
@@ -1447,9 +1447,9 @@ kbd {
 	font: 500 11px var(--font-sans);
 }
 
-/* ── выпадающее меню ───────────────────────────────────────────────────── */
+/* ── the dropdown menu ─────────────────────────────────────────────────── */
 
-/* Одно на всё приложение: библиотека, верхняя панель, панель выделения. */
+/* One for the whole application: the library, the top panel, the selection panel. */
 
 .mm-menu {
 	position: fixed;
@@ -1467,8 +1467,8 @@ kbd {
 	display: flex;
 }
 
-/* Окно забирает фокус ради клавиш, но рамкой об этом не сообщает: рамка
-   нужна на строках, а не на коробке. */
+/* The window takes the focus for the keys' sake but does not announce it with a
+   frame: the frame is needed on the rows, not on the box. */
 .mm-menu:focus {
 	outline: none;
 }
@@ -1502,7 +1502,7 @@ kbd {
 	background: var(--accent-tint);
 }
 
-/* Второй путь к той же команде: шорткат или markdown-сокращение. */
+/* A second path to the same command: a shortcut or a markdown abbreviation. */
 .mm-menu-hint {
 	color: var(--soft);
 	font: 400 10px var(--font-mono);
@@ -1524,8 +1524,8 @@ kbd {
 	background: var(--rule-solid);
 }
 
-/* Выбор одного из нескольких рисуется сегментами, а не строками с галочкой:
-   сегмент сам говорит, что вариант ровно один. */
+/* A choice of one out of several is drawn as segments rather than as rows with a
+   tick: a segment itself says that there is exactly one variant. */
 .mm-menu-row {
 	display: flex;
 	gap: 16px;
@@ -1554,7 +1554,7 @@ kbd {
 	color: var(--ink);
 }
 
-/* Палитра значков: формы, цвета, выравнивания — их выбирают глазами. */
+/* A palette of marks: shapes, colours, alignments — they are chosen by eye. */
 .mm-menu-grid {
 	display: grid;
 	grid-template-columns: repeat(var(--cols), 1fr);
@@ -1583,7 +1583,7 @@ kbd {
 	color: var(--ink);
 }
 
-/* Образец цвета: заливка и контур того самого узла. */
+/* A colour sample: the fill and the outline of that very node. */
 .mm-menu-grid button.sw {
 	border: var(--stroke-strong) solid var(--sw-stroke, var(--rule-solid));
 	border-radius: var(--radius-sm);
@@ -1614,7 +1614,7 @@ kbd {
 	}
 }
 
-/* Пальцем навести нельзя, поэтому точки видны всегда. */
+/* There is no hovering with a finger, so the dots are always visible. */
 @media (hover: none) {
 	.libdots {
 		opacity: 1;
@@ -1645,15 +1645,15 @@ kbd {
 	}
 }
 
-/* ── редактор markdown ─────────────────────────────────────────────────── */
+/* ── the markdown editor ───────────────────────────────────────────────── */
 
 .mdpane {
 	position: absolute;
 	top: 0;
 	right: 0;
 	bottom: 0;
-	/* Выше панели узла: на телефоне редактор занимает экран целиком, и
-	   всплывшая поверх него панель закрыла бы собственную кнопку закрытия. */
+	/* Above the node's panel: on a phone the editor takes the whole screen, and a
+	   panel that surfaced over it would cover its own close button. */
 	z-index: 25;
 	display: none;
 	flex-direction: column;
@@ -1742,15 +1742,15 @@ kbd {
 	stroke-width: calc(var(--stroke-strong) * 2);
 }
 
-/* ── палец ─────────────────────────────────────────────────────────────── */
+/* ── a finger ──────────────────────────────────────────────────────────── */
 
 /*
- * Делится не по ширине экрана, а по возможностям: планшет шириной с ноутбук
- * всё равно тачевый, а к планшету бывает подключена мышь. Размер целей задаёт
- * `pointer: coarse` — чем работают; ширину панелей — уже сама ширина.
+ * The divide is not by the screen's width but by the capabilities: a tablet as wide
+ * as a laptop is touch all the same, while a mouse is sometimes plugged into one.
+ * The targets' size is set by `pointer: coarse`; the panels' width, by the width.
  *
- * Палец накрывает примерно 9 мм, курсор — точку. Поэтому цели здесь крупнее
- * не «для красоты»: в 24 пикселя попадают мышью, а пальцем мажут.
+ * A finger covers some 9 mm, a cursor a point. So the targets here are larger not
+ * "for beauty": 24 pixels are hit with a mouse, while a finger misses.
  */
 @media (pointer: coarse) {
 	.bar {
@@ -1783,7 +1783,7 @@ kbd {
 		height: 19px;
 	}
 
-	/* Пальцу ячейки палитры крупнее: в 18 пикселей попадают мышью. */
+	/* For a finger the palette's cells are larger: 18 pixels are hit with a mouse. */
 	.mm-menu-grid button {
 		width: 38px;
 		height: 36px;
@@ -1799,13 +1799,13 @@ kbd {
 		padding: 8px 12px;
 	}
 
-	/* Сам знак прежнего размера — крупнее только то, во что целятся.
-	   Внутрь, к узлу, цель растёт меньше остальных сторон: там стоит кружок
-	   свёртки со своей площадью нажатия, и слой ручек лежит поверх узлов,
-	   то есть всё общее место достаётся «плюсу». С отступом в четыре пикселя
-	   на зуме 1 он забирает у кружка пять: цель кружка кончается в 494,
-	   «плюс» начинает брать с 489, а сам кружок нарисован до 484 — палец,
-	   попавший в видимый кружок, всегда сворачивает ветку. */
+	/* The sign itself keeps its size — larger is only what is aimed at. Inwards,
+	   towards the node, the target grows less than on the other sides: there stands
+	   the fold circle with its own press area, and the handles' layer lies above the
+	   nodes, that is all the common room goes to the "plus". With an offset of four
+	   pixels at zoom 1 it takes five from the circle: the circle's target ends at 494,
+	   the "plus" starts taking from 489, while the circle itself is drawn up to 484 —
+	   so a finger that hit the visible circle always folds the branch. */
 	.mm-handle[data-side="r"]::after {
 		inset: -12px -12px -12px -4px;
 	}
@@ -1822,9 +1822,9 @@ kbd {
 		inset: -12px -12px -4px -12px;
 	}
 
-	/* Угол листка пальцем берут так же наугад, как «плюс»: цель у ручки
-	   размера растёт на столько же. Внутрь, к тексту, меньше: там начинается
-	   правка по тапу, и отбирать у неё место ручке незачем. */
+	/* A sheet's corner is taken with a finger as blindly as the "plus": the size
+	   handle's target grows by the same amount. Inwards, towards the text, less:
+	   editing by a tap begins there, and the handle has no need of its room. */
 	.mm-grip::after {
 		inset: -14px;
 	}
@@ -1837,7 +1837,7 @@ kbd {
 		inset: -6px -14px -14px -14px;
 	}
 
-	/* Связь нарисована линией в пару пикселей; пальцу нужна полоса. */
+	/* An edge is drawn as a line a couple of pixels wide; a finger needs a band. */
 	.mm-edge-hit {
 		stroke-width: 28;
 	}
@@ -1851,17 +1851,17 @@ kbd {
 	}
 }
 
-/* ── узкий экран ───────────────────────────────────────────────────────── */
+/* ── a narrow screen ───────────────────────────────────────────────────── */
 
 @media (max-width: 760px) {
 	.bar {
 		top: calc(8px + env(safe-area-inset-top, 0px));
 		left: calc(8px + env(safe-area-inset-left, 0px));
-		/* Отступы здесь 8, а не 12, поэтому ширину считают заново — но
-		   `--lib` и `--pane` в счёте такие же, как в основном правиле.
-		   Без них панель не знает, что холст сузился: её строка остаётся
-		   во всю ширину окна, прокручивать внутри нечего, а кнопки за
-		   кромкой холста уходят под редактор — не нажать и не достать. */
+		/* The paddings here are 8 rather than 12, so the width is computed anew — but
+		   `--lib` and `--pane` count the same as in the main rule. Without them the
+		   panel does not know the canvas has narrowed: its row stays across the
+		   window's whole width, there is nothing to scroll inside, and the buttons
+		   beyond the canvas's edge go under the editor — neither pressed nor reached. */
 		max-width: calc(100vw - var(--lib) - var(--pane) - 16px);
 	}
 
@@ -1869,8 +1869,8 @@ kbd {
 		display: none;
 	}
 
-	/* Здесь подсказка растянута от края до края холста, поэтому ширину
-	   задают оба края, а не `max-width`; `--lib` и `--pane` нужны обоим. */
+	/* Here the hint is stretched from edge to edge of the canvas, so the width is set
+	   by both edges rather than by `max-width`; `--lib` and `--pane` are needed by both. */
 	.hint {
 		left: calc(8px + var(--lib) + env(safe-area-inset-left, 0px));
 		right: calc(8px + var(--pane) + env(safe-area-inset-right, 0px));
@@ -1878,8 +1878,8 @@ kbd {
 		max-width: none;
 	}
 
-	/* Редактор занимает экран целиком (ширину задаёт --pane), и тянуть его
-	   за край больше некуда. */
+	/* The editor takes the whole screen (the width is set by --pane), and there is
+	   nowhere further to drag it by the edge. */
 	.mdpane-grip {
 		display: none;
 	}
@@ -1907,7 +1907,7 @@ kbd {
 	pointer-events: none;
 }
 
-/* Правый край полосы Ганта тянется: подсказываем курсором. */
+/* The right edge of a Gantt bar can be dragged: we hint with the cursor. */
 .mm-node[data-kind="gantt"]:hover {
 	cursor: grab;
 }
@@ -1918,7 +1918,7 @@ kbd {
 	opacity: 0.3;
 }
 
-/* Ссылка внутри узла кликабельна, хотя остальной текст — нет. */
+/* A link inside a node is clickable, although the rest of the text is not. */
 .mm-text a {
 	color: var(--link);
 	text-decoration: underline;
@@ -1942,7 +1942,7 @@ kbd {
 	border-color: var(--accent);
 }
 
-/* ── узел-галочка ──────────────────────────────────────────────────────── */
+/* ── a checkbox node ───────────────────────────────────────────────────── */
 
 .mm-box {
 	flex: none;
@@ -1960,7 +1960,7 @@ kbd {
 	border-color: var(--accent);
 }
 
-/* Галочка рисуется самой рамкой, без вложенных элементов. */
+/* The tick is drawn by the frame itself, with no nested elements. */
 .mm-box[data-on="1"]::after {
 	content: "";
 	display: block;
@@ -1972,13 +1972,13 @@ kbd {
 	transform: rotate(45deg);
 }
 
-/* Зачёркиваем выполненное: это то, ради чего галочка и нужна. */
+/* We strike out what is done: this is what the tick is there for. */
 .mm-box[data-on="1"] ~ .mm-text {
 	color: var(--soft);
 	text-decoration: line-through;
 }
 
-/* Многострочный узел: строки идут влево, а не по центру. */
+/* A multi-line node: the lines go to the left rather than by the centre. */
 .mm-node.mm-multiline {
 	text-align: left;
 	align-items: flex-start;
@@ -1988,7 +1988,7 @@ kbd {
 	max-width: 240px;
 }
 
-/* Рамка выделения живёт в экранных координатах: она не часть схемы. */
+/* The selection frame lives in screen coordinates: it is not part of the diagram. */
 .mm-marquee {
 	position: absolute;
 	top: 0;
@@ -2002,8 +2002,8 @@ kbd {
 
 /* ── ⌘K ────────────────────────────────────────────────────────────────── */
 
-/* Одно поле на команды, документы и узлы. Стоит сверху по середине холста:
-   там его ищут глазами и туда не достаёт ни панель, ни подсказка. */
+/* One field for commands, documents and nodes. It stands at the top in the middle
+   of the canvas: there it is looked for, and neither panel nor hint reaches it. */
 .cmdk {
 	position: absolute;
 	z-index: 50;
@@ -2067,7 +2067,7 @@ kbd {
 	cursor: pointer;
 }
 
-/* Строка под стрелками — одна на весь список, не зависит от мыши. */
+/* The row under the arrows is one for the whole list and ignores the mouse. */
 .cmdk-list button.at {
 	background: var(--fill-hover);
 	color: var(--ink);
@@ -2079,10 +2079,10 @@ kbd {
 	white-space: nowrap;
 }
 
-/* ── заметка блока ─────────────────────────────────────────────────────── */
+/* ── a block's note ────────────────────────────────────────────────────── */
 
-/* Точка у заголовка: весь след заметки на холсте. Размер экранный — она
-   живёт внутри заголовка, который масштаб уже погасил. */
+/* A dot by the heading: the note's whole trace on the canvas. The size is of the
+   screen — it lives inside the heading, whose scale has already been damped. */
 .mm-note-dot {
 	display: inline-block;
 	width: 6px;
@@ -2101,7 +2101,7 @@ kbd {
 	}
 }
 
-/* Само окно стоит в экранных координатах, как меню, и теми же средствами. */
+/* The window itself stands in screen coordinates, like the menu and by the same means. */
 .mm-note {
 	position: fixed;
 	z-index: 30;
@@ -2123,8 +2123,8 @@ kbd {
 	display: block;
 }
 
-/* Тело обрезанного стикера показывается этим же окном, поэтому и блочная
-   разметка здесь должна выглядеть разметкой, а не браузерным умолчанием. */
+/* The body of a cropped sticky is shown by this same window, so the block markup
+   here too must look like markup rather than like a browser default. */
 .mm-note .mm-h {
 	margin: 0 0 4px;
 	color: var(--ink);
@@ -2164,7 +2164,7 @@ kbd {
 	color: var(--ink);
 }
 
-/* Блок кода внутри заметки: он там чаще всего и оказывается. */
+/* A code block inside a note: that is where it most often ends up. */
 .mm-note pre {
 	margin: 0 0 8px;
 	padding: 8px 10px;
@@ -2175,11 +2175,11 @@ kbd {
 	font: 400 11px/1.5 var(--font-mono);
 }
 
-/* ── показ ─────────────────────────────────────────────────────────────── */
+/* ── the presentation ──────────────────────────────────────────────────── */
 
-/* В показе на экране остаётся только документ: панели, рельс, подсказки,
-   миникарта и библиотека уходят целиком. Прятать, а не отодвигать, — потому
-   что слайд это весь экран. */
+/* In the presentation only the document stays on the screen: the panels, the rail,
+   the hints, the minimap and the library leave entirely. Hidden, not moved aside —
+   because a slide is the whole screen. */
 #app.presenting .bar,
 #app.presenting .rail,
 #app.presenting .hint,
@@ -2192,7 +2192,7 @@ kbd {
 	display: none;
 }
 
-/* Номер слайда — единственное, что показ добавляет к экрану. */
+/* The slide's number is the only thing the presentation adds to the screen. */
 .slide-at {
 	position: absolute;
 	right: calc(16px + env(safe-area-inset-right, 0px));
@@ -2210,10 +2210,10 @@ kbd {
 	display: block;
 }
 
-/* ── таблица ───────────────────────────────────────────────────────────── */
+/* ── a table ───────────────────────────────────────────────────────────── */
 
-/* Клетка — это подпись, а не карточка: ни рамки, ни заливки. Сетку рисует
-   раскладка линиями, и вторая рамка вокруг каждой клетки её бы забила. */
+/* A cell is a caption, not a card: neither frame nor fill. The grid is drawn by
+   the layout with lines, and a second frame around every cell would clog it. */
 .mm-node[data-kind="table"] {
 	border-color: transparent;
 	background: none;
@@ -2236,10 +2236,10 @@ kbd {
 	border-color: var(--accent);
 }
 
-/* ── блок кода ─────────────────────────────────────────────────────────── */
+/* ── a code block ──────────────────────────────────────────────────────── */
 
-/* Рамку рисует раскладка, поэтому у самого узла её нет: вторая рамка вокруг
-   текста превратила бы блок в карточку с карточкой внутри. */
+/* The frame is drawn by the layout, so the node itself has none: a second frame
+   around the text would turn the block into a card with a card inside. */
 .mm-node[data-kind="code"] {
 	border-color: transparent;
 	background: none;
@@ -2249,44 +2249,44 @@ kbd {
 .mm-node[data-kind="code"] .mm-text {
 	color: var(--ink);
 	font: 400 12px/1.6 var(--font-mono);
-	/* Переносим длинные строки, а не растим блок вширь: схема рядом
-	   не должна уезжать за экран из-за одной длинной команды. */
+	/* We wrap long lines rather than grow the block sideways: the diagram beside it
+	   must not run off the screen because of one long command. */
 	white-space: pre-wrap;
 }
 
-/* ── стикер ────────────────────────────────────────────────────────────── */
+/* ── a sticky ──────────────────────────────────────────────────────────── */
 
-/* Стикер не карточка схемы, а лист бумаги: заливка сплошная, ширина задана
-   файлом, высота растёт по тексту. Углы прямые, рамки нет: сплошная бумага
-   держит 4,5 против светлого холста и 2,6 против тёмного — край виден
-   и без обводки. Тень — единственная в системе, и она не мягкая: одна
-   линия снизу, как у приподнятого листка. */
+/* A sticky is not a diagram's card but a sheet of paper: the fill is solid, the
+   width is set by the file, the height grows with the text. The corners are square,
+   there is no frame: solid paper holds 4.5 against the light canvas and 2.6 against
+   the dark one — the edge is visible without an outline. The shadow is the only one
+   in the system, and it is not soft: one line below, as under a lifted sheet. */
 .mm-node[data-kind="sticky"] {
-	/* Ширину надо снять и с `max-width`: у обычного узла он держит перенос
-	   на 260 пикселях, и без этого широкий стикер молча обрезался бы до них. */
+	/* The width has to be taken off `max-width` too: on an ordinary node it holds the
+	   wrap at 260 pixels, and without this a wide sticky would be silently cut to them. */
 	width: var(--sw);
 	max-width: var(--sw);
-	/* Высота из файла — нижняя граница, а не точный размер: текст, который
-	   в неё не влез, лист раздвигает. Пустой лист при этом остаётся листом
-	   заданного размера, а не полоской в одну строку. */
+	/* The height from the file is a lower bound rather than an exact size: text that
+	   did not fit pushes the sheet apart. An empty sheet stays a sheet of the given
+	   size, though, rather than a strip one line high. */
 	min-height: var(--sh, 0);
-	/* Текст стикера начинается с левого верхнего угла, а не висит по центру:
-	   это абзац, а не подпись. */
+	/* A sticky's text starts at the top left corner rather than hanging in the middle:
+	   this is a paragraph, not a caption. */
 	align-items: flex-start;
 	justify-content: flex-start;
-	/* Поля — не константа, а доля ширины: 6 %, не меньше 4 и не больше 20.
-	   Число их: `Wjt=.06, Gjt=4, Kjt=20` в их же коде (docs/sticky-whimsical.md,
-	   раздел 10). Смысл доли виден на краях шкалы: лист в 48 пикселей не
-	   съедается полями (4), а лист в 720 не расползается (20, а не 43).
+	/* The padding is not a constant but a share of the width: 6 %, no less than 4
+	   and no more than 20. Their numbers: `Wjt=.06, Gjt=4, Kjt=20` in their own code
+	   (docs/sticky-whimsical.md, section 10). The point of a share shows at the
+	   scale's ends: a sheet of 48 is not eaten by padding (4), one of 720 does not sprawl (20, not 43).
 
-	   Считает это браузер, а не раскладка: поле — функция от ширины, ширина
-	   уже лежит здесь переменной, и `clamp` в CSS — это ровно «не меньше
-	   и не больше». Раскладке тут делать нечего ещё и по порядку: она идёт
-	   ПОСЛЕ замера, а поле входит в замер — лист меряется вместе с ним,
-	   и кегль подбирается по той коробке, что останется тексту.
+	   The browser computes this, not the layout: the padding is a function of the
+	   width, the width already lies here as a variable, and `clamp` in CSS is exactly
+	   "no less and no more". The layout has no business here by order either: it comes
+	   AFTER the measurement, while the padding enters the measurement — the sheet is
+	   measured together with it, and the size is picked by the box left to the text.
 
-	   Доля не округляется: на 240 это 14,4 пикселя, и округлять их значило
-	   бы выдумывать правило, которого у них в коде не видно. */
+	   The share is not rounded: at 240 it is 14.4 pixels, and rounding them would
+	   mean inventing a rule that is not visible in their code. */
 	--sticky-pad: clamp(4px, calc(var(--sw, 240px) * 0.06), 20px);
 	padding: var(--sticky-pad);
 	text-align: left;
@@ -2296,8 +2296,8 @@ kbd {
 	border-radius: 0;
 	box-shadow: 0 2px 0 var(--sticky-shade);
 	color: var(--sink);
-	/* Текст стикера читается абзацем, а не подписью узла. Кегль и интерлиньяж
-	   приходят из метки (`size=`) ступенью шкалы; без неё — прежние 13/1.5. */
+	/* A sticky's text reads as a paragraph rather than as a node's caption. The size
+	   and leading come from the marker (`size=`) as a step of the scale; without it — the former 13/1.5. */
 	font: 400 var(--sfs, 13px)/var(--slh, 1.5) var(--font-sans);
 }
 
@@ -2305,16 +2305,16 @@ kbd {
 	color: var(--sink);
 	display: block;
 	width: 100%;
-	/* Переносы внутри тела расставляет блочная разметка, а не пробелы
-	   в исходнике: с `pre-wrap` каждый разрыв строки шёл бы дважды. */
+	/* The breaks inside the body are placed by the block markup rather than by the
+	   spaces in the source: with `pre-wrap` every line break would go twice. */
 	white-space: normal;
 }
 
-/* Ссылка и код внутри листка берут цвет у бумаги, а не у холста.
-   Померено: `--link` даёт на бумаге 1,4 в светлой шкуре и 1,8 в тёмной —
-   то есть ссылку внутри стикера было бы не прочитать ни там, ни там.
-   Ссылку отличает подчёркивание, оно уже есть; подложку кода — тот же
-   полупрозрачный чёрный, что у ограды, он не зависит от шкуры. */
+/* A link and code inside the sheet take their colour from the paper rather than
+   from the canvas. Measured: `--link` gives 1.4 on paper in the light skin and 1.8
+   in the dark one — that is, a link inside a sticky could not be read in either.
+   A link is told apart by its underline, which is already there; the code's backing,
+   by the same translucent black as the fence's, which does not depend on the skin. */
 .mm-node[data-kind="sticky"] .mm-text a {
 	color: var(--sink);
 }
@@ -2323,9 +2323,9 @@ kbd {
 	background: var(--sticky-code);
 }
 
-/* Заголовок внутри листа отличается от текста весом, а не кеглем: шесть
-   размеров на листке в двести шестьдесят пикселей различить нельзя,
-   а первый уровень от третьего — нужно. */
+/* A heading inside a sheet differs from the text by weight rather than by size: six
+   sizes cannot be told apart on a sheet two hundred and sixty pixels wide, while a
+   first level from a third — must be. */
 .mm-node[data-kind="sticky"] .mm-h {
 	font-weight: 600;
 	margin: 0 0 4px;
@@ -2361,7 +2361,7 @@ kbd {
 	margin: 1px 0;
 }
 
-/* Вложенный список не отбивается сверху: он продолжение своего пункта. */
+/* A nested list is not spaced off above: it is the continuation of its item. */
 .mm-node[data-kind="sticky"] li > ul,
 .mm-node[data-kind="sticky"] li > ol {
 	margin-bottom: 0;
@@ -2371,8 +2371,8 @@ kbd {
 	margin-bottom: 0;
 }
 
-/* Ограда кода внутри листа: моноширинный и своя подложка, иначе код
-   не отличить от текста, а отличать его — весь смысл ограды. */
+/* A code fence inside a sheet: monospace and a backing of its own, otherwise code
+   is not to be told from text — and telling it apart is the fence's whole point. */
 .mm-node[data-kind="sticky"] pre {
 	margin: 0 0 4px;
 	padding: 6px 8px;
@@ -2383,8 +2383,8 @@ kbd {
 	font: 400 11px/1.5 var(--font-mono);
 }
 
-/* Встроенный документ, которого нет. Лист при этом остаётся: ссылка
-   в файле цела, вернут документ — вернётся содержимое. */
+/* An embedded document that is not there. The sheet stays, though: the link in the
+   file is whole, and if the document comes back so will the contents. */
 .mm-node[data-kind="sticky"] .mm-miss {
 	font-style: italic;
 	opacity: 0.7;
@@ -2398,8 +2398,8 @@ kbd {
 	opacity: 0.75;
 }
 
-/* Обрез. Текст уходит под размывку цвета самой бумаги — так видно, что он
-   не кончился, а спрятан, и не нужна ни рамка, ни многоточие. */
+/* The crop. The text goes under a blur of the paper's own colour — so it is seen
+   that it has not ended but is hidden, and neither frame nor ellipsis is needed. */
 .mm-node[data-kind="sticky"] {
 	overflow: hidden;
 }
@@ -2414,8 +2414,8 @@ kbd {
 	bottom: 0;
 	left: 0;
 	display: block;
-	/* Вбок — по полям листка: подпись обязана стоять по той же кромке,
-	   что текст над ней. Сверху и снизу своё: это размывка, а не поле. */
+	/* Sideways — by the sheet's padding: the caption must stand by the same edge as
+	   the text above it. Above and below, its own: this is a blur, not a padding. */
 	padding: 18px var(--sticky-pad) 8px;
 	background: linear-gradient(to bottom, transparent, var(--sfill) 55%);
 	color: var(--sink);
@@ -2425,14 +2425,14 @@ kbd {
 	cursor: pointer;
 }
 
-/* В правке листок не обрезает текст. Высоту узлам выставляет замер инлайном,
-   а у листка поверх этого стоит `overflow: hidden` — вдвоём они прятали бы
-   набираемое: человек печатает, а слова уходят под нижнюю кромку и до выхода
-   из правки их не видно. На время правки высоту держит сам текст, а коробка
-   из файла остаётся нижней границей (`min-height`). Кегль при этом не
-   пересчитывается на каждую букву — подбор идёт при выходе из правки:
-   перекладывать холст на каждое нажатие значило бы двигать узел под курсором.
-   `!important` здесь перебивает именно инлайн замера, и только его. */
+/* While editing, the sheet does not crop the text. The measurement sets the nodes'
+   height inline, and the sheet has `overflow: hidden` on top of that — together
+   they would hide what is being typed: a person types, and the words go under the
+   lower edge, invisible until editing ends. While editing, the height is held by the
+   text itself, while the box from the file stays the lower bound (`min-height`). The
+   size is not recomputed on every letter — the picking happens on leaving editing:
+   relaying the canvas on every keystroke would mean moving the node under the cursor.
+   `!important` here overrides exactly the measurement's inline, and only it. */
 .mm-node[data-kind="sticky"][contenteditable] {
 	height: auto !important;
 	overflow: visible;
@@ -2442,38 +2442,38 @@ kbd {
 	display: none;
 }
 
-/* Выделение не перекрашивает бумагу: цвет стикера — его содержание,
-   и подменять его на акцентный значило бы прятать то, что человек выбрал. */
+/* The selection does not repaint the paper: a sticky's colour is its content, and
+   swapping it for the accent would mean hiding what the person chose. */
 .mm-node[data-kind="sticky"].selected {
 	outline: var(--stroke-strong) solid var(--accent);
 	outline-offset: 2px;
 }
 
-/* Наведение подымает листок выше: рамки, которой можно было бы сменить
-   цвет, у него больше нет, а линия снизу — то самое, чем он держится. */
+/* Hovering lifts the sheet higher: it no longer has a frame whose colour could be
+   changed, and the line below is the very thing it holds on by. */
 @media (hover: hover) {
 	.mm-node[data-kind="sticky"]:hover {
 		box-shadow: 0 3px 0 var(--sticky-shade);
 	}
 }
 
-/* ── оформление «классическое» ─────────────────────────────────────────── */
+/* ── the "classic" skin ────────────────────────────────────────────────── */
 
-/* Главное в нём не подчёркивание, а то, что это одна линия: ветка приходит
-   в узел и продолжается под его подписью тем же цветом и той же толщиной,
-   а дальше из конца подчёркивания выходят ветки к детям. Поэтому карта
-   читается как ветка, вдоль которой написаны слова, а не как подписи,
-   соединённые линиями. Толщину и цвет кладёт `view` переменными. */
+/* The main thing in it is not the underline but that this is one line: a branch
+   comes into the node and continues under its caption in the same colour and the
+   same thickness, and from the underline's end branches leave for the children. So
+   a map reads as a branch with words written along it rather than as captions joined
+   by lines. The thickness and the colour are put in by `view` as variables. */
 .mm-host.theme-classic .mm-node[data-kind="mindmap"] {
 	min-height: 0;
 	padding: 1px 8px 2px;
 	border: none;
-	/* Рамка здесь только держит место под подчёркивание, а рисует его ветка
-	   (`treePath`). Иначе одну и ту же линию меряют двумя линейками: толщину
-	   рамки браузер округляет вниз до целых пикселей устройства — 1,375 px
-	   превращались в 1, — а штрих ветки не округляет ничто, и линия меняла
-	   толщину ровно там, где выходила из-под подписи. Прозрачная рамка
-	   оставляет высоту узла прежней, так что раскладка не шелохнулась. */
+	/* The frame here only holds the room for the underline, which is drawn by the
+	   branch (`treePath`). Otherwise one and the same line is measured with two rulers:
+	   the browser rounds a frame's thickness down to whole device pixels — 1.375 px
+	   became 1 — while nothing rounds the branch's stroke, and the line changed its
+	   thickness exactly where it came out from under the caption. A transparent frame
+	   leaves the node's height as it was, so the layout did not stir. */
 	border-bottom: var(--bw, 2px) solid transparent;
 	border-radius: 0;
 	background: none;
@@ -2481,10 +2481,10 @@ kbd {
 	font: 500 15px/1.35 var(--font-sans);
 }
 
-/* Корень крупнее, но тоже на линии: отдельной карточкой он разорвал бы
-   ветку в самом начале. Подчёркивание ему рисует рамка: входящей ветки,
-   которая взяла бы это на себя, у корня нет. Его толщина целая (4 px),
-   округлять нечего. */
+/* The root is larger but also on the line: as a separate card it would have torn
+   the branch at the very start. Its underline is drawn by the frame: the root has no
+   incoming branch to take that on. Its thickness is whole (4 px), there is nothing
+   to round. */
 .mm-host.theme-classic .mm-node[data-kind="mindmap"][data-depth="0"] {
 	border-bottom-color: var(--branch);
 	font: 400 20px/1.25 var(--font-title);
@@ -2501,8 +2501,8 @@ kbd {
 	outline: none;
 }
 
-/* Выделение `==маркером==`: фон, а не цвет текста, — иначе на тёмной шкуре
-   оно неотличимо от ссылки. */
+/* Highlighting with `==a marker==`: a background rather than a text colour —
+   otherwise on the dark skin it is indistinguishable from a link. */
 .mm-text mark,
 .mm-note mark {
 	padding: 0 2px;
@@ -2511,7 +2511,7 @@ kbd {
 	color: inherit;
 }
 
-/* Сводка с замечаниями: та же строка, но её видно. */
+/* The summary with the warnings: the same row, but visible. */
 .bar .stat.warn {
 	color: var(--accent);
 	cursor: pointer;

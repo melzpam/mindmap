@@ -37,83 +37,83 @@ const DEFAULTS: LayoutOptions = {
 	vertical: false,
 	lines: 'curvy',
 }
-/** Зазор между схемами, лежащими на одном холсте. */
-const BLOCK_GAP = 140 // кратно 4
+/** The gap between diagrams lying on one canvas. */
+const BLOCK_GAP = 140 // a multiple of 4
 
 /**
- * Что показать внутри стикера. Обычный показывает своё тело; стикер
- * со ссылкой — документ, на который она ведёт. Пропавший документ виден
- * прямо: ссылка в файле осталась, вернут документ — вернётся содержимое,
- * и молчать об этом значило бы показать пустой лист вместо объяснения.
+ * What to show inside a sticky. An ordinary one shows its body; a sticky with a
+ * link shows the document it leads to. A missing document is shown plainly: the
+ * link stayed in the file, bring the document back and the contents come back,
+ * and keeping quiet would mean showing an empty sheet instead of an explanation.
  */
 function stickyBody(b: Block, n: Node): string {
 	if (!b.embed) return renderBlocks(n.text)
 	if (b.embedText !== undefined) return renderBlocks(b.embedText)
 	const name = docName(stripLink(n.text)?.href ?? '')
-	return `<div class="mm-miss">${name ? `Документа «${escapeHtml(name)}» нет в библиотеке` : 'Тело должно быть одной ссылкой на документ .md'}</div>`
+	return `<div class="mm-miss">${name ? `There is no document "${escapeHtml(name)}" in the library` : 'The body must be a single link to a .md document'}</div>`
 }
 const ANIM_MS = 380
 
 /**
- * Шаг точечной сетки холста. Отсюда его берёт и прилипание: сетка, к которой
- * прилипают не там, где видно точки, хуже отсутствия сетки.
+ * The step of the canvas's dot grid. Snapping takes it from here: a grid that is
+ * snapped to somewhere other than where the dots show is worse than no grid.
  *
- * Двадцать четыре — не вкус, а общий делитель того, что на холсте уже есть:
- * листок 240 = 10 × 24, зазор до соседа 24, шаг кнопок «уже / шире» 48 = 2 × 24,
- * пол ширины 48 и потолок 720 (docs/sticky-whimsical.md, шаг 8). Прежние 26
- * не держали ничего: на них ложился один лишь прежний размер листка, 260,
- * которого больше нет. У Whimsical то же число с другой стороны: точки через
- * 12, крупная каждая вторая, то есть крупный шаг — 24.
+ * Twenty-four is not taste but the common divisor of what is already on the
+ * canvas: a sticky of 240 = 10 × 24, a gap to the neighbour of 24, the step of the
+ * "narrower / wider" buttons 48 = 2 × 24, the width floor 48 and the ceiling 720
+ * (docs/sticky-whimsical.md, step 8). The former 26 held nothing: only the former
+ * sticky size of 260 lay on it, and that is gone. Whimsical has the same number
+ * from the other side: dots every 12, every second one large, so the big step is 24.
  */
 export const GRID = 24
 
-/** На сколько ЭКРАННЫХ пикселей заголовок схемы поднят над её габаритом. */
+/** By how many SCREEN pixels a diagram's heading is raised above its bounds. */
 const TITLE_GAP = 8
 
 /**
- * Насколько кружок свёртки свешивается за край узла — в МИРОВЫХ пикселях.
+ * How far the fold circle hangs past a node's edge — in WORLD pixels.
  *
- * Он живёт внутри узла (`right: -5px` при рамке в пиксель), значит едет
- * и тянется вместе с холстом. Измерено на зуме 1: край узла 480, кружок
+ * It lives inside the node (`right: -5px` with a one-pixel border), so it travels
+ * and stretches together with the canvas. Measured at zoom 1: the node's edge 480,
  * 470–484.
  */
 const FOLD_OUT = 4
 
 /**
- * Сколько ЭКРАННЫХ пикселей между краем кружка свёртки и краем «плюса»:
- * семь — половина самого «плюса», девять — воздух между ними.
+ * How many SCREEN pixels between the fold circle's edge and the "plus" edge:
+ * seven is half of the "plus" itself, nine is the air between them.
  *
- * Эти двое меряются разными линейками. Кружок свёртки масштабируется вместе
- * с холстом, «плюс» — нет, он гасит зум и всегда четырнадцать пикселей
- * на экране. Поэтому постоянным выносом их не развести: на зуме 1 он нужен
- * двадцать, а на зуме 4 кружок разрастается до пятидесяти шести пикселей
- * и те же двадцать уводят «плюс» внутрь него — ровно та беда, ради которой
- * всё и затевалось. Вынос поэтому складывается из двух частей, каждая в своей
- * мере: `FOLD_OUT` мировой, этот зазор экранный. Воздух между кружками выходит
- * ровно девять пикселей на любом зуме.
+ * These two are measured by different rulers. The fold circle scales together with
+ * the canvas, the "plus" does not — it cancels the zoom and is always fourteen
+ * pixels on screen. So a constant offset cannot separate them: at zoom 1 it needs
+ * to be twenty, while at zoom 4 the circle grows to fifty-six pixels and the same
+ * twenty take the "plus" inside it — exactly the trouble all of this was started
+ * for. So the offset is made of two parts, each in its own measure: `FOLD_OUT` in
+ * world units, this gap in screen units. The air between the circles comes out as
+ * exactly nine pixels at any zoom.
  *
- * Пока «плюс» стоял прямо на краю узла, он накрывал кружок свёртки целиком
- * вместе с его площадью нажатия, и свернуть ветку у выделенного узла было
- * нельзя вовсе: щелчок всякий раз создавал ребёнка.
+ * While the "plus" stood right on the node's edge, it covered the fold circle
+ * whole together with its press area, and a selected node's branch could not be
+ * folded at all: a click created a child every time.
  */
 const HANDLE_GAP = 16
 
-/** Сколько ждать после последнего шага зума, прежде чем отпустить слой. */
+/** How long to wait after the last zoom step before releasing the layer. */
 const LAYER_MS = 180
 
-/** Окошко миникарты. Размер задаётся здесь, а не в CSS: по нему идёт счёт. */
+/** The minimap's viewport. The size is set here, not in CSS: the maths uses it. */
 const MINI: Size = { w: 180, h: 120 }
 /**
- * Выше этого числа узлов миникарта рисует блоки, а не узлы: на такой
- * плотности отдельные узлы всё равно сливаются, и структура документа
- * говорит больше, чем каша из волосяных штрихов.
+ * Above this number of nodes the minimap draws blocks rather than nodes: at such
+ * a density separate nodes merge anyway, and the document's structure says more
+ * than a mess of hairline strokes.
  */
 const MINI_DETAIL = 800
 
 /**
- * Подсказка прилипания одной строкой пути. Выравнивание — просто линия через
- * всех, кто на ней стоит; интервал — планка с засечками ровно по зазору,
- * который она меряет, иначе её не отличить от линии выравнивания.
+ * The snapping hint as a single path string. Alignment is simply a line through
+ * everyone standing on it; an interval is a bar with ticks exactly at the gap it
+ * measures, otherwise it cannot be told from an alignment line.
  */
 function guidePath(g: Guide, tick: number): string {
 	if (g.axis === 'x') {
@@ -128,21 +128,21 @@ function guidePath(g: Guide, tick: number): string {
 		: `${d}M${g.from} ${g.at - tick}v${tick * 2}M${g.to} ${g.at - tick}v${tick * 2}`
 }
 
-/** Плавный разгон и мягкое торможение. Дешевле пружины и не промахивается мимо цели. */
+/** A smooth start and a soft stop. Cheaper than a spring and it never overshoots. */
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
 /**
- * Сколько потомков прячет ветка — это число стоит на кружке свёрнутого узла.
- * Всё поддерево, а не только прямые дети: свёрнутая ветка прячет их всех,
- * и «3» при пятнадцати скрытых узлах обещало бы не то, что развернётся.
+ * How many descendants a branch hides — this number stands on a folded node's
+ * circle. The whole subtree, not only the direct children: a folded branch hides
+ * them all, and "3" with fifteen hidden nodes would promise the wrong thing.
  */
 /**
- * Цвет ветки, заданный руками, — ближайший вверх по дереву, считая и сам узел.
+ * A branch colour set by hand — the nearest one up the tree, the node included.
  *
- * Вверх, а не только на корне ветки: тогда «цвет ветки» работает на любой
- * глубине. Покрасили подветку — её дети следуют за ней, а остальная ветка
- * остаётся прежней.
+ * Up, not only at the branch's root: then "a branch's colour" works at any depth.
+ * Colour a sub-branch and its children follow it, while the rest of the branch
+ * stays as it was.
  */
 function handTone(n: Node): string | null {
 	for (let p: Node | null = n; p; p = p.parent) {
@@ -170,43 +170,43 @@ export class View {
 
 	private els = new Map<string, HTMLElement>()
 	private paths = new Map<string, SVGPathElement>()
-	/** Невидимая широкая копия ребра: по ней браузер сам ловит попадание курсора. */
+	/** An invisible wide copy of an edge: the browser catches the cursor by it. */
 	private hits = new Map<string, SVGPathElement>()
 	private heads = new Map<string, SVGPathElement>()
-	/** Дуги по внутренним ссылкам: пара узлов и линия между ними. */
+	/** The arcs of internal links: a pair of nodes and the line between them. */
 	private xlinks: { from: Node; to: Node; key: string }[] = []
 	private xpaths = new Map<string, SVGPathElement>()
 	private labels = new Map<string, HTMLElement>()
 	private handleLayer: HTMLElement
-	/** Кружки сворачивания по uid узла: сторону им ставит кадр, а не `syncDom`. */
+	/** Fold circles by node uid: their side is set by the frame, not by `syncDom`. */
 	private folds = new Map<string, HTMLElement>()
 	private bendLayer: HTMLElement
 	private bendEls: HTMLElement[] = []
 	private bendAt: Pt[] = []
 	private handles: HTMLElement[] = []
-	/** Угловые ручки размера: они есть только у листка. */
+	/** The corner size handles: only a sticky has them. */
 	private grips: HTMLElement[] = []
 	private handleOwner: Node | null = null
 	private preview: SVGPathElement
-	/** Контурный силуэт перетаскиваемого узла — как у Whimsical. */
+	/** The outline silhouette of a dragged node — as in Whimsical. */
 	private ghost: HTMLElement
-	/** Лист, которого ещё нет: показывается при наведении на «плюс» листка. */
+	/** A sheet that is not there yet: shown on hover over a sticky's "plus". */
 	private sheet: HTMLElement
 	private stub: SVGPathElement
-	/** Черта, показывающая, между какими соседями встанет узел. */
+	/** The mark showing which neighbours the node will stand between. */
 	private dropLine: HTMLElement
 	private cellBox: HTMLElement
 	private marquee: HTMLElement
 	selectedEdgeId: string | null = null
-	/** Узлы, которые уезжают с экрана: доигрывают исчезновение и удаляются. */
+	/** Nodes leaving the screen: they play out their disappearance and are removed. */
 	private dying: Node[] = []
 
 	doc: Doc | null = null
 	cam: Camera = { x: 0, y: 0, z: 1 }
 	opts: LayoutOptions = { ...DEFAULTS }
-	/** Оформление карты: карточки или ветки без рамок. */
+	/** The map's styling: cards, or branches with no frames. */
 	theme: 'card' | 'branch' | 'classic' = 'card'
-	/** Шкура: светлая или тёмная бумага. Меняет только токены, не модель. */
+	/** The skin: light or dark paper. It changes only the tokens, not the model. */
 	skin: Skin = 'dark'
 
 	setSkin(s: Skin) {
@@ -218,7 +218,7 @@ export class View {
 		this.schedule()
 	}
 
-	/** Форма дерева: направление роста и вид связей. */
+	/** The tree's form: the direction of growth and the kind of edges. */
 	setTreeShape(patch: { vertical?: boolean; lines?: 'curvy' | 'angular' }) {
 		Object.assign(this.opts, patch)
 		this.relayout(true)
@@ -228,9 +228,9 @@ export class View {
 		this.theme = t
 		this.host.classList.toggle('theme-branch', t === 'branch')
 		this.host.classList.toggle('theme-classic', t === 'classic')
-		// Текст без рамки занимает меньше места, поэтому и зазоры другие.
-		// У classic зазор по вертикали ещё меньше: подпись сидит на ветке,
-		// и лишний воздух разрывает её на отдельные строки.
+		// Text with no frame takes less room, so the gaps are different too.
+		// In classic the vertical gap is smaller still: the label sits on the branch,
+		// and extra air tears it apart into separate lines.
 		const bare = t !== 'card'
 		this.opts.gapX = bare ? 72 : 56
 		this.opts.gapY = t === 'classic' ? 8 : bare ? 12 : 20
@@ -242,34 +242,34 @@ export class View {
 	private animating = false
 	private camDirty = true
 	/**
-	 * Геометрия (позиции узлов и форма рёбер) живёт в мировых координатах внутри
-	 * трансформированного контейнера. Поэтому панорама и зум её НЕ меняют —
-	 * достаточно переписать один transform на .mm-world. Перерисовываем узлы и
-	 * рёбра только когда они реально поехали: при анимации и после раскладки.
+	 * The geometry (node positions and edge shapes) lives in world coordinates inside
+	 * a transformed container. So panning and zooming do NOT change it — it is enough
+	 * to rewrite one transform on .mm-world. We redraw the nodes and the edges only
+	 * when they really moved: during animation and after layout.
 	 */
 	private geomDirty = true
 
-	/** Масштаб, в котором слой мира растрирован сейчас, и отложенное открепление. */
+	/** The scale the world layer is rasterised at now, and the deferred release. */
 	private rasterZ = 1
 	private release: ReturnType<typeof setTimeout> | null = null
 
-	/** Смещения концов связей вдоль грани, пересчитанные вместе с геометрией. */
+	/** The edge ends' offsets along a face, recomputed together with the geometry. */
 	private ports = new Map<string, [number, number]>()
 
 	/**
-	 * Геометрия и свёрнутость, запомненные по uid. При повторном разборе файла
-	 * узлы — новые объекты, но место на экране у них то же: без этой памяти
-	 * каждое нажатие клавиши в редакторе markdown сбрасывало бы анимацию
-	 * и схлопнутые ветки.
+	 * The geometry and the folded state, remembered by uid. On a re-parse of the file
+	 * the nodes are new objects, but their place on screen is the same: without this
+	 * memory every keypress in the markdown editor would reset the animation and the
+	 * collapsed branches.
 	 */
 	private memory = new Map<string, { ax: number; ay: number; aw: number; ah: number; alive: number }>()
 	private collapsedUids = new Set<string>()
 
-	/** Панель узла висит в экранных координатах, её надо двигать за камерой. */
+	/** A node's panel hangs in screen coordinates, it has to follow the camera. */
 	onCamera: (() => void) | null = null
-	/** Нажали на заголовок схемы: её номер в документе и сам элемент. */
+	/** A diagram's heading was pressed: its number in the document and the element. */
 	onBlockMenu: ((i: number, el: HTMLElement) => void) | null = null
-	/** Нажали точку заметки у заголовка блока. */
+	/** The note dot by a block's heading was pressed. */
 	onBlockNote: ((i: number, el: HTMLElement) => void) | null = null
 	private guideLayer: SVGGElement
 	private guidePaths: SVGPathElement[] = []
@@ -279,15 +279,15 @@ export class View {
 	private miniSvg: SVGSVGElement
 	private miniShapes: SVGPathElement[] = []
 	private miniFrame: HTMLElement
-	/** Перевод мира в окошко и габариты содержимого — считаются после раскладки. */
+	/** World to viewport and the content's bounds — computed after layout. */
 	private miniFit: Fit | null = null
 	private miniContent: Rect | null = null
-	/** Показ миникарты: «авто» — когда содержимое не влезает в экран. */
+	/** Showing the minimap: "auto" — when the content does not fit the screen. */
 	miniMode: 'auto' | 'on' | 'off' = 'auto'
 	/**
-	 * Размер холста. Рамке миникарты он нужен на каждом кадре камеры, а
-	 * getBoundingClientRect на кадре — это принудительный layout, поэтому
-	 * размер кешируется и обновляется наблюдателем.
+	 * The canvas's size. The minimap's frame needs it on every camera frame, and
+	 * getBoundingClientRect on a frame is a forced layout, so the size is cached and
+	 * updated by an observer.
 	 */
 	private hostSize: Size = { w: 0, h: 0 }
 
@@ -311,8 +311,8 @@ export class View {
 		this.preview.style.display = 'none'
 		this.edgeLayer.appendChild(this.preview)
 
-		// Направляющие прилипания живут поверх связей: это подсказка на время
-		// жеста, и перекрывать её схемой незачем.
+		// The snapping guides live above the edges: this is a hint for the duration of
+		// a gesture, and there is no reason for the diagram to cover it.
 		this.guideLayer = document.createElementNS(SVG_NS, 'g')
 		this.guideLayer.setAttribute('class', 'mm-guides')
 		this.svg.appendChild(this.guideLayer)
@@ -321,19 +321,19 @@ export class View {
 		this.nodeLayer.className = 'mm-nodes'
 		this.labelLayer = document.createElement('div')
 		this.labelLayer.className = 'mm-labels'
-		// Заголовки схем: свой слой, потому что по ним нажимают, а слой
-		// подписей связей кликов не ловит.
+		// Diagram headings: a layer of their own, because they are pressed, and the
+		// edge labels' layer catches no clicks.
 		this.titleLayer = document.createElement('div')
 		this.titleLayer.className = 'mm-titles'
 		this.titleLayer.addEventListener('pointerdown', (e) => e.stopPropagation())
 		this.titleLayer.addEventListener('click', (e) => {
 			const t = e.target as HTMLElement
-			// Пока имя правят, клик принадлежит полю ввода, а не меню.
+			// While a name is edited, the click belongs to the input, not to the menu.
 			if (t.tagName === 'INPUT') return
 			const el = t.closest('[data-block]') as HTMLElement | null
 			if (!el) return
-			// Точка заметки живёт внутри заголовка, поэтому разбирается первой:
-			// иначе щелчок по ней открыл бы меню блока.
+			// The note dot lives inside the heading, so it is parsed first: otherwise a
+			// click on it would open the block's menu.
 			if (t.classList.contains('mm-note-dot')) this.onBlockNote?.(Number(el.dataset.block), t)
 			else this.onBlockMenu?.(Number(el.dataset.block), el)
 		})
@@ -367,9 +367,9 @@ export class View {
 		this.ghost = document.createElement('div')
 		this.ghost.className = 'mm-ghost'
 		this.ghost.style.display = 'none'
-		// Предпросмотр — не призрак и не подсказка: это тот же `.mm-node`
-		// с теми же стилями листка, и выглядеть он должен как настоящий лист,
-		// а не как его тень (docs/sticky-whimsical.md, раздел 9).
+		// The preview is neither a ghost nor a hint: it is the same `.mm-node` with
+		// the same sticky styles, and it must look like a real sheet rather than its
+		// shadow (docs/sticky-whimsical.md, section 9).
 		this.sheet = document.createElement('div')
 		this.sheet.className = 'mm-node mm-sheet'
 		this.sheet.dataset.kind = 'sticky'
@@ -388,8 +388,8 @@ export class View {
 		this.dropLine.style.display = 'none'
 		this.handleLayer.append(this.ghost, this.sheet, this.dropLine, this.cellBox)
 
-		// Ручки изгиба идут ПОД узлами: связь входит в узел, и её последняя
-		// точка, оказавшись сверху, перехватывала бы нажатие по самому узлу.
+		// The bend handles go UNDER the nodes: an edge enters a node, and its last
+		// point, if it were on top, would intercept the press on the node itself.
 		this.world.append(
 			this.svg,
 			this.labelLayer,
@@ -400,8 +400,8 @@ export class View {
 		)
 		host.appendChild(this.world)
 
-		// Миникарта лежит поверх мира и в экранных координатах: её не касается
-		// ни трансформ камеры, ни пересборка схемы.
+		// The minimap lies above the world and in screen coordinates: neither the
+		// camera transform nor a rebuild of the diagram touches it.
 		this.mini = document.createElement('div')
 		this.mini.className = 'mm-mini'
 		this.mini.style.width = `${MINI.w}px`
@@ -423,16 +423,16 @@ export class View {
 		}).observe(host)
 	}
 
-	// ───────────────────────── документ ──────────────────────────────────────
+	// ───────────────────────── the document ──────────────────────────────────
 
 	/**
-	 * Подменяет документ. `animate` — для живой правки markdown: элементы DOM
-	 * переиспользуются по uid, узлы доезжают на новые места, а не моргают.
+	 * Replaces the document. `animate` — for live markdown editing: DOM elements are
+	 * reused by uid, and nodes drive to new places instead of blinking.
 	 */
 	setDoc(doc: Doc, animate = false) {
-		// Позиции и свёрнутость прежнего документа: сейчас `this.doc` станет
-		// новым, и спрашивать будет уже некого. Это единственное место, где
-		// память нужна, — поэтому и записывается она здесь, а не каждый кадр.
+		// The previous document's positions and folded state: `this.doc` is about to
+		// become the new one, and there will be nobody left to ask. This is the only
+		// place the memory is needed — so it is written here, not every frame.
 		if (animate) this.remember()
 		this.doc = doc
 		this.handleOwner = null
@@ -461,7 +461,7 @@ export class View {
 		this.relayout(animate)
 	}
 
-	/** Переносит запомненные позиции и свёрнутость на свежеразобранные узлы. */
+	/** Carries the remembered positions and folded state onto freshly parsed nodes. */
 	private restore() {
 		for (const b of this.doc?.blocks ?? []) {
 			for (const n of b.nodes) {
@@ -478,8 +478,8 @@ export class View {
 	}
 
 	/**
-	 * Запомнить, где стояли узлы и что было свёрнуто. Зовётся из `setDoc`
-	 * прямо перед подменой документа — там же, где `restore` это читает.
+	 * Remember where the nodes stood and what was folded. Called from `setDoc` right
+	 * before the document is replaced — the same place where `restore` reads it.
 	 */
 	private remember() {
 		for (const n of this.allNodes()) {
@@ -490,17 +490,17 @@ export class View {
 	}
 
 	/*
-	 * Видимые узлы и связи кадра.
+	 * The frame's visible nodes and edges.
 	 *
-	 * Оба списка спрашивают по нескольку раз за кадр: интерполяция, трансформы,
-	 * порты, геометрия связей. Собирать их заново каждый раз — обход дерева
-	 * и `Set` живых uid по каждому блоку на пустом месте, а состав меняется
-	 * редко и всегда в одном месте: `syncDom` ходит ровно по тем же видимым
-	 * узлам, он и сбрасывает кэш.
+	 * Both lists are asked for several times per frame: interpolation, transforms,
+	 * ports, edge geometry. Collecting them anew every time is a walk of the tree
+	 * and a `Set` of live uids per block for nothing, while their contents change
+	 * rarely and always in one place: `syncDom` walks exactly those same visible
+	 * nodes, and it is what drops the cache.
 	 *
-	 * Отсюда правило: свернули ветку, переразобрали файл, добавили узел —
-	 * дальше идёт `relayout`, а он начинается с `syncDom`. Другого способа
-	 * изменить состав видимого нет.
+	 * Hence the rule: fold a branch, re-parse the file, add a node — `relayout`
+	 * follows, and it starts with `syncDom`. There is no other way to change what
+	 * is visible.
 	 */
 	private listNodes: Node[] | null = null
 	private listEdges: { block: Block; edge: Edge }[] | null = null
@@ -532,7 +532,7 @@ export class View {
 		return out
 	}
 
-	/** Приводит DOM в соответствие с моделью: создаёт новое, помечает ушедшее. */
+	/** Brings the DOM in line with the model: creates the new, marks what has gone. */
 	private syncDom() {
 		this.listNodes = null
 		this.listEdges = null
@@ -558,22 +558,22 @@ export class View {
 				if (n.ganttTags?.includes('milestone')) el.dataset.shape = 'diamond'
 				if (b.kind === 'mindmap') {
 					el.style.setProperty('--branch', handTone(n) ?? branchColor(n.branch, this.skin))
-					// Толщина подчёркивания в `classic` должна совпадать с толщиной
-					// входящей ветки: это одна линия, и разнобой видно сразу.
+					// The underline's thickness in `classic` must match the thickness of the
+					// incoming branch: it is one line, and a mismatch shows at once.
 					el.style.setProperty('--bw', `${classicWidth(n.depth)}px`)
 				}
-				// Стикер: бумага, чернила и ширина. Ширина идёт переменной,
-				// а не инлайновым `width`, потому что замер его стирает —
-				// и стирать должен, иначе высота считалась бы по прошлой
-				// ширине; переменную из стилей он не трогает.
+				// A sticky: paper, ink and width. The width goes as a variable rather than
+				// an inline `width`, because the measurement erases it — and it must,
+				// otherwise the height would be computed from the previous width; the
+				// variable from the styles it does not touch.
 				if (b.kind === 'sticky') {
 					const st = stickySwatch(b.color)
 					el.style.setProperty('--sfill', st.fill)
 					el.style.setProperty('--sink', st.ink)
 					el.style.setProperty('--sw', `${b.width ?? STICKY_W.def}px`)
-					// Высоту и кегль задают не всегда, и снимать их надо так же
-					// явно, как ставить: узлы переиспользуются, и чужое значение
-					// осталось бы висеть на листке, которому его не задавали.
+					// The height and the type size are not always set, and they have to be
+					// removed as explicitly as they are set: nodes are reused, and a foreign
+					// value would be left hanging on a sticky that was never given it.
 					if (b.height) el.style.setProperty('--sh', `${b.height}px`)
 					else el.style.removeProperty('--sh')
 					const sz = b.size === undefined ? undefined : stickySize(b.size)
@@ -595,16 +595,16 @@ export class View {
 					el.style.removeProperty('--nfill')
 					el.style.removeProperty('--nstroke')
 				}
-				// Глубина красит только mindmap: в схеме depth — это номер слоя,
-				// и красить по нему значило бы придумывать смысл, которого нет.
+				// Depth colours only a mindmap: in a diagram depth is the layer number,
+				// and colouring by it would mean inventing a meaning that is not there.
 				if (b.kind === 'mindmap') el.dataset.depth = String(Math.min(n.depth, 6))
 				else delete el.dataset.depth
-				// Шапку таблицы отличает только номер строки: стилям больше
-				// неоткуда узнать, что эта клетка в нулевой.
+				// A table's header is told apart only by the row number: the styles have
+				// nowhere else to learn that this cell is in row zero.
 				if (b.kind === 'table') el.dataset.row = String(n.lane ?? 0)
 				else delete el.dataset.row
-				// Галочка — отдельный элемент перед текстом: по ней кликают,
-				// а текст остаётся непрозрачным для мыши.
+				// The checkbox is a separate element before the text: it is clicked,
+				// while the text stays transparent to the mouse.
 				const wantBox = n.checked !== undefined
 				let box = el.querySelector('.mm-box') as HTMLElement | null
 				if (wantBox && !box) {
@@ -618,47 +618,47 @@ export class View {
 				if (box) box.dataset.on = n.checked ? '1' : '0'
 
 				const span = this.textOf(el)
-				// У встроенного документа источник не в узле: в узле ссылка,
-				// а показывается то, что по ней нашлось. Иначе перерисовка
-				// не случалась бы при смене самого документа.
+				// An embedded document's source is not in the node: the node holds a link,
+				// and what is shown is what was found behind it. Otherwise no redraw would
+				// happen when that document itself changes.
 				const src = b.kind === 'sticky' && b.embed ? `\u0000embed:${b.embedText ?? ''}` : n.text
 				if (span.dataset.src !== src) {
 					span.dataset.src = src
-					// В коде разметки нет: звёздочка там звёздочка, а не курсив.
+					// In code there is no markup: an asterisk there is an asterisk, not italics.
 					if (b.kind === 'code') span.textContent = n.text
-					// Тело стикера — кусок документа, а не подпись: в нём
-					// значат и заголовок, и вложенный список.
+					// A sticky's body is a piece of a document rather than a label: a heading
+					// and a nested list both mean something in it.
 					else if (b.kind === 'sticky') span.innerHTML = stickyBody(b, n)
 					else span.innerHTML = renderInline(n.text)
-					// Размер узла считается замером, а картинка приходит позже
-					// сети: без повторной раскладки узел так и остался бы
-					// размером с пустое место под неё.
+					// A node's size is taken by measurement, while an image arrives later
+					// than the network: without a second layout the node would stay the
+					// size of the empty space under it.
 					for (const img of span.querySelectorAll('img')) {
 						img.addEventListener('load', () => this.relayout(true), { once: true })
 					}
 				}
-				// «Показать целиком» — настоящая кнопка внутри листа: по ней
-				// нажимают, и отличить нажатие по псевдоэлементу от нажатия
-				// по самому стикеру было бы нечем. Видна она только когда
-				// текст обрезан, и решает это стиль, а не эта ветка.
+				// "Show in full" is a real button inside the sheet: it is pressed, and
+				// there would be nothing to tell a press on a pseudo-element from a press
+				// on the sticky itself with. It is visible only when the text is cropped,
+				// and that is decided by the styles, not by this branch.
 				if (b.kind === 'sticky' && !el.querySelector('.mm-more')) {
 					const more = document.createElement('span')
 					more.className = 'mm-more'
 					more.contentEditable = 'false'
-					more.textContent = 'показать целиком'
+					more.textContent = 'show in full'
 					el.appendChild(more)
 				}
 
-				// Кружок сворачивания — тоже настоящий элемент, и по той же
-				// причине, что галочка: нажатие по псевдоэлементу приходит
-				// на сам узел, и отличить его от нажатия по узлу нечем.
+				// The fold circle is a real element too, and for the same reason as the
+				// checkbox: a press on a pseudo-element arrives on the node itself, and
+				// there is nothing to tell it from a press on the node.
 				const wantFold = b.kind === 'mindmap' && n.children.length > 0
 				let fold = el.querySelector('.mm-fold') as HTMLElement | null
 				if (wantFold && !fold) {
 					fold = document.createElement('span')
 					fold.className = 'mm-fold'
-					// Внутри contenteditable-узла кружок иначе попал бы
-					// в правимое содержимое и уехал бы вместе с текстом.
+					// Inside a contenteditable node the circle would otherwise get into the
+					// editable content and travel away together with the text.
 					fold.contentEditable = 'false'
 					el.appendChild(fold)
 					this.folds.set(n.uid, fold)
@@ -667,10 +667,10 @@ export class View {
 					this.folds.delete(n.uid)
 					fold = null
 				}
-				// Сторона кружка — не здесь: `n.side` проставляет раскладка,
-				// а `syncDom` идёт до неё. Писать сторону тут значило бы
-				// отставать на один проход, и на первой же отрисовке кружки
-				// левой половины двусторонней карты висели бы справа.
+				// The circle's side is not here: `n.side` is set by the layout, while
+				// `syncDom` runs before it. Writing the side here would mean lagging by
+				// one pass, and on the very first draw the circles of the left half of a
+				// two-sided map would hang on the right.
 				if (fold) fold.textContent = n.collapsed ? String(hiddenCount(n)) : '−'
 
 				el.classList.toggle('mm-multiline', n.text.includes('\n'))
@@ -698,7 +698,7 @@ export class View {
 				this.edgeLayer.appendChild(p)
 				this.paths.set(edge.uid, p)
 			}
-			// Рёбра карты не выделяются: они целиком задаются вложенностью списка.
+			// A map's edges are not selected: they are wholly set by the list's nesting.
 			if (block.kind !== 'mindmap' && !this.hits.has(edge.uid)) {
 				const hp = document.createElementNS(SVG_NS, 'path')
 				hp.setAttribute('class', 'mm-edge-hit')
@@ -739,24 +739,24 @@ export class View {
 	}
 
 	/**
-	 * Замер размеров: сначала пишем весь текст, потом читаем все размеры.
-	 * Один форсированный пересчёт на всю схему вместо одного на узел.
+	 * Measuring the sizes: first we write all the text, then we read all the sizes.
+	 * One forced reflow for the whole diagram instead of one per node.
 	 */
 	/**
-	 * Внутренний span узла, восстановленный, если его не стало.
+	 * A node's inner span, restored if it is gone.
 	 *
-	 * В правке узел — contenteditable, и браузер вправе снести вложенный
-	 * элемент: выделили всё, набрали заново — и `.mm-text` исчез вместе
-	 * с выделенным. Дальше любая пересборка падала на обращении к нему,
-	 * раскладка обрывалась на середине, а узлы оставались там, где стояли
-	 * до неё, — и налезали друг на друга.
+	 * While editing, a node is contenteditable, and the browser is free to remove a
+	 * nested element: select everything, type anew — and `.mm-text` is gone together
+	 * with what was selected. After that any rebuild crashed on reaching for it, the
+	 * layout broke off halfway, and the nodes stayed where they had stood before it
+	 * — climbing over each other.
 	 */
 	private textOf(el: HTMLElement): HTMLElement {
 		let span = el.querySelector('.mm-text') as HTMLElement | null
 		if (!span) {
-			// Галочку задачи и кружок сворачивания сохраняем, набранный в узел
-			// голый текст выбрасываем: он уже перенесён в модель, а здесь
-			// остался бы вторым экземпляром.
+			// We keep the task checkbox and the fold circle and throw away the bare text
+			// typed into the node: it has already been carried into the model, and here
+			// it would be left as a second copy.
 			const box = el.querySelector('.mm-box')
 			const fold = el.querySelector('.mm-fold')
 			span = document.createElement('span')
@@ -767,17 +767,17 @@ export class View {
 	}
 
 	/**
-	 * Автоподбор кегля листков. Зовётся из `measure` между сбросом размеров
-	 * и замером: ширина к этому времени снята до стилевой (`--sw`), значит
-	 * текст переносится ровно там, где перенесётся на экране.
+	 * Picking the stickies' type size. Called from `measure` between the reset of the
+	 * sizes and the measurement: by that time the width is down to the styled one
+	 * (`--sw`), so the text wraps exactly where it will wrap on screen.
 	 *
-	 * Подбирается только листку, у которого есть коробка (`h=`) и не выбран
-	 * кегль рукой (`size=`). Без коробки подбирать не из чего: высота такого
-	 * листка и так по тексту, и подошла бы любая ступень, в том числе
-	 * самая крупная — лист из одного слова набрало бы заголовком.
+	 * It is picked only for a sticky that has a box (`h=`) and no size chosen by hand
+	 * (`size=`). With no box there is nothing to pick from: such a sticky's height
+	 * follows the text anyway, and any step would fit, the largest included — a
+	 * one-word sheet would be set as a heading.
 	 *
-	 * На время замера снимается `min-height`: с ним `offsetHeight` вернул бы
-	 * высоту коробки, а не текста, и всякая ступень выглядела бы влезшей.
+	 * For the measurement `min-height` is removed: with it `offsetHeight` would
+	 * return the box's height rather than the text's, and every step would look fitting.
 	 */
 	private fitStickies() {
 		for (const b of this.doc?.blocks ?? []) {
@@ -791,7 +791,7 @@ export class View {
 				el.style.setProperty('--slh', `${step.lh}px`)
 				return el.offsetHeight
 			})
-			// Снимаем инлайновый ноль: высоту коробки снова держат стили.
+			// We remove the inline zero: the box's height is held by the styles again.
 			el.style.minHeight = ''
 			el.style.setProperty('--sfs', `${size.fs}px`)
 			el.style.setProperty('--slh', `${size.lh}px`)
@@ -810,14 +810,14 @@ export class View {
 		for (const n of nodes) {
 			const el = this.els.get(n.uid)
 			if (!el) continue
-			// offsetWidth целочисленный и усекает дробь: при 73.4px вернёт 73,
-			// и зафиксированная ширина обрежет текст на перенос. Берём с запасом.
+			// offsetWidth is an integer and truncates the fraction: at 73.4px it returns
+			// 73, and a fixed width would crop the text onto a new line. We add slack.
 			//
-			// Кроме листка: его ширина не меряется, а задана — `--sw` и `max-width`
-			// держат её ровно, и запас в пиксель тут ничего не спасает, зато сдвигает
-			// кромку. А на кромке листка стоит слишком многое: зазор до соседа,
-			// прилипание, место для «плюса». Пиксель, прибавленный тексту, съедал
-			// у соседа целый шаг поиска — замерено на холсте.
+			// Except for a sticky: its width is not measured but set — `--sw` and
+			// `max-width` hold it exactly, and a pixel of slack saves nothing here while
+			// shifting the edge. And too much stands on a sticky's edge: the gap to the
+			// neighbour, snapping, room for the "plus". A pixel added to the text ate a
+			// whole search step from the neighbour — measured on the canvas.
 			n.w = el.offsetWidth + (el.dataset.kind === 'sticky' ? 0 : 1)
 			n.h = el.offsetHeight
 		}
@@ -829,12 +829,12 @@ export class View {
 		}
 	}
 
-	/** Пересчитывает раскладку всех блоков и запускает анимацию перехода. */
+	/** Recomputes the layout of all blocks and starts the transition animation. */
 	relayout(animate = true, remeasure = true) {
 		if (!this.doc) return
 		this.syncDom()
-		// Во время перетаскивания размеры не меняются — замер можно пропустить,
-		// а это единственное место в кадре, которое форсирует пересчёт стилей.
+		// While dragging, the sizes do not change — the measurement can be skipped,
+		// and it is the only place in a frame that forces a style recalculation.
 		if (remeasure) this.measure()
 
 		let cursorY = 0
@@ -848,14 +848,14 @@ export class View {
 			else if (b.kind === 'code') r = layoutCode(b)
 			else if (b.kind === 'sticky') r = layoutSticky(b)
 			else if (b.lanes?.length) {
-				// Схема с дорожками: колонки считаются как слои графа,
-				// а строки берутся из дорожек — это и есть swimlane.
+				// A diagram with lanes: the columns are counted as the graph's layers,
+				// while the rows are taken from the lanes — that is what a swimlane is.
 				assignFlowColumns(b)
 				r = layoutBoard(b)
 			} else r = layoutLayered(b, this.opts)
-			// Блок со своим местом выпадает из столбца: он стоит там, где его
-			// поставили, и следующий блок не должен его обходить — иначе
-			// отодвинутый вбок стикер оставлял бы в столбце дыру своей высоты.
+			// A block with a place of its own falls out of the column: it stands where it
+			// was put, and the next block must not go around it — otherwise a sticky
+			// moved aside would leave a hole of its own height in the column.
 			const free = b.at
 			b.ox = -r.x + (free ? free.x : 0)
 			b.oy = (free ? free.y : cursorY) - r.y
@@ -879,8 +879,8 @@ export class View {
 			if (!free) cursorY += r.h + BLOCK_GAP
 		}
 
-		// Гант сам назначает размеры: ширина полосы это длительность, а не текст.
-		// measure() уже записал в DOM ширину по тексту, поэтому перезаписываем.
+		// A gantt sets the sizes itself: a bar's width is its duration, not its text.
+		// measure() has already written the width by text into the DOM, so we rewrite it.
 		for (const b of this.doc.blocks) {
 			if (b.kind !== 'gantt') continue
 			for (const n of b.nodes) {
@@ -891,9 +891,9 @@ export class View {
 			}
 		}
 
-		// Стикер выше предела обрезается, и об этом надо сказать: без метки
-		// обрез выглядел бы как потерянный текст. Спрашиваем сам браузер —
-		// после записи высоты `scrollHeight` и есть полная высота текста.
+		// A sticky above the limit is cropped, and that has to be said: with no marker
+		// the crop would look like lost text. We ask the browser itself — after the
+		// height is written, `scrollHeight` is the text's full height.
 		for (const b of this.doc.blocks) {
 			if (b.kind !== 'sticky') continue
 			const n = b.nodes[0]
@@ -938,9 +938,9 @@ export class View {
 	}
 
 	/**
-	 * Слою рёбер нужен настоящий размер: у svg нулевой ширины браузер не рисует
-	 * ничего, сколько ему ни ставь overflow: visible. Поле PAD даёт запас под
-	 * отрицательные координаты, группа внутри сдвинута на столько же обратно.
+	 * The edge layer needs a real size: for an svg of zero width the browser draws
+	 * nothing, however much overflow: visible it is given. The PAD margin gives room
+	 * for negative coordinates, the group inside is shifted back by as much.
 	 */
 	private resizeEdgeSurface(contentH: number) {
 		const PAD = 2000
@@ -953,17 +953,17 @@ export class View {
 		this.svg.style.height = `${Math.ceil(h)}px`
 		this.edgeLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
 		this.decoLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
-		// Направляющие живут в том же сдвинутом слое. Без этой строки они
-		// рисовались в двух тысячах пикселей от схемы — то есть за экраном:
-		// прилипание работало, а линии, которые объясняют, по чему оно
-		// произошло, никто ни разу не видел.
+		// The guides live in that same shifted layer. Without this line they were
+		// drawn two thousand pixels away from the diagram — that is, off screen:
+		// snapping worked, while the lines that explain what it happened by were
+		// never seen by anyone.
 		this.guideLayer.setAttribute('transform', `translate(${PAD},${PAD})`)
 	}
 
 	/**
-	 * Украшения перерисовываются целиком при каждой раскладке: их немного
-	 * (линии жизни, полосы секций, деления шкалы), и сверять их по одному
-	 * вышло бы дороже, чем просто создать заново.
+	 * The decorations are redrawn whole on every layout: there are not many of them
+	 * (lifelines, section bands, scale ticks), and checking them one by one would
+	 * come out dearer than simply creating them anew.
 	 */
 	private paintDeco() {
 		this.decoLayer.textContent = ''
@@ -1011,20 +1011,20 @@ export class View {
 	}
 
 	/**
-	 * Заголовки схем над их габаритами.
+	 * Diagram headings above their bounds.
 	 *
-	 * В модели они были с самого начала, но на холсте их не рисовали — и на
-	 * документе из девяти схем было не понять, где какая. Заодно заголовок
-	 * служит местом, откуда открывается меню блока: раньше свойства схемы
-	 * висели в панели узла только потому, что другого места не было.
+	 * They were in the model from the very beginning, but they were not drawn on the
+	 * canvas — and in a document of nine diagrams there was no telling which was
+	 * which. The heading also serves as the place the block's menu opens from:
+	 * before, a diagram's properties hung in the node panel for want of anywhere else.
 	 */
 	private paintTitles() {
 		this.titleLayer.textContent = ''
 		this.doc?.blocks.forEach((b, i) => {
 			if (!b.title) return
-			// Имя стикера без своего `##` взято из первой строки тела — и над
-			// телом оно было бы эхом той же строки. Подпись получает только
-			// стикер, которому заголовок написали отдельно.
+			// A sticky's name without a `##` of its own is taken from the first line of
+			// the body — and above the body it would be an echo of that same line. Only
+			// a sticky given a heading separately gets a caption.
 			if (b.kind === 'sticky' && b.srcTitle < 0) return
 			const el = document.createElement('div')
 			el.className = 'mm-title'
@@ -1032,13 +1032,13 @@ export class View {
 			el.dataset.x = b.bounds.x.toFixed(1)
 			el.dataset.y = b.bounds.y.toFixed(1)
 			el.textContent = b.title
-			// Точка — весь след заметки на холсте. Показывать текст рядом
-			// со схемой значило бы отдать ему место, которого у схемы нет;
-			// точка говорит «здесь ещё написано» и ничего не занимает.
+			// The dot is the note's whole trace on the canvas. Showing the text beside
+			// the diagram would mean giving it room the diagram does not have; the dot
+			// says "there is more written here" and takes up nothing.
 			if (b.note) {
 				const dot = document.createElement('span')
 				dot.className = 'mm-note-dot'
-				dot.title = 'Заметка'
+				dot.title = 'Note'
 				el.appendChild(dot)
 			}
 			this.titleLayer.appendChild(el)
@@ -1047,25 +1047,25 @@ export class View {
 	}
 
 	/**
-	 * Заголовок держит экранный размер: читать его нужнее всего как раз
-	 * на общем плане, где схема ужата до штрихов, а подпись вместе с ней
-	 * превратилась бы в два пикселя. Деление на масштаб — тот же приём, что
-	 * у ручек и направляющих.
+	 * The heading keeps its screen size: it is most needed in the wide view, where
+	 * the diagram is squeezed down to strokes and a caption would turn into two
+	 * pixels along with it. Dividing by the scale is the same trick as with the
+	 * handles and the guides.
 	 *
-	 * Зовётся только при смене масштаба: от панорамы заголовок едет сам,
-	 * вместе со всем миром.
+	 * Called only when the scale changes: with panning the heading travels by itself,
+	 * together with the whole world.
 	 */
 	private scaleTitles() {
 		const k = 1 / this.cam.z
 		for (const el of this.titleLayer.children as HTMLCollectionOf<HTMLElement>) {
-			// Подъём на свою высоту стоит ПОСЛЕ `scale`, то есть считается
-			// в экранных пикселях: иначе высота подписи прибавлялась бы
-			// в мировых, и на приближении подпись сползала бы на схему.
+			// The lift by its own height stands AFTER `scale`, that is, it is counted
+			// in screen pixels: otherwise the caption's height would be added in world
+			// units, and on zooming in the caption would creep onto the diagram.
 			el.style.transform = `translate3d(${el.dataset.x}px, ${el.dataset.y}px, 0) scale(${k.toFixed(3)}) translateY(-100%) translateY(-${TITLE_GAP}px)`
 		}
 	}
 
-	// ───────────────────────── камера ────────────────────────────────────────
+	// ───────────────────────── the camera ────────────────────────────────────
 
 	setCamera(c: Partial<Camera>) {
 		Object.assign(this.cam, c)
@@ -1083,10 +1083,10 @@ export class View {
 	zoomAt(screenX: number, screenY: number, factor: number) {
 		const z = Math.min(4, Math.max(0.08, this.cam.z * factor))
 		const k = z / this.cam.z
-		// Камера живёт в координатах холста, а точка приходит в координатах
-		// окна. Пока холст начинался с левого края, разница была нулевой;
-		// с панелью документов слева она равна её ширине, и без этого
-		// вычитания зум уезжал бы в сторону тем сильнее, чем шире панель.
+		// The camera lives in canvas coordinates, while the point arrives in window
+		// coordinates. While the canvas started at the left edge the difference was
+		// zero; with the documents panel on the left it equals its width, and without
+		// this subtraction the zoom would drift aside the wider the panel.
 		const r = this.host.getBoundingClientRect()
 		const x = screenX - r.left
 		const y = screenY - r.top
@@ -1098,8 +1098,8 @@ export class View {
 	}
 
 	/**
-	 * Линии выравнивания и метки интервала на время переноса. Пустой список —
-	 * убрать все.
+	 * The alignment lines and the interval labels for the duration of a move. An
+	 * empty list — remove them all.
 	 */
 	setGuides(guides: Guide[]) {
 		const layer = this.guideLayer
@@ -1118,8 +1118,8 @@ export class View {
 			this.guideLabels.push(t)
 		}
 
-		// Засечки и подпись — подсказка экрана, а не часть рисунка, поэтому их
-		// размер делится на зум: так же, как у ручек узла.
+		// The ticks and the caption are a hint of the screen rather than part of the
+		// drawing, so their size is divided by the zoom: just as with a node's handles.
 		const k = 1 / this.cam.z
 		let li = 0
 		for (let i = 0; i < guides.length; i++) {
@@ -1127,8 +1127,8 @@ export class View {
 			const el = this.guidePaths[i]!
 			const label = g.label
 			const space = label !== undefined
-			// Метка отступает от края узла на экранные восемь пикселей: вплотную
-			// она сливается с рамкой, а в мировых единицах отступ менялся бы с зумом.
+			// The label stands eight screen pixels off the node's edge: flush against it
+			// it merges with the border, and in world units the inset would change with zoom.
 			const at = space ? g.at + 8 * k : g.at
 			el.setAttribute('class', space ? 'mm-space' : 'mm-guide')
 			el.setAttribute('d', guidePath({ ...g, at }, 4 * k))
@@ -1146,9 +1146,9 @@ export class View {
 	}
 
 	/**
-	 * Довести прямоугольник до экрана: если он за краем, камера переезжает
-	 * ровно настолько, чтобы он оказался внутри. Камеру, которая и так его
-	 * показывает, не трогаем — рывок без причины хуже, чем его отсутствие.
+	 * Bring a rectangle onto the screen: if it is past the edge, the camera moves
+	 * exactly as far as it takes for it to be inside. A camera that already shows it
+	 * we do not touch — a jerk for no reason is worse than none.
 	 */
 	reveal(r: Rect, pad = 80) {
 		const host = this.host.getBoundingClientRect()
@@ -1174,10 +1174,10 @@ export class View {
 		return union(this.allNodes().map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
 	}
 
-	/** Вписать содержимое — всё или один переданный прямоугольник. */
+	/** Fit the content — all of it, or one given rectangle. */
 	/**
-	 * Вернуть камеру на место. Нужно показу: он уводит камеру по блокам,
-	 * а выйдя из него, человек должен увидеть документ там же, где оставил.
+	 * Return the camera to its place. Presentation mode needs this: it leads the
+	 * camera over the blocks, and on leaving a person must find it where they left it.
 	 */
 	setCam(c: Camera) {
 		this.cam = { ...c }
@@ -1197,7 +1197,7 @@ export class View {
 		this.schedule()
 	}
 
-	// ───────────────────────── миникарта ─────────────────────────────────────
+	// ───────────────────────── the minimap ───────────────────────────────────
 
 	setMinimap(mode: 'auto' | 'on' | 'off') {
 		this.miniMode = mode
@@ -1205,7 +1205,7 @@ export class View {
 		this.schedule()
 	}
 
-	/** Узлы блока так, как их видно: свёрнутая ветка свёрнута и в окошке. */
+	/** A block's nodes as they are seen: a folded branch is folded in the viewport too. */
 	private miniRects(b: Block): Rect[] {
 		const out: Node[] = []
 		if (b.kind === 'mindmap' && b.root) collectVisible(b.root, out)
@@ -1213,7 +1213,7 @@ export class View {
 		return out.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }))
 	}
 
-	/** Пересобрать схему в окошке. Зовётся после раскладки, а не на кадре. */
+	/** Rebuild the diagram in the viewport. Called after layout, not on a frame. */
 	private buildMini() {
 		const blocks = this.doc?.blocks ?? []
 		this.miniContent = this.contentBounds()
@@ -1240,7 +1240,7 @@ export class View {
 		paths.forEach((d, i) => this.miniShapes[i]!.setAttribute('d', d))
 	}
 
-	/** Рамка видимого куска — всё, что считается при движении камеры. */
+	/** The frame of the visible piece — all that is computed as the camera moves. */
 	private paintMini() {
 		const t = this.miniFit
 		const content = this.miniContent
@@ -1259,7 +1259,7 @@ export class View {
 	}
 
 	private bindMini() {
-		// Клик — прыжок камерой, тяга — панорама: прицел один и тот же.
+		// A click is a camera jump, a drag is panning: the aim is one and the same.
 		const jump = (e: PointerEvent) => {
 			const t = this.miniFit
 			if (!t) return
@@ -1267,7 +1267,7 @@ export class View {
 			this.setCamera(camFor(e.clientX - b.left, e.clientY - b.top, t, this.hostSize, this.cam.z))
 		}
 		this.mini.addEventListener('pointerdown', (e) => {
-			// Иначе жест достанется холсту и станет панорамой или рамкой выделения.
+			// Otherwise the gesture goes to the canvas and becomes panning or a frame.
 			e.stopPropagation()
 			e.preventDefault()
 			this.mini.setPointerCapture(e.pointerId)
@@ -1277,11 +1277,11 @@ export class View {
 			if (this.mini.hasPointerCapture(e.pointerId)) jump(e)
 		})
 		this.mini.addEventListener('pointerup', (e) => this.mini.releasePointerCapture(e.pointerId))
-		// Колесо над окошком — не зум холста в точку, которой под ним нет.
+		// The wheel over the viewport is not a canvas zoom into a point not under it.
 		this.mini.addEventListener('wheel', (e) => e.stopPropagation())
 	}
 
-	// ───────────────────────── отрисовка ─────────────────────────────────────
+	// ───────────────────────── drawing ───────────────────────────────────────
 
 	private schedule() {
 		if (this.raf) return
@@ -1314,19 +1314,19 @@ export class View {
 	}
 
 	/**
-	 * Закрепить слой мира на время, пока меняется масштаб, и отпустить, когда
-	 * перестал.
+	 * Pin the world layer for as long as the scale is changing, and release it when
+	 * it stops.
 	 *
-	 * `will-change: transform` держит слой растрированным один раз и дальше
-	 * просто растягивает готовую картинку. Пока зум идёт, это ровно то, что
-	 * нужно: перерисовывать содержимое на каждый щелчок колеса дорого. Но
-	 * оставить закрепление насовсем значит смотреть на растянутый растр: при
-	 * четырёхкратном приближении граница шириной в пиксель размазывается
-	 * в шесть, а стрелки идут ступеньками. Поэтому через миг после остановки
-	 * закрепление снимается, и браузер перерисовывает слой в текущем масштабе.
+	 * `will-change: transform` keeps the layer rasterised once and from then on
+	 * simply stretches the ready picture. While the zoom is going that is exactly
+	 * what is needed: redrawing the contents on every click of the wheel is dear.
+	 * But to leave the pinning for good means looking at a stretched raster: at a
+	 * fourfold zoom a one-pixel border smears into six, and the arrows go in steps.
+	 * So a moment after it stops the pinning is removed, and the browser redraws the
+	 * layer at the current scale.
 	 *
-	 * Панорамы это не касается: растр от сдвига не меняется, и трогать слой
-	 * из-за неё незачем.
+	 * Panning is not affected: the raster does not change from a shift, and there is
+	 * no reason to touch the layer for it.
 	 */
 	private holdLayer() {
 		this.world.style.willChange = 'transform'
@@ -1345,11 +1345,11 @@ export class View {
 				this.scaleTitles()
 			}
 			this.world.style.transform = `translate3d(${this.cam.x}px, ${this.cam.y}px, 0) scale(${this.cam.z})`
-			// Точечная сетка живёт в экранных координатах, поэтому её, в отличие
-			// от содержимого, двигать приходится руками. Полшага назад — потому
-			// что точка стоит в середине своей клетки: без этого сдвига точки
-			// пришлись бы на 12, 36, 60, и прилипание к шагу 24 попадало бы
-			// ровно между ними.
+			// The dot grid lives in screen coordinates, so unlike the contents it has to
+			// be moved by hand. Half a step back — because a dot stands in the middle of
+			// its own cell: without this shift the dots would fall on 12, 36, 60, and
+			// snapping to a step of 24 would land exactly between them.
+			// Hence the half-step back, not a whole one.
 			const step = GRID * this.cam.z
 			this.host.style.backgroundSize = `${step}px ${step}px`
 			this.host.style.backgroundPosition = `${this.cam.x - step / 2}px ${this.cam.y - step / 2}px`
@@ -1368,8 +1368,8 @@ export class View {
 			const s = 0.72 + 0.28 * n.alive
 			el.style.transform = `translate3d(${n.ax.toFixed(1)}px, ${n.ay.toFixed(1)}px, 0) scale(${s.toFixed(3)})`
 			el.style.opacity = n.alive < 1 ? n.alive.toFixed(2) : ''
-			// Кружок сворачивания висит с той стороны, куда растут дети, —
-			// а её знает только что отработавшая раскладка.
+			// The fold circle hangs on the side the children grow towards — and only the
+			// layout that has just finished knows which side that is.
 			const fold = this.folds.get(n.uid)
 			if (fold) {
 				fold.dataset.side = this.opts.vertical ? (n.side === 1 ? 'b' : 't') : n.side === 1 ? 'r' : 'l'
@@ -1383,15 +1383,15 @@ export class View {
 
 		this.positionHandles()
 
-		// Порты считаются разом по всем связям схем: смещение каждого конца
-		// зависит от того, сколько соседей упирается в ту же грань.
+		// The ports are computed at once over all the diagrams' edges: every end's
+		// offset depends on how many neighbours butt into the same face.
 		const flow: Edge[] = []
 		for (const { block, edge } of this.allEdges()) {
 			if (block.kind !== 'mindmap' && block.kind !== 'sequence') flow.push(edge)
 		}
 		this.ports = edgePorts(flow)
 
-		/** Ломаные связей схем — по ним ищутся пересечения, когда все готовы. */
+		/** The diagrams' edge polylines — crossings are found by them once all are ready. */
 		const shapes: { uid: string; pts: Pt[] }[] = []
 
 		for (const { block, edge } of this.allEdges()) {
@@ -1423,18 +1423,18 @@ export class View {
 						edge.to,
 						this.opts.vertical,
 						this.opts.lines === 'angular',
-						// В «classic» подчёркивание под подписью — часть ветки,
-						// и рисует его та же линия. Толщины нужны обе: ветка
-						// целится в середину подчёркивания, а у родителя
-						// с ребёнком оно разной толщины.
+						// In "classic" the underline under a label is part of the branch,
+						// and the same line draws it. Both thicknesses are needed: the
+						// branch aims at the underline's middle, and at the parent and at
+						// the child it is of different thickness.
 						this.theme === 'classic'
 							? { from: classicWidth(edge.from.depth), to: classicWidth(edge.to.depth) }
 							: null
 					)
 				)
-				// Цвет, выбранный руками, виден в обеих темах: в «карточках»
-				// линии иначе серые все до одной, и красить ветку было бы
-				// некуда. Толщина по глубине остаётся приметой «веток».
+				// A colour chosen by hand is visible in both themes: in "cards" the lines
+				// are otherwise grey to the last one, and there would be nowhere for a
+				// branch's colour to go. Thickness by depth stays a mark of "branches".
 				const hand = handTone(edge.to)
 				if (this.theme === 'branch' || this.theme === 'classic') {
 					p.style.stroke = hand ?? branchColor(edge.to.branch, this.skin)
@@ -1455,8 +1455,8 @@ export class View {
 				p.setAttribute('d', g.d)
 				this.hits.get(edge.uid)?.setAttribute('d', g.d)
 				shapes.push({ uid: edge.uid, pts: g.pts })
-				// Ручки изгиба считаются из той же геометрии, что и сама линия:
-				// середины её участков ниоткуда больше не достать.
+				// The bend handles are computed from the same geometry as the line itself:
+				// the middles of its stretches are not to be had anywhere else.
 				if (edge.uid === this.selectedEdgeId && block.kind === 'flow') {
 					this.syncBends(edge.bend, g.mids)
 				}
@@ -1475,21 +1475,21 @@ export class View {
 		}
 
 		this.drawXlinks()
-		// Пока схема едет, разрывы не считаются: проверка пересечений попарная,
-		// а на лету они всё равно неверны — штрих оказался бы не на той линии,
-		// по которой его считали. Поэтому в движении разрывов нет, а на
-		// последнем кадре они появляются разом.
+		// While the diagram is moving, the breaks are not computed: the crossing check
+		// is pairwise, and on the fly they are wrong anyway — a stroke would end up on
+		// the wrong line from the one it was computed for. So in motion there are no
+		// breaks, and on the last frame they appear all at once.
 		if (this.animating) this.clearBreaks()
 		else this.drawBreaks(shapes)
 	}
 
 	/**
-	 * Дуги по внутренним ссылкам: `[текст](#якорь)` в подписи узла — это
-	 * связь между ветками, просто записанная тем, что markdown уже умеет.
+	 * The arcs of internal links: `[text](#anchor)` in a node's label is a link
+	 * between branches, simply written with what markdown already knows.
 	 *
-	 * Своего ребра у неё нет и быть не может: рёбра карты задаёт вложенность
-	 * списка, и лишнее сломало бы и дерево, и запись в файл. Поэтому дуга
-	 * живёт только на экране и считается заново при каждой пересборке.
+	 * It has no edge of its own and cannot have one: a map's edges are set by the
+	 * list's nesting, and an extra one would break both the tree and the write to the
+	 * file. So an arc lives only on screen and is computed anew on every rebuild.
 	 */
 	private collectXlinks() {
 		this.xlinks = []
@@ -1503,8 +1503,8 @@ export class View {
 					const hit = findAnchor(doc, m[1]!)
 					const to = hit?.node ?? hit?.block.nodes.find((x) => !x.dummy)
 					if (!to || to === n) continue
-					// Связь, которая уже нарисована деревом, второй линией
-					// не рисуется: это была бы вторая линия о том же самом.
+					// A link already drawn by the tree is not drawn with a second line:
+					// that would be a second line about the same thing.
 					if (b.edges.some((e) => (e.from === n && e.to === to) || (e.from === to && e.to === n))) continue
 					const key = `${n.uid}~${to.uid}`
 					if (seen.has(key)) continue
@@ -1520,10 +1520,10 @@ export class View {
 		}
 	}
 
-	/** Одно временное ребро на все дуги: заводится при первой же. */
+	/** One temporary edge for all the arcs: created with the very first one. */
 	private probe: Edge | null = null
 
-	/** Рисование дуг: та же геометрия, что у связей схемы, но пунктиром. */
+	/** Drawing the arcs: the same geometry as the diagram's edges, but dashed. */
 	private drawXlinks() {
 		for (const { from, to, key } of this.xlinks) {
 			let el = this.xpaths.get(key)
@@ -1533,10 +1533,10 @@ export class View {
 				this.edgeLayer.appendChild(el)
 				this.xpaths.set(key, el)
 			}
-			// Временное ребро: `flowGeom` считает по экранным рамкам узлов,
-			// а своего ребра у ссылки нет и заводить его нельзя. Объект один
-			// на все дуги и все кадры — читают у него только концы, а новый
-			// на каждую дугу был бы мусором в горячем цикле.
+			// A temporary edge: `flowGeom` counts by the nodes' screen frames, while a
+			// link has no edge of its own and must not be given one. One object for all
+			// the arcs and all the frames — only its ends are read, and a new one per
+			// arc would be rubbish in a hot loop.
 			const probe = (this.probe ??= {
 				id: key,
 				uid: key,
@@ -1557,9 +1557,9 @@ export class View {
 	}
 
 	/**
-	 * Разрывы на пересечениях. У каждой связи свой разрывающий штрих, который
-	 * лежит прямо перед ней: он закрашивает бумагой то, что нарисовано раньше,
-	 * а сама связь ложится поверх. Отсюда и читается, какая линия идёт верхом.
+	 * The breaks at crossings. Every edge has its own breaking stroke lying right in
+	 * front of it: it paints over with paper what was drawn earlier, while the edge
+	 * itself lies on top. That is what shows which line runs above.
 	 */
 	private clearBreaks() {
 		if (!this.breaks.size) return
@@ -1584,8 +1584,8 @@ export class View {
 				br.setAttribute('class', 'mm-break')
 				this.breaks.set(uid, br)
 			}
-			// Штрих ставится поперёк своей же линии, поэтому направление берём
-			// у ближайшего её отрезка.
+			// The stroke is set across its own line, so we take the direction from the
+			// nearest stretch of it.
 			const line = shapes.find((s) => s.uid === uid)!.pts
 			const d: string[] = []
 			for (const p of pts) {
@@ -1610,24 +1610,24 @@ export class View {
 		}
 	}
 
-	// ───────────────────────── интерактив ───────────────────────────────────
+	// ───────────────────────── interaction ──────────────────────────────────
 
 	selectEdge(id: string | null) {
 		if (this.selectedEdgeId) this.paths.get(this.selectedEdgeId)?.classList.remove('sel')
 		this.selectedEdgeId = id
 		if (id) this.paths.get(id)?.classList.add('sel')
-		// Ручки прежней связи убираются сразу, а новые поставит ближайший кадр:
-		// их места берутся из геометрии, а она считается именно там.
+		// The previous edge's handles are removed at once, and the next frame will set
+		// the new ones: their places come from the geometry, computed exactly there.
 		else this.syncBends([], [])
 		this.geomDirty = true
 		this.schedule()
 	}
 
 	/**
-	 * Ручки изгиба выделенной связи: по кружку на каждой точке маршрута и по
-	 * полупрозрачному — в середине каждого участка. Первые двигают точку,
-	 * вторые её добавляют, и обе разновидности — один и тот же элемент с
-	 * разным классом: отличать их по месту пришлось бы и здесь, и в `app.ts`.
+	 * The bend handles of the selected edge: a circle on every point of the route and
+	 * a translucent one in the middle of every stretch. The first move a point, the
+	 * second add one, and both kinds are one and the same element with a different
+	 * class: telling them apart by place would be needed both here and in `app.ts`.
 	 */
 	private syncBends(pts: Pt[], mids: Pt[]) {
 		const want = pts.length + mids.length
@@ -1658,24 +1658,24 @@ export class View {
 	}
 
 	/**
-	 * Точки на сторонах узла. У карты их две — влево и вправо, потому что дерево
-	 * растёт по горизонтали и вертикальные точки означали бы несуществующее
-	 * действие. У схемы все четыре: поток может идти в любую сторону.
+	 * The points on a node's sides. A map has two — left and right, because the tree
+	 * grows horizontally and vertical points would mean an action that does not
+	 * exist. A diagram has all four: the flow can go in any direction.
 	 *
-	 * У листка тоже все четыре, и значат они не связь, а такой же лист рядом:
-	 * доска плоская, связей между листками не бывает.
+	 * A sticky has all four too, and they mean not an edge but another sheet beside
+	 * it: a board is flat, there are no edges between stickies.
 	 */
 	showHandles(n: Node | null, kind: 'mindmap' | 'flow' | 'sticky' = 'flow') {
 		this.handleOwner = n
-		// Точки стоят по оси роста: у вертикального дерева ребёнок появляется
-		// снизу, и боковые точки означали бы несуществующее действие.
+		// The points stand along the axis of growth: in a vertical tree a child appears
+		// below, and side points would mean an action that does not exist.
 		const sides =
 			kind === 'mindmap' ? (this.opts.vertical ? ['t', 'b'] : ['l', 'r']) : ['t', 'r', 'b', 'l']
 		for (const h of this.handles) {
 			h.style.display = n && sides.includes(h.dataset.side!) ? '' : 'none'
 		}
-		// Размер руками меняют только у листка: у узла карты и схемы его
-		// задаёт текст, и ручка обещала бы то, чего формат не хранит.
+		// The size is changed by hand only on a sticky: on a map's and a diagram's node
+		// it is set by the text, and a handle would promise what the format does not keep.
 		for (const g of this.grips) g.style.display = n && kind === 'sticky' ? '' : 'none'
 		if (n) this.positionHandles()
 	}
@@ -1683,11 +1683,11 @@ export class View {
 	private positionHandles() {
 		const n = this.handleOwner
 		if (!n) return
-		// Ручки должны остаться одного размера на экране, поэтому гасим зум.
+		// The handles must stay one size on screen, so we cancel the zoom.
 		const k = 1 / this.cam.z
-		// Вынос считается в мировых пикселях, как и сами `at`, но сложен
-		// из двух разных мер: свес кружка свёртки едет с холстом, а зазор
-		// до «плюса» экранный и потому растёт на отдалении.
+		// The offset is counted in world pixels, like the `at` themselves, but it is
+		// made of two different measures: the fold circle's overhang travels with the
+		// canvas, while the gap to the "plus" is screen-sized and so grows with distance.
 		const out = FOLD_OUT + HANDLE_GAP * k
 		const at: Record<string, [number, number]> = {
 			t: [n.ax + n.aw / 2, n.ay - out],
@@ -1699,8 +1699,8 @@ export class View {
 			const [x, y] = at[h.dataset.side!]!
 			h.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(3)})`
 		}
-		// Ручки размера стоят ровно на углах, без выноса: тянут за угол листа,
-		// и ручка, отодвинутая от него, врала бы, где этот угол.
+		// The size handles stand exactly on the corners, with no offset: a sheet is
+		// dragged by its corner, and a handle moved off it would lie about where it is.
 		const corners: Record<string, [number, number]> = {
 			tl: [n.ax, n.ay],
 			tr: [n.ax + n.aw, n.ay],
@@ -1713,7 +1713,7 @@ export class View {
 		}
 	}
 
-	/** Линия-подсказка, которая тянется за курсором при создании связи. */
+	/** The hint line that follows the cursor while an edge is being created. */
 	setPreview(from: Node | null, to: { x: number; y: number } | null) {
 		if (!from || !to) {
 			this.preview.style.display = 'none'
@@ -1724,17 +1724,17 @@ export class View {
 	}
 
 	/**
-	 * Лист, который появится по «плюсу», — на своём будущем месте.
+	 * The sheet that will appear from the "plus" — in its future place.
 	 *
-	 * Вид берётся у исходного листка, и берётся не похожими значениями,
-	 * а теми же самыми: бумага, чернила, кегль и интерлиньяж читаются
-	 * с его собственного элемента — там их оставили `syncDom` и подбор
-	 * кегля. Поэтому предпросмотр не может разойтись с тем, что появится:
-	 * расходиться нечему, свойства одни.
+	 * The look is taken from the original sticky, and taken not as similar values but
+	 * as the very same ones: the paper, the ink, the type size and the leading are
+	 * read off its own element — `syncDom` and the size picking left them there. So
+	 * the preview cannot drift apart from what will appear: there is nothing to
+	 * drift, the properties are one.
 	 *
-	 * Размер и место приходят от того же правила, которым «плюс» кладёт
-	 * соседа, — иначе предпросмотр показывал бы одно, а нажатие делало
-	 * другое, и это было бы хуже, чем не показывать ничего.
+	 * The size and the place come from the same rule by which the "plus" lays a
+	 * neighbour down — otherwise the preview would show one thing while the press did
+	 * another, and that would be worse than showing nothing.
 	 */
 	setSheet(src: Node | null, at: Rect | null, text = '') {
 		const el = src && this.els.get(src.uid)
@@ -1755,9 +1755,9 @@ export class View {
 	}
 
 	/**
-	 * Полупрозрачная копия перетаскиваемого узла под курсором.
-	 * Не контур, а именно копия — так сразу видно, что именно переносишь,
-	 * когда на холсте десятки похожих блоков.
+	 * A translucent copy of the dragged node under the cursor.
+	 * Not an outline but exactly a copy — that way it is clear at once what you are
+	 * carrying when there are dozens of similar blocks on the canvas.
 	 */
 	setGhost(n: Node | null, x = 0, y = 0) {
 		if (!n) {
@@ -1781,7 +1781,7 @@ export class View {
 
 	private ghostRect: Rect | null = null
 
-	/** Кусок связи от будущего родителя к призраку — предпросмотр подключения. */
+	/** A piece of edge from the future parent to the ghost — a connection preview. */
 	setStub(parent: Node | null, side: -1 | 1 | null) {
 		if (!parent || !this.ghostRect || side === null) {
 			this.stub.style.display = 'none'
@@ -1801,13 +1801,13 @@ export class View {
 	}
 
 	/**
-	 * Выделение целиком живёт здесь: приложение сообщает набор uid, вид сам
-	 * снимает старые отметки и ставит новые. Раньше класс навешивало
-	 * приложение, и при переходе на устойчивые uid оно осталось на старом
-	 * ключе — кольцо выделения не рисовалось вообще, а казалось, что рисуется,
-	 * из-за панели и точек рядом с узлом.
+	 * The whole selection lives here: the application reports a set of uids, and the
+	 * view itself removes the old marks and sets the new ones. Before, the class was
+	 * hung by the application, and on the move to stable uids it stayed on the old
+	 * key — the selection ring was not drawn at all, while it seemed that it was,
+	 * because of the panel and the points beside the node.
 	 */
-	/** Подсветка найденного — отдельно от выделения: искать можно и не выбирая. */
+	/** Highlighting a find — apart from the selection: one can search without picking. */
 	setFound(uids: string[]) {
 		const next = new Set(uids)
 		for (const uid of this.foundUids) {
@@ -1828,10 +1828,10 @@ export class View {
 
 	private selectedUids = new Set<string>()
 	private foundUids = new Set<string>()
-	/** Разрывающие штрихи на пересечениях — по одному на связь. */
+	/** The breaking strokes at crossings — one per edge. */
 	private breaks = new Map<string, SVGPathElement>()
 
-	/** Прямоугольник рамки выделения, в экранных координатах. */
+	/** The selection frame's rectangle, in screen coordinates. */
 	setMarquee(r: { x: number; y: number; w: number; h: number } | null) {
 		if (!r) {
 			this.marquee.style.display = 'none'
@@ -1843,21 +1843,21 @@ export class View {
 		this.marquee.style.height = `${r.h}px`
 	}
 
-	/** Видимые узлы, попавшие в мировой прямоугольник. */
+	/** The visible nodes that fell inside a world rectangle. */
 	nodesInRect(r: { x: number; y: number; w: number; h: number }): Node[] {
 		return this.allNodes().filter(
 			(n) => n.x < r.x + r.w && r.x < n.x + n.w && n.y < r.y + r.h && r.y < n.y + n.h
 		)
 	}
 
-	/** Гасит сообщение, которое сейчас переставляют. */
+	/** Puts out the message that is being moved right now. */
 	markEdgeDragging(uid: string, on: boolean) {
 		this.paths.get(uid)?.classList.toggle('dragging', on)
 		this.heads.get(uid)?.classList.toggle('dragging', on)
 		this.labels.get(uid)?.classList.toggle('dragging', on)
 	}
 
-	/** Подсветка ячейки, в которую ляжет карточка. */
+	/** Highlighting the cell a card will land in. */
 	setCellBox(r: { x: number; y: number; w: number; h: number } | null) {
 		if (!r) {
 			this.cellBox.style.display = 'none'
@@ -1869,7 +1869,7 @@ export class View {
 		this.cellBox.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0)`
 	}
 
-	/** Горизонтальная черта места вставки между соседями. */
+	/** The horizontal mark of an insertion place between neighbours. */
 	setDropLine(r: { x: number; y: number; w: number } | null) {
 		if (!r) {
 			this.dropLine.style.display = 'none'
@@ -1880,7 +1880,7 @@ export class View {
 		this.dropLine.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0)`
 	}
 
-	/** Все видимые узлы с геометрией — для расчёта цели перетаскивания. */
+	/** All the visible nodes with geometry — for computing a drag target. */
 	visibleNodes(): Node[] {
 		return this.allNodes()
 	}
@@ -1890,7 +1890,7 @@ export class View {
 		return null
 	}
 
-	/** Перед правкой показываем исходный markdown, а не отрисованный результат. */
+	/** Before an edit we show the source markdown, not the rendered result. */
 	showRawText(n: Node, raw: boolean) {
 		const el = this.els.get(n.uid)
 		if (!el) return
@@ -1906,7 +1906,7 @@ export class View {
 		return this.labels.get(edgeId)
 	}
 
-	/** Мир → экран: для панелей, которые живут вне трансформированного холста. */
+	/** World → screen: for the panels that live outside the transformed canvas. */
 	worldToScreen(x: number, y: number) {
 		const r = this.host.getBoundingClientRect()
 		return { x: r.left + x * this.cam.z + this.cam.x, y: r.top + y * this.cam.z + this.cam.y }
@@ -1926,14 +1926,14 @@ export class View {
 		return null
 	}
 
-	/** Узел под точкой экрана — для завершения протяжки связи. */
+	/** The node under a screen point — for finishing an edge drag. */
 	nodeAt(clientX: number, clientY: number): string | null {
 		const el = document.elementFromPoint(clientX, clientY)
 		const node = (el as HTMLElement | null)?.closest('.mm-node') as HTMLElement | null
 		return node?.dataset.id ?? null
 	}
 
-	/** Узел готовится исчезнуть: доигрываем и удаляем после анимации. */
+	/** The node is about to disappear: we play it out and remove it after. */
 	markDying(nodes: Node[]) {
 		for (const n of nodes) {
 			n.sAlive = n.alive
@@ -1942,10 +1942,10 @@ export class View {
 	}
 
 	/**
-	 * Кегль, которым листок набран сейчас: записанный `size=` или подобранный
-	 * автоматически — на экране это одно и то же число, и шагать панель
-	 * должна от него. `null` — кегля в DOM нет: листок не нарисован или
-	 * набран стилевым умолчанием.
+	 * The type size the sticky is set in right now: a written `size=` or one picked
+	 * automatically — on screen it is one and the same number, and the panel must
+	 * step from it. `null` — there is no size in the DOM: the sticky is not drawn or
+	 * is set in the styles' default.
 	 */
 	stickyFontSize(id: string): number | null {
 		const el = this.els.get(id)

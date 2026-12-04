@@ -85,12 +85,12 @@ const view = new View(canvas)
 const history = new History()
 
 /*
- * Библиотека поднимается раньше холста: на первом запуске в неё кладётся
- * пример, дальше открывается то, на чём ушли в прошлый раз. Пустого экрана
- * при старте не бывает.
+ * The library comes up before the canvas: on the first launch the example is put
+ * into it, after that whatever was left off last time opens. There is no empty
+ * screen at the start.
  */
 const store = new Store(localStorage)
-/** Что помнится про холст: шкура, оформление, тумблеры. Схемы — в `store`. */
+/** What is remembered about the canvas: the skin, the styling, the toggles. Diagrams live in `store`. */
 const prefs = new Prefs(localStorage)
 if (!store.lib.docs.length) store.setCurrent(store.create(exampleMd))
 if (!store.lib.current || !store.lib.docs.some((d) => d.id === store.lib.current)) {
@@ -99,9 +99,9 @@ if (!store.lib.current || !store.lib.docs.some((d) => d.id === store.lib.current
 
 let doc: Doc = parseDoc(store.text(store.lib.current!) || exampleMd)
 /**
- * Выделение — список, а `selected` это его последний элемент: тот, на который
- * нацелены одиночные действия (добавить ребёнка, пройти стрелками). Групповые
- * идут по всему списку.
+ * The selection is a list, and `selected` is its last element: the one single
+ * actions are aimed at (add a child, walk with the arrows). Group ones go over
+ * the whole list.
  */
 let selection: Node[] = []
 let selected: Node | null = null
@@ -110,22 +110,22 @@ let fileHandle: FileSystemFileHandle | null = null
 let fileName = 'mindmap.md'
 
 /*
- * ───────────────────────────── поиск по модели ───────────────────────────────
+ * ───────────────────────────── searching the model ───────────────────────────
  *
- * Четыре вопроса к документу: в каком блоке этот узел, в каком эта связь, кто
- * носит такой uid среди узлов и среди связей. Раньше каждый был перебором всех
- * блоков с `Array.includes` внутри. На восьмидесяти узлах это ничто, но
- * `blockOf` зовут из пятидесяти мест, в том числе из предикатов `when()`
- * реестра команд — а их пересчитывают на каждое нажатие в ⌘K.
+ * Four questions to the document: which block this node is in, which this edge is
+ * in, who bears such a uid among the nodes and among the edges. Each used to be a
+ * walk over all the blocks with `Array.includes` inside. On eighty nodes that is
+ * nothing, but `blockOf` is called from fifty places, the `when()` predicates of
+ * the command registry included — and those are recomputed on every ⌘K keystroke.
  *
- * Теперь ответы лежат в картах. Собираются они по первому вопросу после
- * изменения документа, а не на каждое изменение: за правку буквы в подписи
- * платить перестройкой карт, которых потом никто не спросит, незачем.
+ * Now the answers lie in maps. They are gathered on the first question after the
+ * document changes rather than on every change: there is no reason to pay for
+ * editing a letter in a caption with rebuilding maps nobody will ask about.
  *
- * Карты строятся по осевшему документу, а `blockOf` зовут и изнутри `mutate` —
- * например, при удалении группы узлов. Поэтому промах по карте не считается
- * ответом «нет»: узел мог родиться в правке, которая ещё идёт. Промах стоит
- * того же перебора, что раньше стоил каждый вызов, и ответ запоминается.
+ * The maps are built from the settled document, while `blockOf` is called from
+ * inside `mutate` too — on deleting a group of nodes, for example. So a miss in
+ * the map does not count as a "no": the node could have been born in an edit that
+ * is still going. A miss costs the walk every call used to cost, and is remembered.
  */
 interface Index {
 	block: Map<Node, Block>
@@ -136,7 +136,7 @@ interface Index {
 
 let cache: Index | null = null
 
-/** Документ изменился: карты поиска больше ничего не обещают. */
+/** The document has changed: the search maps promise nothing any more. */
 function reindex() {
 	cache = null
 }
@@ -179,9 +179,9 @@ function blockOfEdge(e: Edge): Block | null {
 	}
 	return null
 }
-// По uid спрашивают только о том, что нарисовано: uid ставит `assignUids`
-// после правки, и у новорождённого узла его ещё нет. Промах здесь — это
-// честное «такого нет», перебирать незачем.
+// By uid one asks only about what is drawn: the uid is put in by `assignUids`
+// after an edit, and a newborn node has none yet. A miss here is an honest
+// "there is no such thing", there is nothing to walk.
 function nodeById(id: string): Node | null {
 	return index().node.get(id) ?? null
 }
@@ -189,7 +189,7 @@ function edgeById(id: string): Edge | null {
 	return index().edge.get(id) ?? null
 }
 
-// ───────────────────────────── выделение ─────────────────────────────────────
+// ───────────────────────────── the selection ─────────────────────────────────
 
 function select(n: Node | null, additive = false) {
 	if (!n) selection = []
@@ -202,7 +202,7 @@ function select(n: Node | null, additive = false) {
 	syncSelection()
 }
 
-/** Заменить выделение целиком — для рамки и «выбрать всё». */
+/** Replace the selection entirely — for the frame and for "select all". */
 function selectMany(ns: Node[]) {
 	selection = [...ns]
 	syncSelection()
@@ -213,14 +213,14 @@ function syncSelection() {
 	selectedEdge = null
 	view.selectEdge(null)
 	view.setSelected(selection.map((x) => x.uid))
-	// Ручки ведут связь от одного узла, поэтому при групповом выделении их нет.
-	// И только там, где им есть что делать: в карте, в схеме и у листка.
-	// На доске, в ганте, в таблице и в sequence они показывались, а нажатие
-	// не делало ничего — четыре «плюса», обещавшие несуществующее действие.
+	// The handles lead an edge from one node, so on a group selection there are none.
+	// And only where they have something to do: in a map, in a diagram and by a sheet.
+	// On a board, in a Gantt, in a table and in a sequence they showed, while a press
+	// did nothing — four "pluses" promising an action that does not exist.
 	//
-	// У листка «плюс» значит другое: не связь, а такой же лист рядом —
-	// доска плоская, связей между листками не бывает. Поэтому протяжка
-	// от его точки ничего не рисует, а щелчок создаёт соседа.
+	// By a sheet the "plus" means something else: not an edge but a sheet like it
+	// alongside — a board is flat, there are no edges between sheets. So a drag from
+	// its point draws nothing, while a click creates a neighbour.
 	hideNextSheet()
 	const hk = selected ? blockOf(selected)?.kind : null
 	const dots = hk === 'mindmap' || hk === 'flow' || hk === 'sticky'
@@ -241,14 +241,14 @@ function selectEdge(e: Edge | null) {
 	refreshCtx()
 }
 
-// ───────────────────────────── изменения документа ───────────────────────────
+// ───────────────────────────── changes to the document ───────────────────────
 
 function mutate(fn: () => void, mergeKey?: string) {
 	history.push(doc, mergeKey)
 	fn()
 	reindex()
-	// uid карты зависит от места в дереве, поэтому после любой перестройки
-	// их надо проставить заново — иначе DOM переиспользуется не для тех узлов.
+	// A map's uids depend on the place in the tree, so after any rebuild they have to
+	// be put in anew — otherwise the DOM is reused for the wrong nodes.
 	assignUids(doc.blocks)
 	view.relayout(true)
 	refreshCtx()
@@ -258,15 +258,15 @@ function mutate(fn: () => void, mergeKey?: string) {
 }
 
 /**
- * Встроенные документы. У стикера с `embed` в теле лежит ссылка, а показать
- * надо то, что по ней лежит сейчас, — поэтому содержимое подставляется после
- * разбора и живёт до следующего. В файле по-прежнему ссылка: обратной записи
- * нет и быть не должно, иначе правка холста уехала бы в чужой документ.
+ * Embedded documents. A sticky with `embed` has a link in its body, while what has
+ * to be shown is what lies there now — so the contents are substituted after the
+ * parse and live until the next one. The file still holds the link: there is no
+ * writing back and must not be, or a canvas edit would go off into another document.
  *
- * Глубина ровно одна. Документ, который включает сам себя, иначе вешал бы
- * отрисовку, и ловить такой случай проверкой на цикл дороже, чем честно
- * сказать: внутри стикера документ показывается как есть, со своими
- * стикерами в виде цитат.
+ * The depth is exactly one. A document that includes itself would otherwise hang
+ * the drawing, and catching such a case with a cycle check costs more than saying
+ * honestly: inside a sticky a document is shown as it is, with its own stickies as
+ * quotes.
  */
 function resolveEmbeds(d: Doc) {
 	for (const b of d.blocks) {
@@ -277,7 +277,7 @@ function resolveEmbeds(d: Doc) {
 		}
 		const link = stripLink(b.nodes[0]?.text ?? '')
 		const hit = link ? docNamed(linkedDoc(link.href)) : null
-		// Своё же содержимое внутрь себя не кладём: это тот самый цикл.
+		// We do not put our own contents inside ourselves: that is the very cycle.
 		b.embedText =
 			hit && hit.id !== store.lib.current
 				? store.text(hit.id).replace(MARK_LINE, '').replace(MARK_TAIL, '')
@@ -286,28 +286,28 @@ function resolveEmbeds(d: Doc) {
 }
 
 /*
- * Метки в тексте встроенного документа — служебное, а не текст. Строку,
- * кроме метки на ней ничего не было, убираем целиком: иначе от стикера
- * внутри документа оставалась бы пустая цитата.
+ * The markers in an embedded document's text are plumbing rather than text. A line
+ * that held nothing but a marker we remove entirely: otherwise a sticky inside the
+ * document would leave an empty quote behind.
  */
 const MARK_LINE = /^[ \t]*>?[ \t]*<!--\s*mm:[^>]*-->[ \t]*\n?/gm
 const MARK_TAIL = /[ \t]*<!--\s*mm:[^>]*-->/g
 
 /**
- * Поставить документ. Единственный путь для всех, кто меняет его целиком:
- * чтение файла, отмена, удаление блока, правка в панели markdown.
+ * Put the document in place. The single path for everyone who changes it entirely:
+ * reading the file, undo, deleting a block, editing in the markdown panel.
  *
- * Отличия этих случаев — во флагах, и это не мелочь. Пока путей было два,
- * второй забывал `resolveEmbeds`, и стикер со ссылкой на другой документ
- * терял содержимое от любой правки текста.
+ * The differences between these cases are in the flags, and that is no trifle.
+ * While there were two paths, the second forgot `resolveEmbeds`, and a sticky with
+ * a link to another document lost its contents on any edit of the text.
  *
- * `fit` — вписать всё в экран: открыли новый файл, и камера должна начать
- * заново. `animate` — не стирать холст, а довезти узлы на новые места:
- * для правки в панели, где человек печатает и смотрит на то же место.
- * `keepUid` — вернуть выделение на узел с этим uid, если он уцелел.
+ * `fit` — fit everything on the screen: a new file was opened, and the camera must
+ * start afresh. `animate` — do not wipe the canvas but carry the nodes to their new
+ * places: for editing in the panel, where a person types and looks at the same spot.
+ * `keepUid` — return the selection to the node with this uid, if it survived.
  */
 function applyDoc(next: Doc, opts: { fit?: boolean; animate?: boolean; keepUid?: string | null } = {}) {
-	// Окно заметки держит номер блока, а в новом документе он уже про другое.
+	// The note window holds a block's number, and in a new document it means another.
 	hideNote()
 	doc = next
 	reindex()
@@ -341,7 +341,7 @@ function redo() {
 	if (next) applyDoc(next)
 }
 
-// ───────────────────────────── правка карты ──────────────────────────────────
+// ───────────────────────────── editing a map ─────────────────────────────────
 
 function addTreeNode(rel: Node, mode: 'child' | 'sibling') {
 	const b = blockOf(rel)
@@ -351,7 +351,7 @@ function addTreeNode(rel: Node, mode: 'child' | 'sibling') {
 
 	let created: Node | null = null
 	mutate(() => {
-		const node = makeNode('Новый узел', parent)
+		const node = makeNode('New node', parent)
 		const at = mode === 'child' ? parent.children.length : parent.children.indexOf(rel) + 1
 		parent.children.splice(at, 0, node)
 		b.nodes.push(node)
@@ -365,12 +365,12 @@ function addTreeNode(rel: Node, mode: 'child' | 'sibling') {
 	}
 }
 
-// ───────────────────────────── правка схемы ──────────────────────────────────
+// ───────────────────────────── editing a diagram ─────────────────────────────
 
-/** Штатный зазор между шагами схемы: им же меряются «пустоты». */
+/** The standard gap between a diagram's steps: "emptiness" is measured by it too. */
 const FLOW_GAP = 90
 
-/** Куда смещать новый узел, чтобы он лёг по направлению потока. */
+/** Where to offset a new node so it lies along the flow's direction. */
 function flowOffset(dir: FlowDirection, n: Node): { x: number; y: number } {
 	const gap = FLOW_GAP
 	if (dir === 'LR') return { x: n.x + n.w + gap, y: n.y }
@@ -379,7 +379,7 @@ function flowOffset(dir: FlowDirection, n: Node): { x: number; y: number } {
 	return { x: n.x, y: n.y + n.h + gap }
 }
 
-/** То же, но от стороны, с которой нажали «плюс», а не от направления схемы. */
+/** The same, but from the side the "plus" was pressed on, not the diagram's flow. */
 function sideOffset(side: string, n: Node): { x: number; y: number } {
 	const gap = FLOW_GAP
 	if (side === 'r') return { x: n.x + n.w + gap, y: n.y }
@@ -389,14 +389,14 @@ function sideOffset(side: string, n: Node): { x: number; y: number } {
 }
 
 /**
- * Что значит «плюс», нажатый с этой стороны узла схемы.
+ * What a "plus" pressed on this side of a diagram's node means.
  *
- * По ходу потока — следующий шаг, против хода — предыдущий, поперёк — ветка
- * рядом, от тех же предшественников. Сторона иначе не значила бы ничего:
- * все четыре точки делали одно и то же, и правая в схеме сверху вниз ставила
- * шаг под узлом. Выбирать направление мышью можно только так: в
- * автоматической раскладке место узла считает алгоритм, и «справа» там —
- * это не координата, а ветка.
+ * Along the flow — the next step, against it — the previous one, across — a branch
+ * alongside, from the same predecessors. Otherwise the side would mean nothing: all
+ * four points did one and the same thing, and the right one in a top-down diagram
+ * put the step under the node. Choosing the direction with the mouse is only
+ * possible this way: in an automatic layout a node's place is computed by the
+ * algorithm, and "on the right" there is not a coordinate but a branch.
  */
 function flowModeBySide(dir: FlowDirection, side: string): 'next' | 'prev' | 'parallel' {
 	const ahead = dir === 'LR' ? 'r' : dir === 'RL' ? 'l' : dir === 'BT' ? 't' : 'b'
@@ -410,11 +410,11 @@ function addFlowNext(from: Node, mode: 'next' | 'prev' | 'parallel', side?: stri
 	let created: Node | null = null
 
 	mutate(() => {
-		const node = addFlowNode(b, 'Шаг', 'rect')
-		// В автоматической раскладке координата — лишь намёк, место посчитает
-		// алгоритм. Зато в схеме, разложенной руками, она и останется: там узел
-		// встаёт ровно с той стороны, с которой нажали, и `mx`/`my` нужны, чтобы
-		// пережить перезагрузку — в файл пишутся они, а не `x`/`y`.
+		const node = addFlowNode(b, 'Step', 'rect')
+		// In an automatic layout a coordinate is only a hint, the place is computed by
+		// the algorithm. In a diagram laid out by hand it stays, though: there the node
+		// stands exactly on the side that was pressed, and `mx`/`my` are needed to
+		// survive a reload — they are written to the file, not `x`/`y`.
 		const at = side ? sideOffset(side, from) : flowOffset(b.dir, from)
 		node.ax = from.ax + from.aw / 2
 		node.ay = from.ay + from.ah / 2
@@ -428,12 +428,12 @@ function addFlowNext(from: Node, mode: 'next' | 'prev' | 'parallel', side?: stri
 		if (mode === 'next') {
 			connect(b, from, node)
 		} else if (mode === 'prev') {
-			// Шаг перед этим: стрелка входит в выбранный узел. Чужие связи
-			// не трогаем — врезаться в середину цепочки значило бы решать
-			// за человека, какие из них перецепить.
+			// The step before this one: the arrow comes into the chosen node. We do not
+			// touch other edges — cutting into the middle of a chain would mean deciding
+			// for the person which of them to re-hook.
 			connect(b, node, from)
 		} else {
-			// «Рядом» — это ветка от тех же предшественников, что и у выбранного.
+			// "Alongside" is a branch from the same predecessors as the chosen one's.
 			const preds = b.edges.filter((e) => e.to === from).map((e) => e.from)
 			if (preds.length === 0) connect(b, from, node)
 			else for (const p of preds) connect(b, p, node)
@@ -448,10 +448,10 @@ function addFlowNext(from: Node, mode: 'next' | 'prev' | 'parallel', side?: stri
 }
 
 /**
- * Жирный / курсив / код применяются ко всей подписи целиком.
- * Whimsical умеет к выделенному куску, но там подпись — свой текстовый движок;
- * здесь текст узла это строка markdown, и правка куска сводилась бы к работе
- * с позициями каретки внутри contenteditable ради редкого случая.
+ * Bold / italic / code are applied to the whole caption at once.
+ * Whimsical can do it to a selected piece, but there a caption is its own text
+ * engine; here a node's text is a line of markdown, and editing a piece would come
+ * down to working with caret positions inside contenteditable for a rare case.
  */
 function toggleMark(mark: string) {
 	forSelection((n) => {
@@ -462,10 +462,10 @@ function toggleMark(mark: string) {
 function duplicate(n: Node) {
 	const b = blockOf(n)
 	if (!b) return
-	// У листка узел один, и он же весь блок: дублируется блок, а не узел, —
-	// копия узла легла бы второй строкой в тот же лист. Пишется копия
-	// разметкой, как всякий новый блок: так у неё по построению нет ничего,
-	// чего не выражает файл.
+	// A sheet has one node, and it is the whole block too: the block is duplicated
+	// rather than the node — a copy of the node would lie as a second line in the
+	// same sheet. The copy is written as markup, like any new block: that way by
+	// construction it holds nothing the file does not express.
 	if (b.kind === 'sticky') {
 		const at = b.at ? { x: b.at.x + STICKY_GAP, y: b.at.y + STICKY_GAP } : undefined
 		appendBlock(`${serializeBlock({ ...b, at }).join('\n')}\n`)
@@ -493,10 +493,10 @@ function duplicate(n: Node) {
 	if (made) select(made)
 }
 
-/** Сутки в миллисекундах: ими считаются сроки на диаграмме Ганта. */
+/** A day in milliseconds: the dates on a Gantt chart are counted in them. */
 const DAY = 86400000
 
-/** Tab в доске, Ганте и sequence добавляет следующий элемент того же рода. */
+/** Tab on a board, in a Gantt and in a sequence adds the next element of that kind. */
 function addNext(n: Node) {
 	const b = blockOf(n)
 	if (!b) return
@@ -504,7 +504,7 @@ function addNext(n: Node) {
 
 	mutate(() => {
 		if (b.kind === 'board' || b.board === 'swimlane') {
-			const copy = makeNode('Новая карточка', null, 'rect', freshKey(b))
+			const copy = makeNode('New card', null, 'rect', freshKey(b))
 			copy.lane = n.lane
 			copy.col = n.col
 			copy.ax = n.ax
@@ -512,7 +512,7 @@ function addNext(n: Node) {
 			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
 			if (b.board === 'journey') {
 				copy.score = n.score ?? 3
-				// В journey колонка это шаг, поэтому новый шаг сдвигает хвост.
+				// In a journey a column is a step, so a new step shifts the tail.
 				copy.col = (n.col ?? 0) + 1
 				for (const m of b.nodes) if (m !== copy && (m.col ?? 0) > (n.col ?? 0)) m.col = (m.col ?? 0) + 1
 				b.columns = b.columns ?? []
@@ -520,7 +520,7 @@ function addNext(n: Node) {
 			}
 			made = copy
 		} else if (b.kind === 'gantt') {
-			const copy = makeNode('Новая задача', null, 'rect', freshKey(b))
+			const copy = makeNode('New task', null, 'rect', freshKey(b))
 			copy.ganttStart = n.ganttEnd ?? Date.now()
 			copy.ganttEnd = copy.ganttStart + 7 * DAY
 			copy.ganttSection = n.ganttSection
@@ -528,12 +528,12 @@ function addNext(n: Node) {
 			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
 			made = copy
 		} else if (b.kind === 'sequence') {
-			const copy = makeNode('Участник', null, 'rect', freshKey(b))
+			const copy = makeNode('Participant', null, 'rect', freshKey(b))
 			b.nodes.splice(b.nodes.indexOf(n) + 1, 0, copy)
 			made = copy
 		} else if (b.kind === 'table') {
-			// Строка таблицы — это все её ячейки разом: таблица с дырой
-			// в строке не записывается обратно без выдумывания пустых.
+			// A table's row is all its cells at once: a table with a hole in a row is not
+			// written back without inventing empty ones.
 			const at = (n.lane ?? 0) + 1
 			for (const m of b.nodes) if ((m.lane ?? 0) >= at) m.lane = (m.lane ?? 0) + 1
 			const cols = Math.max(1, (b.columns?.length ?? 0))
@@ -554,11 +554,11 @@ function addNext(n: Node) {
 }
 
 /**
- * Следующий элемент того же рода: ребёнок в карте, шаг в схеме, карточка
- * на доске. Это и Tab, и кнопка рельса, и строка ⌘K — одно действие, которое
- * в каждом блоке называется своим словом. Род выбирает `addKind`, и решение
- * это одно на всё приложение: иначе рельс предложил бы карточку там, где Tab
- * добавляет шаг.
+ * The next element of the same kind: a child in a map, a step in a diagram, a card
+ * on a board. This is Tab, and the rail's button, and a ⌘K row — one action that in
+ * each block is called by its own word. The kind is chosen by `addKind`, and that
+ * decision is one for the whole application: otherwise the rail would offer a card
+ * where Tab adds a step.
  */
 function addElement(n: Node) {
 	const b = blockOf(n)
@@ -570,26 +570,26 @@ function addElement(n: Node) {
 	else addNext(n)
 }
 
-/** Род элемента, который добавится в блок выделенного узла. */
+/** The kind of element that will be added to the selected node's block. */
 function addRole(): ReturnType<typeof addKind> | null {
 	const b = selected ? blockOf(selected) : null
 	return b ? addKind({ kind: b.kind, board: b.board }) : null
 }
 
-/** Сообщение после выделенного, между теми же участниками. */
+/** A message after the selected one, between the same participants. */
 function addMessageAfter(e: Edge) {
 	const b = blockOfEdge(e)
 	if (!b || b.kind !== 'sequence') return
 	mutate(() => {
-		const copy = { ...e, id: `${e.id}x`, uid: '', label: 'сообщение', bend: [] }
+		const copy = { ...e, id: `${e.id}x`, uid: '', label: 'message', bend: [] }
 		b.edges.splice(b.edges.indexOf(e) + 1, 0, copy)
 	})
 }
 
-/** Узел становится галочкой, снимает её или меняет состояние. */
+/** A node becomes a checkbox, drops it or changes its state. */
 function toggleCheck(n: Node) {
-	// Состояние берётся у того, по кому щёлкнули, и ставится всем: иначе
-	// половина выделения включится, а половина выключится.
+	// The state is taken from the one that was clicked and put on all of them:
+	// otherwise half the selection would switch on and half would switch off.
 	const next = n.checked === undefined ? false : n.checked ? undefined : true
 	forSelection((x) => {
 		x.checked = next
@@ -597,8 +597,8 @@ function toggleCheck(n: Node) {
 }
 
 /**
- * Применить правку ко всему выделению одним шагом истории. По шагу на узел
- * означало бы, что отмена разбирает групповое действие по частям.
+ * Apply an edit to the whole selection as one step of history. A step per node
+ * would mean that undo takes a group action apart piece by piece.
  */
 function forSelection(fn: (n: Node) => void, mergeKey?: string) {
 	const targets = [...selection]
@@ -617,10 +617,10 @@ function setColor(color: string | null) {
 }
 
 /**
- * Ширина стикера шагом шкалы ширины (`STICKY_W.step`), `steps` — со знаком.
- * Подряд нажатые кнопки сливаются в один шаг истории: человек подгоняет
- * ширину глазом, и каждое нажатие отдельной записью сделало бы «отменить»
- * бесполезным.
+ * A sticky's width by a step of the width scale (`STICKY_W.step`), `steps` — signed.
+ * Buttons pressed in a row merge into one step of history: a person fits the
+ * width by eye, and every press as a separate record would make "undo"
+ * useless.
  */
 function stickyResize(b: Block | null, steps: number) {
 	if (!b || b.kind !== 'sticky') return
@@ -630,20 +630,20 @@ function stickyResize(b: Block | null, steps: number) {
 }
 
 /**
- * Кегль стикера шагом по шкале, и та же кнопка возвращает подбор.
+ * A sticky's size by a step of the scale, and the same button returns the picking.
  *
- * Шагается от кегля, который сейчас на экране: его мог задать `size=`,
- * а мог подобрать автоподбор — глазу это одно число, и «на ступень крупнее»
- * значит крупнее видимого, а не записанного. Поэтому кегль спрашивается
- * у вида, и спрашивается до правки: после неё DOM уже пересчитан.
+ * The step goes from the size that is on the screen now: it could have been set by
+ * `size=` or picked automatically — to the eye it is one number, and "a step larger"
+ * means larger than what is seen rather than what is written. So the size is asked
+ * of the view, and asked before the edit: after it the DOM is already recomputed.
  *
- * `d === null` — вернуть подбор: запись `size=` уходит из файла, и кегль
- * снова выбирает раскладка.
+ * `d === null` — return the picking: the `size=` record leaves the file, and the
+ * size is chosen by the layout again.
  */
 function stickyFont(b: Block | null, n: Node, d: number | null) {
 	if (!b || b.kind !== 'sticky') return
-	// Листок без коробки набран стилевым умолчанием, а оно и есть нижняя
-	// ступень шкалы — это сверяется тестом по style.css.
+	// A sheet without a box is set by the style default, and that is the lowest step
+	// of the scale — this is checked by a test against style.css.
 	const cur = view.stickyFontSize(n.uid) ?? FIT_FLOOR.fs
 	mutate(() => {
 		if (d === null) delete b.size
@@ -657,14 +657,14 @@ function setShape(shape: NodeShape) {
 	})
 }
 
-/** Возврат схемы к автоматической раскладке: ручные координаты выбрасываются. */
+/** Returning a diagram to the automatic layout: the manual coordinates are dropped. */
 /**
- * Перевести схему в ручной режим, а все её узлы — в координаты холста.
+ * Put a diagram into manual mode, and all its nodes into canvas coordinates.
  *
- * Второе важнее первого. Координаты в файле живут в своей системе: блок при
- * раскладке нормализуется по минимуму, а оно уезжает от того, что схема выше
- * стала выше или ниже. Если перевести один узел, а остальных оставить,
- * он отпрыгнет на смещение блока.
+ * The second matters more than the first. The coordinates in the file live in their
+ * own system: a block is normalised by its minimum on layout, and that drifts as
+ * soon as the diagram above grows taller or shorter. Convert one node and leave the
+ * rest, and it will jump away by the block's offset.
  */
 function toManual(b: Block) {
 	b.manual = true
@@ -672,18 +672,18 @@ function toManual(b: Block) {
 		n.mx = n.x
 		n.my = n.y
 	}
-	// Ручные координаты пересобираются от нынешних мировых на каждом жесте:
-	// блок базируется по своему левому верхнему углу, и угол этот уезжает,
-	// стоит крайнему узлу сдвинуться. Маршруты связей живут в той же системе
-	// и пересобираются вместе с узлами — иначе на следующем жесте точка
-	// изгиба отсчитывалась бы от старого угла.
+	// The manual coordinates are rebuilt from the current world ones on every gesture:
+	// a block is based on its top left corner, and that corner drifts as soon as the
+	// outermost node moves. The edges' routes live in the same system and are rebuilt
+	// together with the nodes — otherwise on the next gesture a bend point would be
+	// counted from the old corner.
 	for (const e of b.edges) if (e.hand?.length) e.hand = e.bend.map((p) => ({ ...p }))
 }
 
 /**
- * Убрать точку изгиба. Когда ушла последняя, поля не остаётся вовсе: пустой
- * маршрут и отсутствие маршрута — одно и то же, и в файл от него не должно
- * оставаться строки.
+ * Remove a bend point. When the last one is gone, no field is left at all: an empty
+ * route and no route are one and the same thing, and it must leave no line in the
+ * file.
  */
 function dropBend(e: Edge, i: number) {
 	if (!e.hand || i < 0 || i >= e.hand.length) return
@@ -695,8 +695,8 @@ function dropBend(e: Edge, i: number) {
 }
 
 /**
- * Выровнять или разложить выделенное. Только по схеме: в карте место узла
- * задаёт дерево, и двигать его руками нечем.
+ * Align or lay out the selected. Only on a diagram: in a map a node's place is set
+ * by the tree, and there is nothing to move by hand.
  */
 function arrangeSelection(kind: AlignEdge | 'dx' | 'dy') {
 	const b = selected ? blockOf(selected) : null
@@ -718,10 +718,10 @@ function arrangeSelection(kind: AlignEdge | 'dx' | 'dy') {
 }
 
 /**
- * Убрать пустоты в ручной схеме: слои съезжаются к штатному зазору.
+ * Remove the emptiness in a manual diagram: the layers close up to the standard gap.
  *
- * Автоматической раскладке это не нужно — она перестроится сама. А в ручной
- * после удаления пары шагов остаётся дыра, и подтягивать хвост руками тоскливо.
+ * The automatic layout does not need this — it rebuilds itself. In a manual one,
+ * though, deleting a couple of steps leaves a hole, and pulling the tail up by hand is dreary.
  */
 function compactBlock(b: Block) {
 	const nodes = b.nodes.filter((n) => !n.dummy)
@@ -738,24 +738,24 @@ function compactBlock(b: Block) {
 }
 
 /**
- * Переход по внутренней ссылке из текста узла.
+ * Following an internal link from a node's text.
  *
- * Ссылка на схему работает в любой читалке markdown, а здесь дополнительно
- * подвозит камеру; ссылка с именем узла — только здесь, и в чужой читалке
- * она просто не найдёт якоря.
+ * A link to a diagram works in any markdown reader, and here it also brings the
+ * camera along; a link with a node's name works only here, and in another reader it
+ * simply will not find the anchor.
  */
 /**
- * Открыть соседний документ по имени из ссылки.
+ * Open a neighbouring document by the name in a link.
  *
- * Ищем по заголовку, а не по идентификатору библиотеки: идентификатор живёт
- * только в этом браузере и не переживает ни выгрузку файла, ни пересылку.
- * Имя переживает — и в чужой читалке та же ссылка откроет соседний файл,
- * то есть сделает ровно то же самое.
+ * We search by the title rather than by the library's identifier: the identifier
+ * lives only in this browser and survives neither exporting the file nor sending it
+ * on. The name survives — and in another reader the same link will open the
+ * neighbouring file, that is do exactly the same thing.
  */
 /**
- * Документ библиотеки по имени из ссылки. Сначала точное имя, потом через
- * slug: ссылку пишут и `Разбор запроса`, и `разбор-запроса`, и оба раза
- * имеют в виду один документ.
+ * A library document by the name in a link. First the exact name, then through a
+ * slug: a link is written both as `Parsing an incoming request` and as
+ * `parsing-an-incoming-request`, and both times one document is meant.
  */
 function docNamed(name: string) {
 	const want = name.trim().replace(/\.md$/i, '')
@@ -773,11 +773,11 @@ function openDocNamed(name: string) {
 	if (!want) return
 	const hit = docNamed(want)
 	if (!hit) {
-		flash(`Документа «${want}» нет в библиотеке`)
+		flash(`There is no document “${want}” in the library`)
 		return
 	}
 	if (hit.id === store.lib.current) {
-		flash('Это и есть открытый документ')
+		flash('This is the open document')
 		return
 	}
 	library.openDoc(hit.id)
@@ -786,7 +786,7 @@ function openDocNamed(name: string) {
 function jumpTo(href: string) {
 	const hit = findAnchor(doc, href)
 	if (!hit) {
-		flash('Якоря с таким именем нет')
+		flash('There is no anchor with that name')
 		return
 	}
 	const target = hit.node ?? hit.block.nodes.find((n) => !n.dummy)
@@ -796,9 +796,9 @@ function jumpTo(href: string) {
 }
 
 /**
- * ⌘L — ссылка на схему в буфер. Именно на схему, а не на узел: у пункта
- * списка в markdown якоря нет, и такая ссылка умерла бы в GitHub и Obsidian.
- * Заголовок же — обычный якорь, он работает везде.
+ * ⌘L — a link to the diagram into the clipboard. To the diagram, not the node: a
+ * list item in markdown has no anchor, and such a link would die in GitHub and
+ * Obsidian. A heading, though, is an ordinary anchor and works everywhere.
  */
 function copyBlockLink() {
 	const b = selected ? blockOf(selected) : null
@@ -806,18 +806,18 @@ function copyBlockLink() {
 	const md = `[${b.title}](#${slug(b.title)})`
 	void navigator.clipboard
 		?.writeText(md)
-		.then(() => flash(`Ссылка на «${b.title}» скопирована`))
-		.catch(() => flash('Буфер недоступен'))
+		.then(() => flash(`A link to “${b.title}” has been copied`))
+		.catch(() => flash('The clipboard is unavailable'))
 }
 
-/** Прямоугольник узла в координатах холста. */
+/** A node's rectangle in canvas coordinates. */
 const rectOf = (n: Node): Rect => ({ x: n.x, y: n.y, w: n.w, h: n.h })
 
 /**
- * Сдвиг выделенного стрелками: на пиксель или на шаг сетки.
+ * Shifting the selected with the arrows: by a pixel or by a step of the grid.
  *
- * Серия нажатий складывается в один шаг истории — по ключу слияния, тому же
- * механизму, что не даёт отмене разбирать набранное слово по буквам.
+ * A series of presses adds up to one step of history — by the merge key, the same
+ * mechanism that keeps undo from taking a typed word apart letter by letter.
  */
 function nudgeSelection(dx: number, dy: number) {
 	const b = selected ? blockOf(selected) : null
@@ -825,9 +825,9 @@ function nudgeSelection(dx: number, dy: number) {
 	const nodes = selection.filter((n) => blockOf(n) === b && !n.dummy)
 	if (!nodes.length) return
 	mutate(() => {
-		// Сдвиг в автоматической схеме переводит её в ручной режим — то же
-		// правило, что у первого переноса мышью. Иначе вышло бы действие,
-		// которое молча не работает: раскладка тут же вернула бы узел назад.
+		// A shift in an automatic diagram puts it into manual mode — the same rule as
+		// for the first drag with the mouse. Otherwise there would be an action that
+		// silently does not work: the layout would put the node straight back.
 		toManual(b)
 		for (const n of nodes) {
 			n.mx = n.x + dx
@@ -838,11 +838,11 @@ function nudgeSelection(dx: number, dy: number) {
 }
 
 /**
- * Расстояния до соседей, пока держат ⌥.
+ * The distances to the neighbours while ⌥ is held.
  *
- * Рисуется теми же метками, что и равные интервалы при переносе: это одно
- * и то же знание, и выглядеть оно должно одинаково. Своего слоя замеру
- * не нужно — нужен только повод их показать.
+ * Drawn with the same labels as the equal intervals on a drag: this is one and the
+ * same knowledge, and it must look the same. The measurement needs no layer of its
+ * own — only a reason to show them.
  */
 function showMeasure() {
 	const b = selected ? blockOf(selected) : null
@@ -852,13 +852,13 @@ function showMeasure() {
 }
 
 /**
- * Новый узел встаёт НАД текущим: тот со всем поддеревом уходит на уровень
- * глубже. В markdown это просто вдвижка, поэтому ничего, кроме связей,
- * пересобирать не надо — дерево и есть источник.
+ * The new node stands ABOVE the current one: that one goes a level deeper with its
+ * whole subtree. In markdown this is simply an indent, so nothing but the edges has
+ * to be rebuilt — the tree is the source.
  *
- * Корню родителя не вставить: он идёт от заголовка блока, а не от списка.
- * Узлу верхнего уровня — можно: новый родитель сам станет пунктом верхнего
- * уровня, и это законно, их в блоке может быть сколько угодно.
+ * A root cannot be given a parent: it comes from the block's heading, not a list.
+ * A top-level node can: the new parent will itself become a top-level item, and
+ * that is lawful, a block may hold as many as you like.
  */
 function addParent(n: Node) {
 	const b = blockOf(n)
@@ -866,7 +866,7 @@ function addParent(n: Node) {
 	if (!b || b.kind !== 'mindmap' || !parent) return
 	let created: Node | null = null
 	mutate(() => {
-		const node = makeNode('Новый узел', parent)
+		const node = makeNode('New node', parent)
 		parent.children.splice(parent.children.indexOf(n), 1, node)
 		node.children = [n]
 		n.parent = node
@@ -880,8 +880,8 @@ function addParent(n: Node) {
 }
 
 /**
- * Сворачивание ветками. Состояние вида, в файл не пишется — как направление
- * дерева: в markdown ему негде жить.
+ * Folding by branches. A state of the view, not written to the file — like the
+ * tree's direction: in markdown it has nowhere to live.
  */
 function foldAll(on: boolean) {
 	const b = selected ? blockOf(selected) : null
@@ -891,7 +891,7 @@ function foldAll(on: boolean) {
 	refreshCtx()
 }
 
-/** Свернуть всё глубже выделенного: остаётся его уровень и всё над ним. */
+/** Fold everything deeper than the selected: its level and all above it remain. */
 function foldToLevel() {
 	const b = selected ? blockOf(selected) : null
 	if (!b || b.kind !== 'mindmap' || !selected) return
@@ -901,7 +901,7 @@ function foldToLevel() {
 	refreshCtx()
 }
 
-/** Свернуть сестёр: самое полезное из сворачиваний — фокус на своей ветке. */
+/** Fold the sisters: the most useful of the folds — focus on one's own branch. */
 function foldSiblings() {
 	const p = selected?.parent
 	if (!selected || !p) return
@@ -911,34 +911,34 @@ function foldSiblings() {
 }
 
 /**
- * Фокус на ветке: оставить на виду выделенный узел с поддеревом.
+ * Focus on a branch: leave the selected node with its subtree in view.
  *
- * Своего состояния у фокуса нет, и это не экономия — так честнее. «Фокус» —
- * это ровно две вещи, которые у нас уже есть: свернуть всё постороннее
- * по пути к корню и вписать оставшееся в экран. Заводить под их сочетание
- * третий режим значило бы завести ещё одно состояние, из которого надо
- * выходить, — а из этого выходить не надо: развернул ветку, и всё вернулось.
+ * Focus has no state of its own, and that is not thrift — it is more honest this
+ * way. "Focus" is exactly the two things we already have: fold everything aside on
+ * the way to the root and fit what is left on the screen. Giving their combination
+ * a third mode would mean one more state to leave — and this one needs no leaving:
+ * unfold the branch, and everything is back.
  *
- * Отличие от «свернуть сестёр»: там сворачивается один уровень, здесь —
- * каждый по дороге к корню, поэтому на виду остаётся только своя ветка.
+ * The difference from "fold the sisters": there one level is folded, here every one
+ * on the way to the root, so only one's own branch stays in view.
  */
 function focusBranch() {
 	const b = selected ? blockOf(selected) : null
 	if (!selected || !b || b.kind !== 'mindmap') return
-	// Путь от узла к корню: всё, что не на нём и имеет детей, сворачивается.
+	// The path from the node to the root: all that is not on it and has children folds.
 	const path = new Set<Node>()
 	for (let n: Node | null = selected; n; n = n.parent) path.add(n)
 	for (const n of b.nodes) {
 		if (!n.children.length || path.has(n)) continue
-		// Внутри самой ветки не трогаем: фокус показывает её целиком.
+		// Inside the branch itself we touch nothing: focus shows it whole.
 		let inside = false
 		for (let a: Node | null = n; a; a = a.parent) if (a === selected) inside = true
 		if (!inside) n.collapsed = true
 	}
 	view.relayout(true)
 	refreshCtx()
-	// Вписываем ветку целиком, а не выделенный узел: «вписать выделенное»
-	// подвело бы камеру вплотную к одному слову.
+	// We fit the whole branch rather than the selected node: "fit the selected" would
+	// bring the camera right up to one word.
 	const box: Rect[] = []
 	const walk = (n: Node) => {
 		box.push({ x: n.x, y: n.y, w: n.w, h: n.h })
@@ -950,9 +950,9 @@ function focusBranch() {
 }
 
 /**
- * Возврат к автоматической раскладке. Ручные маршруты связей уходят вместе
- * с ручными координатами узлов: они расставлены вокруг схемы, которой после
- * пересчёта не будет, и остались бы петлять в пустоте.
+ * A return to the automatic layout. The edges' manual routes go together with the
+ * nodes' manual coordinates: they are placed around a diagram that will not exist
+ * after the recompute, and would be left meandering in emptiness.
  */
 function toAuto(b: Block) {
 	b.manual = false
@@ -964,9 +964,9 @@ function toAuto(b: Block) {
 }
 
 /**
- * Начертание линии, входящей в узел карты. Это свойство ВЕТКИ, а не узла:
- * ребро к родителю у узла дерева ровно одно, поэтому отдельной поверхности
- * для него не нужно — выбор стоит рядом с цветом ветки.
+ * The stroke of the line coming into a map's node. This is a property of the BRANCH
+ * rather than the node: a tree's node has exactly one edge to its parent, so it
+ * needs no surface of its own — the choice stands beside the branch's colour.
  */
 function setBranchWire(b: Block, n: Node, style: EdgeStyle) {
 	const e = b.edges.find((x) => x.to === n)
@@ -986,18 +986,18 @@ function setDirection(b: Block, dir: FlowDirection) {
 	if (b.dir === dir) return
 	mutate(() => {
 		b.dir = dir
-		// Направление задаёт поток слоёв, поэтому смена направления возвращает
-		// схему к автоматической раскладке — иначе кнопка не делала бы ничего.
+		// The direction is set by the flow of the layers, so changing the direction
+		// returns the diagram to the automatic layout — or the button would do nothing.
 		if (b.manual) toAuto(b)
 	})
 }
 
 /**
- * Убрать блоки целиком — перезаписью файла без них.
+ * Remove blocks entirely — by rewriting the file without them.
  *
- * Тот же путь, которым удаляют схему из меню заголовка: выбросить блок из
- * `doc.blocks` мало, потому что запись берёт неохваченные строки из файла
- * дословно, и блок вернулся бы следующим же разбором.
+ * The same path by which a diagram is deleted from the heading's menu: throwing the
+ * block out of `doc.blocks` is not enough, because the writer takes the lines it
+ * does not cover from the file verbatim, and the block would return on the next parse.
  */
 function dropBlocks(list: Block[]) {
 	history.push(doc)
@@ -1015,9 +1015,9 @@ function deleteSelection() {
 	}
 	if (selection.length > 1) {
 		const doomed = [...selection]
-		// Листок и блок кода — это один узел и есть: из выделения такие
-		// уходят блоком, а не узлом, иначе в файле остаётся метка с пустым
-		// телом (у кода — пустая ограда).
+		// A sheet and a code block are one node and that is all: from the selection such
+		// ones leave as a block rather than as a node, otherwise a marker with an empty
+		// body is left in the file (for code — an empty fence).
 		const whole = [...new Set(doomed.map((n) => blockOf(n)))].filter(
 			(b): b is Block => !!b && (b.kind === 'sticky' || b.kind === 'code')
 		)
@@ -1033,8 +1033,8 @@ function deleteSelection() {
 		if (whole.length) {
 			history.push(doc)
 			for (const n of doomed) cut(n)
-			// Разбор заново: исчезающую анимацию он сбрасывает, но целый блок
-			// иначе из файла не убрать — см. `dropBlocks`.
+			// A parse anew: it resets the vanishing animation, but a whole block cannot
+			// be removed from the file otherwise — see `dropBlocks`.
 			applyDoc(parseDoc(serializeDoc(doc, whole)))
 			return
 		}
@@ -1051,17 +1051,17 @@ function deleteSelection() {
 	const b = blockOf(n)
 	if (!b) return
 
-	// Листок и блок кода — это один узел и есть: «удалить узел» в них значит
-	// удалить блок. Раньше уходил только узел, а блок оставался: в файле
-	// висела метка с пустым телом, на холсте — пустая бумага, и удалить её
-	// было уже нечем. Замер: `⌫` на листке, `doc.blocks.length` прежний,
-	// у блока ноль узлов.
+	// A sheet and a code block are one node and that is all: "delete the node" in them
+	// means delete the block. Before, only the node left while the block stayed: a
+	// marker with an empty body hung in the file, empty paper on the canvas, and there
+	// was nothing left to delete it with. Measured: `⌫` on a sheet, `doc.blocks.length`
+	// unchanged, the block with zero nodes.
 	if (b.kind === 'sticky' || b.kind === 'code') {
 		dropBlocks([b])
 		return
 	}
 
-	// Везде, кроме карты, узел самостоятелен: достаточно убрать его и связи.
+	// Everywhere but a map a node stands alone: remove it and its edges, and that is all.
 	if (b.kind !== 'mindmap') {
 		mutate(() => {
 			view.markDying([n])
@@ -1071,7 +1071,7 @@ function deleteSelection() {
 		return
 	}
 
-	if (!n.parent) return // корень карты не удаляем
+	if (!n.parent) return // we do not delete a map's root
 	const doomed: Node[] = []
 	const collect = (x: Node) => {
 		doomed.push(x)
@@ -1091,9 +1091,9 @@ function deleteSelection() {
 }
 
 /**
- * Убрать шаг из цепочки, не разрывая её: входящие связи переподключаются
- * к исходящим. Удалить середину процесса и остаться с двумя обрубками —
- * почти всегда не то, чего хотели.
+ * Remove a step from a chain without breaking it: the incoming edges are re-hooked
+ * to the outgoing ones. Deleting the middle of a process and being left with two
+ * stumps is almost never what was wanted.
  */
 function deleteKeepingLinks(n: Node) {
 	const b = blockOf(n)
@@ -1108,8 +1108,8 @@ function deleteKeepingLinks(n: Node) {
 			for (const o of outs) {
 				if (i.from === o.to) continue
 				const e = connect(b, i.from, o.to)
-				// Подпись достаётся от входящей связи: обычно условие написано
-				// до развилки, а не после неё.
+				// The label comes from the incoming edge: usually a condition is written
+				// before the fork rather than after it.
 				if (e && !e.label) e.label = i.label || o.label
 			}
 		}
@@ -1125,16 +1125,16 @@ function toggleCollapse(n: Node) {
 	view.relayout(true)
 }
 
-// ───────────────────────────── правка текста ─────────────────────────────────
+// ───────────────────────────── editing text ──────────────────────────────────
 
 let editing: { node?: Node; edge?: Edge; el: HTMLElement } | null = null
 
 function startEdit(n: Node, all = false) {
 	const el = view.elementOf(n.uid)
 	if (!el) return
-	// Встроенный документ правят там, где он живёт. Правка на холсте ушла бы
-	// в чужой файл, а человек видит перед собой стикер и правит, как ему
-	// кажется, его. Поэтому вместо правки — переход.
+	// An embedded document is edited where it lives. An edit on the canvas would go
+	// off into someone else's file, while the person sees a sticky before them and
+	// edits, as it seems to them, that. So instead of editing — a jump.
 	const b = blockOf(n)
 	if (b?.kind === 'sticky' && b.embed) {
 		const link = stripLink(n.text)
@@ -1143,11 +1143,11 @@ function startEdit(n: Node, all = false) {
 	}
 	history.push(doc, `text:${n.uid}`)
 	editing = { node: n, el }
-	// В правке показываем исходный markdown: иначе `**жирный**` превратился бы
-	// в «жирный» и разметка потерялась бы при сохранении.
+	// While editing we show the source markdown: otherwise `**bold**` would turn into
+	// "bold" and the markup would be lost on saving.
 	view.showRawText(n, true)
-	// Правку заводим на самом тексте, а не на первом ребёнке: у узла-задачи
-	// первым идёт галочка, и выделять надо не её.
+	// We start the editing on the text itself rather than on the first child: a task
+	// node has the tick first, and it is not the tick that must be selected.
 	beginContentEdit(el, (el.querySelector('.mm-text') as HTMLElement | null) ?? el, all)
 }
 
@@ -1156,7 +1156,7 @@ function startEdgeEdit(e: Edge) {
 	if (!b) return
 	if (!e.label) {
 		mutate(() => {
-			e.label = 'текст'
+			e.label = 'text'
 		})
 	}
 	history.push(doc, `label:${e.uid}`)
@@ -1181,19 +1181,19 @@ function beginContentEdit(host_: HTMLElement, textHost: HTMLElement, all: boolea
 }
 
 /**
- * Текст из правимого узла.
+ * The text from the node being edited.
  *
- * Внутри узла, кроме самого текста, живут настоящие элементы: кружок
- * сворачивания у родителя карты и «показать целиком» у обрезанного листка.
- * Оба помечены `contenteditable=false`, и править их нельзя — но в
- * `textContent` они попадают наравне с текстом, а CSS, который прячет
- * «показать целиком», на `textContent` не влияет вовсе. Без этого отбора
- * правка дописывала в файл «−» и «показать целиком»: подпись кнопки
- * становилась частью документа.
+ * Inside a node, besides the text itself, live real elements: the fold circle of a
+ * map's parent and "show it whole" on a cropped sheet. Both are marked
+ * `contenteditable=false` and cannot be edited — but they get into `textContent`
+ * on a par with the text, while the CSS that hides "show it whole" does not affect
+ * `textContent` at all. Without this filtering, editing appended "−" and "show
+ * it whole" to the file: the label of a button was becoming part of the
+ * document itself.
  *
- * Отбор идёт по «нельзя править», а не по именам классов: это то же самое
- * правило, по которому эти элементы и помечены, и новая кнопка внутри узла
- * попадёт под него сама.
+ * The filtering goes by "cannot be edited" rather than by class names: this is the
+ * same rule by which these elements are marked, and a new button inside a node will
+ * fall under it by itself.
  */
 function editedText(el: HTMLElement): string {
 	const copy = el.cloneNode(true) as HTMLElement
@@ -1207,8 +1207,8 @@ function endEdit(commit: boolean) {
 	editing = null
 	el.removeAttribute('contenteditable')
 	el.classList.remove('editing')
-	// В plaintext-only перенос приходит обычным \n, но хвостовые пустые
-	// строки надо срезать: иначе узел тихо растёт при каждой правке.
+	// In plaintext-only a break comes as an ordinary \n, but the trailing empty
+	// lines have to be cut: otherwise the node silently grows with every edit.
 	const text = editedText(el).replace(/\r/g, '').replace(/\n+$/, '').trim()
 
 	let changed = false
@@ -1232,13 +1232,13 @@ function endEdit(commit: boolean) {
 	history.seal()
 	updateStats()
 	/*
-	 * Правка текста — такая же правка документа, как всякая другая, и кончаться
-	 * должна тем же, чем кончается `mutate`: показать новый markdown и завести
-	 * таймер записи. Этих двух строк здесь не было, и набранный текст жил
-	 * только в памяти — до следующей правки чего угодно ещё. Замер: текст
-	 * зафиксирован, в модели он есть, а в localStorage через полторы секунды
-	 * по-прежнему прежний, и перезагрузка его теряла. Панель markdown при
-	 * этом показывала не то, что на холсте.
+	 * Editing text is the same edit of the document as any other, and it must end with
+	 * what `mutate` ends with: show the new markdown and start the writing timer.
+	 * These two lines were not here, and typed text lived only in memory — until the
+	 * next edit of anything else. Measured: the text committed, in the model it is
+	 * there, while in localStorage a second and a half later it is still the old one,
+	 * and a reload lost it. The markdown panel meanwhile showed something other than
+	 * what was on the canvas.
 	 */
 	if (changed) {
 		syncTextFromDoc()
@@ -1246,7 +1246,7 @@ function endEdit(commit: boolean) {
 	}
 }
 
-// ───────────────────────────── указатель ─────────────────────────────────────
+// ───────────────────────────── the pointer ───────────────────────────────────
 
 type Drop = { target: Node; mode: 'child' | 'before' | 'after' }
 
@@ -1254,11 +1254,11 @@ type Drag =
 	| { kind: 'pan'; id: number; x: number; y: number; moved: number }
 	| { kind: 'maybeLink'; id: number; from: Node; side: string; sx: number; sy: number }
 	| { kind: 'link'; id: number; from: Node; over: string | null }
-	/** Нажали на узел, но ещё не решили: клик это или перетаскивание. */
+	/** The node was pressed, but it is not decided yet: is this a click or a drag? */
 	| { kind: 'maybe'; id: number; node: Node; sx: number; sy: number }
-	/** Перенос узла карты: меняется место в дереве, не координата. */
+	/** Dragging a map's node: the place in the tree changes, not the coordinate. */
 	| { kind: 'reorder'; id: number; node: Node; banned: Set<string>; drop: Drop | null }
-	/** Перенос узла схемы: меняется координата. */
+	/** Dragging a diagram's node: the coordinate changes. */
 	| {
 			kind: 'move'
 			id: number
@@ -1266,66 +1266,66 @@ type Drag =
 			gx: number
 			gy: number
 			group: { n: Node; dx: number; dy: number }[]
-			/** Соседи, к которым можно прилипнуть; они за жест не двигаются. */
+			/** The neighbours one can snap to; they do not move during the gesture. */
 			near: Rect[]
 		}
-	/** Карточка доски: меняется ячейка, а не координата. */
+	/** A board's card: the cell changes, not the coordinate. */
 	| { kind: 'card'; id: number; node: Node; cell: { lane: number; col: number } | null }
-	/** Полоса Ганта: сдвиг по времени и смена секции. */
+	/** A Gantt bar: a shift in time and a change of section. */
 	| { kind: 'bar'; id: number; node: Node; x0: number; start: number; end: number; group: { n: Node; s: number; e: number }[] }
-	/** Правый край полосы Ганта: длительность. */
+	/** The right edge of a Gantt bar: the duration. */
 	| { kind: 'barResize'; id: number; node: Node; x0: number; end: number }
-	/** Нажали на точку изгиба: двойной клик её убирает, так что ждём движения. */
+	/** A bend point was pressed: a double click removes it, so we wait for movement. */
 	| { kind: 'maybeBend'; id: number; edge: Edge; at: number; add: boolean; sx: number; sy: number }
-	/** Тянут точку изгиба связи. */
+	/** An edge's bend point is being dragged. */
 	| { kind: 'bend'; id: number; edge: Edge; at: number; near: Rect[] }
-	/** Нажали на сообщение sequence: клик это или перестановка — решит движение. */
+	/** A sequence message was pressed: click or reorder — the movement will decide. */
 	| { kind: 'maybeMsg'; id: number; edge: Edge; sx: number; sy: number }
-	/** Перестановка сообщения по вертикали: меняется его место в порядке. */
+	/** Reordering a message vertically: its place in the order changes. */
 	| { kind: 'msg'; id: number; edge: Edge; slot: number }
 	/**
-	 * Перенос стикера: меняется место ЛИСТА на холсте, а не узла в блоке.
-	 * Единственный жест, который двигает целый блок, — и он же единственный,
-	 * которому это позволено: только у стикера место есть в файле.
+	 * Dragging a sticky: the place of the SHEET on the canvas changes, not of a node
+	 * in a block. The only gesture that moves a whole block — and the only one allowed
+	 * to: only a sticky has a place in the file.
 	 */
 	| { kind: 'sticky'; id: number; block: Block; gx: number; gy: number; near: Rect[] }
 	/**
-	 * Размер листка за угол. Коробка на начало жеста запомнена целиком: от неё
-	 * считается неподвижный угол, и считать его от текущей было бы нельзя —
-	 * поправка копилась бы кадр за кадром, как и при прилипании переноса.
+	 * A sheet's size by a corner. The box at the gesture's start is remembered whole:
+	 * the still corner is counted from it, and counting it from the current one would
+	 * not do — the correction would pile up frame by frame, as with a drag's snapping.
 	 */
 	| { kind: 'size'; id: number; block: Block; corner: StickyCorner; from: Rect }
-	/** Рамка выделения: тянется по фону с зажатым Shift. */
+	/** The selection frame: dragged over the background with Shift held. */
 	| { kind: 'marquee'; id: number; sx: number; sy: number; add: Node[] }
 
 let drag: Drag | null = null
 /**
- * Зона у правого края полосы Ганта, за которую её растягивают, — в пикселях
- * ЭКРАНА. В мировых единицах она сжималась бы вместе с масштабом и на
- * отдалении становилась недосягаемой. Пальцу зоны мыши мало: он накрывает
- * её целиком и не видит, куда попал.
+ * The zone by the right edge of a Gantt bar that it is stretched by — in SCREEN
+ * pixels. In world units it would shrink together with the scale and become
+ * unreachable at a distance. A mouse's zone is too little for a finger: it covers
+ * it entirely and does not see where it landed.
  */
 const resizeEdge = () => (matchMedia('(pointer: coarse)').matches ? 22 : 12)
 
-/** Насколько близко к линии соседа узел к ней дотягивается — в пикселях ЭКРАНА. */
+/** How close to a neighbour's line a node reaches to it — in SCREEN pixels. */
 const SNAP_PX = 7
 
 /**
- * Насколько далеко от узла его ещё можно выбрать целью переноса — тоже
- * в пикселях ЭКРАНА, и по той же причине, что у полосы Ганта: целятся глазом,
- * а на общем плане узел в десять пикселей шириной, и мировой радиус там
- * означал бы, что попасть надо в саму букву.
+ * How far from a node it can still be chosen as a drag's target — also in SCREEN
+ * pixels, and for the same reason as the Gantt bar: one aims by eye, and in the
+ * wide view a node is ten pixels across, so a world radius there would mean one has
+ * to hit the letter itself.
  */
 const DROP_PX = 32
 
 /**
- * Отклик на прилипание. У Whimsical это стук трекпада в их же приложении;
- * в браузере такого нет, зато у телефона есть вибромотор — а палец как раз
- * менее точен, чем мышь.
+ * The response to snapping. At Whimsical it is a knock of the trackpad inside their
+ * own application; in a browser there is no such thing, but a phone has a vibration
+ * motor — and a finger is exactly less precise than a mouse.
  *
- * Дёргаем по фронту: в момент, когда прилипание появилось. Иначе телефон
- * гудел бы весь перенос. На iOS `vibrate` не поддерживается, там это просто
- * ничего не делает, и обещать обратное не надо.
+ * We buzz on the front: at the moment the snapping appeared. Otherwise the phone
+ * would hum the whole drag. On iOS `vibrate` is not supported, there it simply does
+ * nothing, and there is no need to promise otherwise.
  */
 let wasSnapped = false
 const hapticsOn = () => prefs.on('haptics')
@@ -1335,7 +1335,7 @@ function buzz(on: boolean) {
 	wasSnapped = on
 }
 
-/** Куда сдвигает каждая стрелка. */
+/** Where each arrow shifts to. */
 const NUDGE: Record<string, [number, number] | undefined> = {
 	ArrowLeft: [-1, 0],
 	ArrowRight: [1, 0],
@@ -1344,33 +1344,33 @@ const NUDGE: Record<string, [number, number] | undefined> = {
 }
 
 /**
- * Допуск сетки — тоже экранный и меньше объектного: точки стоят часто, и с
- * большим допуском магнитным становится вообще всё.
+ * The grid's tolerance is also of the screen and smaller than the object one: the
+ * points stand close together, and with a large one everything becomes magnetic.
  */
 const GRID_PX = 4
 
 /**
- * Прилипание к сетке: выключено по умолчанию и помнится между запусками.
+ * Snapping to the grid: off by default and remembered between launches.
  *
- * Выключено потому, что схема приезжает из автоматической раскладки, где
- * координаты шагу не кратны: включённая по умолчанию сетка сдвигала бы
- * каждый узел при первом же касании.
+ * Off because a diagram arrives from the automatic layout, where the coordinates
+ * are not multiples of the step: a grid on by default would shift every node on
+ * the very first touch.
  */
 let snapGrid = prefs.on('grid')
 
-/** Сетка для прилипания — или null, когда к ней не тянем. */
+/** The grid for snapping — or null when we are not pulling to it. */
 const gridNow = () => (snapGrid ? { step: GRID, tol: GRID_PX / view.cam.z } : null)
 
 /**
- * Кладёт карточку в ячейку и восстанавливает порядок внутри неё по высоте,
- * чтобы соседи не прыгали относительно того, куда её отпустили.
+ * Puts a card into a cell and restores the order inside it by height, so that the
+ * neighbours do not jump about relative to where it was let go.
  */
 function dropCard(b: Block, node: Node, lane: number, col: number, wy: number) {
 	const isSwimlane = b.board === 'swimlane'
 	mutate(() => {
 		node.lane = lane
-		// У дорожек колонка это слой графа, её назначает раскладка: перенос
-		// шага в другую дорожку меняет исполнителя, а не место в потоке.
+		// In lanes a column is a layer of the graph, assigned by the layout: moving a
+		// step to another lane changes the performer, not the place in the flow.
 		if (!isSwimlane) node.col = col
 		const peers = b.nodes.filter((n) => n !== node && n.lane === lane && n.col === (isSwimlane ? n.col : col))
 		const before = cardSlot(peers, wy)
@@ -1382,18 +1382,18 @@ function dropCard(b: Block, node: Node, lane: number, col: number, wy: number) {
 }
 
 /**
- * Куда встанет перетаскиваемый узел карты.
+ * Where a dragged map node will stand.
  *
- * Правило взято у Whimsical: верхняя и нижняя трети узла означают «стать
- * соседом до/после», середина — «стать ребёнком». Корень соседа иметь не может,
- * поэтому над ним любая зона читается как «ребёнок».
+ * The rule is taken from Whimsical: a node's top and bottom thirds mean "become a
+ * sibling before/after", the middle — "become a child". A root cannot have a
+ * sibling, so over it any zone reads as "a child".
  */
 function computeDrop(dragged: Node, wx: number, wy: number): Drop | null {
 	const b = blockOf(dragged)
 	if (!b || b.kind !== 'mindmap') return null
 	const banned = subtreeUids(dragged)
-	// Своё поддерево в кандидаты не идёт: узел нельзя сделать ребёнком
-	// собственного ребёнка.
+	// One's own subtree does not go among the candidates: a node cannot be made a
+	// child of its own child.
 	const cands = view.visibleNodes().filter((n) => !banned.has(n.uid) && b.nodes.includes(n))
 	const i = dropTarget({ x: wx, y: wy }, cands.map(rectOf), DROP_PX / view.cam.z)
 	const n = cands[i]
@@ -1444,63 +1444,63 @@ function capture(id: number) {
 	try {
 		canvas.setPointerCapture(id)
 	} catch {
-		/* захват не обязателен: без него жест просто не переживёт уход курсора */
+		/* the capture is not required: without it the gesture would not survive the cursor leaving */
 	}
 }
 
 /**
- * Освобождение тоже должно быть безобидным. `?.` здесь не спасает: метод есть
- * всегда, но бросает, если захвата не было, — и тогда исключение обрывало бы
- * завершение жеста, то есть саму правку, ради которой жест и затевался.
+ * Releasing must be harmless too. `?.` does not save us here: the method is always
+ * there, but it throws if there was no capture — and then the exception would break
+ * off the gesture's end, that is the very edit the gesture was started for.
  */
 function release(id: number) {
 	try {
 		canvas.releasePointerCapture(id)
 	} catch {
-		/* захвата не было — освобождать нечего */
+		/* there was no capture — nothing to release */
 	}
 }
 
-// ───────────────────────────── касания ───────────────────────────────────────
+// ───────────────────────────── touches ───────────────────────────────────────
 
 /*
- * У пальца нет ни колеса, ни Shift, ни двойного клика, поэтому три жеста
- * заменяют то, чего на тач-экране не бывает: щипок — зум, долгое нажатие —
- * Shift, двойной тап — правку текста. Всё остальное (выделение, перенос,
- * связи) указатель уже умеет: браузер шлёт за палец те же pointer-события.
+ * A finger has neither a wheel, nor Shift, nor a double click, so three gestures
+ * stand in for what a touch screen does not have: a pinch — zoom, a long press —
+ * Shift, a double tap — editing the text. Everything else (selection, dragging,
+ * edges) the pointer does already: the browser sends the same events for a finger.
  */
 
-/** Пальцы, лежащие на холсте. Мышь сюда не попадает: указатель у неё один. */
+/** The fingers lying on the canvas. A mouse does not get here: it has one pointer. */
 const fingers = new Map<number, Pt>()
-/** Щипок: два пальца, которые вместе ведут масштаб и панораму. */
+/** A pinch: two fingers that together lead the scale and the pan. */
 let pinching: { a: number; b: number; prev: [Pt, Pt] } | null = null
 let pressTimer = 0
-/** Где лежит палец, ожидающий долгого нажатия; сдвинулся — ожидание снято. */
+/** Where the finger awaiting a long press lies; it moved — the wait is off. */
 let pressAt: Pt | null = null
 let lastTap: { t: number; x: number; y: number; id: string } | null = null
-/** Когда двойной тап сам открыл правку: гасит dblclick, если браузер его синтезировал. */
+/** When a double tap opened editing itself: damps dblclick if the browser synthesised it. */
 let tapEditAt = 0
 
 const ptOf = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY })
 
 /**
- * Мелкие кнопки на холсте: «плюс» на кромке узла, точка изгиба связи,
- * хваталка сообщения. Все три — круги в полтора десятка пикселей, и палец
- * на них гуляет; порог протяжки у них свой, шире обычного пальцевого.
+ * The small buttons on the canvas: the "plus" on a node's edge, an edge's bend
+ * point, a message's grip. All three are circles a dozen and a half pixels wide,
+ * and a finger wanders on them; their drag threshold is wider than the usual one.
  */
 const BUTTON_DRAG = new Set(['maybeLink', 'maybeBend', 'maybeMsg'])
 
-/** Углы, за которые тянут лист. Порядок — тот же, что у ручек в виде. */
+/** The corners a sheet is dragged by. The order is the handles' order in the view. */
 const STICKY_CORNERS: StickyCorner[] = ['tl', 'tr', 'br', 'bl']
 
-/** Нажатие ушло дальше порога — значит, это уже перенос, а не клик. */
+/** The press went past the threshold — so this is a drag already, not a click. */
 const moved = (e: PointerEvent, d: { sx: number; sy: number; kind: string }) =>
 	past({ x: d.sx, y: d.sy }, ptOf(e), dragSlop(e.pointerType === 'touch', BUTTON_DRAG.has(d.kind)))
 
 /**
- * Жест, который ещё ничего не изменил в документе, можно бросить на полпути:
- * палец, лёгший вторым, просит щипок, а не перенос узла. Начатую правку
- * (перенос, растяжку, рамку) бросать нельзя — она уже меняет модель.
+ * A gesture that has not yet changed anything in the document can be dropped
+ * halfway: a finger that landed second asks for a pinch, not for dragging a node.
+ * A started edit (a drag, a stretch, a frame) cannot be: it changes the model already.
  */
 function dropPendingDrag(): boolean {
 	if (!drag) return true
@@ -1516,7 +1516,7 @@ function dropPendingDrag(): boolean {
 	return true
 }
 
-/** Палец снят: щипок распадается, а оставшийся палец ведёт панораму дальше. */
+/** A finger is lifted: the pinch falls apart, the remaining one leads the pan on. */
 function untrackTouch(e: PointerEvent) {
 	fingers.delete(e.pointerId)
 	clearTimeout(pressTimer)
@@ -1525,17 +1525,17 @@ function untrackTouch(e: PointerEvent) {
 	pinching = null
 	const rest = [...fingers.entries()][0]
 	if (!rest) return
-	// Холст не должен замирать под вторым пальцем, пока тот ещё на экране.
-	// `moved` сразу большой: это хвост щипка, а не тап по фону, и снимать
-	// выделение, когда палец оторвётся, незачем.
+	// The canvas must not freeze under the second finger while it is still on the
+	// screen. `moved` is large at once: this is a pinch's tail rather than a tap on
+	// the background, and there is no need to drop the selection when it lifts.
 	drag = { kind: 'pan', id: rest[0], x: rest[1].x, y: rest[1].y, moved: 99 }
 	canvas.classList.add('panning')
 }
 
 /**
- * Слушатель нажатия для пальцев. Он стоит ПЕРЕД основным, и это важно дважды:
- * щипок успевает забрать событие себе, а долгое нажатие — запомнить выделение
- * до того, как обычный тап его заменит.
+ * The press listener for fingers. It stands BEFORE the main one, and that matters
+ * twice: a pinch manages to take the event for itself, and a long press to remember
+ * the selection before an ordinary tap replaces it.
  */
 canvas.addEventListener('pointerdown', (e) => {
 	if (e.pointerType !== 'touch') return
@@ -1544,8 +1544,8 @@ canvas.addEventListener('pointerdown', (e) => {
 	pressAt = null
 
 	if (fingers.size > 1) {
-		// Второй палец начинает щипок — основному слушателю событие не достаётся,
-		// иначе он тут же переписал бы жест панорамой.
+		// A second finger starts a pinch — the main listener does not get the event,
+		// otherwise it would at once rewrite the gesture as a pan.
 		if (fingers.size === 2 && dropPendingDrag()) {
 			const [a, b] = [...fingers.keys()] as [number, number]
 			pinching = { a, b, prev: [{ ...fingers.get(a)! }, { ...fingers.get(b)! }] }
@@ -1561,8 +1561,8 @@ canvas.addEventListener('pointerdown', (e) => {
 	const now = Date.now()
 	const at = ptOf(e)
 
-	// Двойной тап — правка текста. Одиночным её не завести: он выделяет, а
-	// выделение нужно само по себе.
+	// A double tap is editing the text. A single one cannot start it: it selects, and
+	// the selection is needed on its own.
 	const twice =
 		lastTap && lastTap.id === id && now - lastTap.t < DOUBLE_TAP_MS && near(at, lastTap, TOUCH_SLOP * 2)
 	if (twice && id) {
@@ -1587,8 +1587,8 @@ canvas.addEventListener('pointerdown', (e) => {
 	}
 	lastTap = { t: now, x: at.x, y: at.y, id }
 
-	// Долгое нажатие заменяет Shift: на узле — добавить к выделению, по фону —
-	// рамка. Таймер смотрит на жест, который основной слушатель заведёт следом.
+	// A long press stands in for Shift: on a node — add to the selection, on the
+	// background — a frame. The timer looks at the gesture the main listener starts next.
 	pressAt = at
 	const was = [...selection]
 	pressTimer = window.setTimeout(() => {
@@ -1597,8 +1597,8 @@ canvas.addEventListener('pointerdown', (e) => {
 		if (drag.kind === 'maybe') {
 			const n = drag.node
 			selectMany(was.includes(n) ? was.filter((m) => m !== n) : [...was, n])
-			// Жест не обрываем: палец, не отрываясь, может потащить — и утащит
-			// уже всю группу. Отпустят — останется просто добавленный узел.
+			// We do not break the gesture off: a finger can drag without lifting — and will
+			// drag the whole group. Let go, and just the added node remains.
 		} else if (drag.kind === 'pan' && drag.moved < TOUCH_SLOP) {
 			canvas.classList.remove('panning')
 			drag = { kind: 'marquee', id: e.pointerId, sx: at.x, sy: at.y, add: was }
@@ -1607,11 +1607,11 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 
 /*
- * Наведение на «плюс» листка показывает будущего соседа, уход — убирает.
+ * Hovering over a sheet's "plus" shows the future neighbour, leaving removes it.
  *
- * Только мышью: у пальца наведения не бывает, и показывать предпросмотр
- * на касании значило бы мигать листом за мгновение до того, как появится
- * настоящий. Во время жеста — тоже нет: там уже что-то тащат.
+ * Only with a mouse: a finger has no hovering, and showing the preview on a touch
+ * would mean flashing a sheet an instant before the real one appears. During a
+ * gesture — also no: something is being dragged there already.
  */
 canvas.addEventListener('pointerover', (e) => {
 	const t = e.target as HTMLElement
@@ -1624,9 +1624,9 @@ canvas.addEventListener('pointerout', (e) => {
 })
 
 canvas.addEventListener('pointerdown', (e) => {
-	// В показе холст не выделяет и не панорамирует, а листает: правая
-	// половина вперёд, левая назад. Иначе с телефона показ не пролистать —
-	// клавиш там нет.
+	// In the presentation the canvas neither selects nor pans but turns the pages:
+	// the right half forward, the left back. Otherwise the presentation cannot be
+	// paged from a phone — there are no keys there.
 	if (slide !== null) {
 		e.preventDefault()
 		showSlide(slide + (e.clientX > window.innerWidth / 2 ? 1 : -1))
@@ -1636,14 +1636,14 @@ canvas.addEventListener('pointerdown', (e) => {
 	const t = e.target as HTMLElement
 	const nodeEl = t.closest('.mm-node') as HTMLElement | null
 
-	// Нажатие мимо того, что правят, фиксирует правку; внутри — нет. Иначе
-	// пальцем не поставить курсор в текст: тап по нему же её и закрывал бы.
+	// A press outside what is being edited commits the edit; inside — no. Otherwise a
+	// finger could not place the caret in the text: a tap on it would close it.
 	if (editing && !editing.el.contains(t)) endEdit(true)
 
-	// 1. точка на краю узла: клик создаёт ребёнка — у листка такой же лист
-	// рядом, — протяжка рисует связь, и только в схеме
+	// 1. a point on a node's edge: a click creates a child — by a sheet, a sheet like
+	// it alongside — a drag draws an edge, and only in a diagram
 	if (t.classList.contains('mm-handle') && selected) {
-		// Предпросмотр своё отработал: сейчас появится настоящий лист.
+		// The preview has done its work: the real sheet is about to appear.
 		hideNextSheet()
 		drag = {
 			kind: 'maybeLink',
@@ -1658,9 +1658,9 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
-	// 1.1. угол выделенного листка: за него меняют размер. Порога протяжки
-	// у ручки нет: кнопка это ручка размера или ничего, и клик по ней без
-	// движения ничего не меняет — размер выйдет тот же, что был.
+	// 1.1. a corner of the selected sheet: the size is changed by it. The handle has
+	// no drag threshold: the button is a size handle or nothing, and a click on it
+	// without movement changes nothing — the size will come out as it was.
 	if (t.classList.contains('mm-grip') && selected) {
 		const b = blockOf(selected)
 		const corner = STICKY_CORNERS.find((c) => c === t.dataset.corner)
@@ -1683,7 +1683,7 @@ canvas.addEventListener('pointerdown', (e) => {
 		}
 	}
 
-	// 1.2. точка изгиба выделенной связи: тянут её саму или заводят новую
+	// 1.2. a bend point of the selected edge: it is dragged itself or a new one started
 	if (t.classList.contains('mm-bend') && selectedEdge) {
 		drag = {
 			kind: 'maybeBend',
@@ -1700,9 +1700,9 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
-	// 1.4. кружок сворачивания — сворачиваем ветку, выделение не трогаем:
-	// `toggleCollapse` работает по переданному узлу, а сворачивают чаще
-	// чужую ветку — ту, что мешает смотреть на свою.
+	// 1.4. the fold circle — we fold the branch and do not touch the selection:
+	// `toggleCollapse` works on the node it is given, and more often it is someone
+	// else's branch that is folded — the one in the way of looking at one's own.
 	if (t.classList.contains('mm-fold') && nodeEl) {
 		const n = nodeById(nodeEl.dataset.id!)
 		if (n) toggleCollapse(n)
@@ -1710,17 +1710,17 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
-	// 1.5. галочка — выделяем узел и переключаем его
+	// 1.5. the tick — we select the node and toggle it
 	if (t.classList.contains('mm-box') && nodeEl) {
 		const n = nodeById(nodeEl.dataset.id!)
 		if (n) {
-			// Выделение идёт ПЕРЕД переключением, и это не украшение:
-			// `toggleCheck` применяется ко всему выделению, поэтому без него
-			// щелчок по галочке невыделенного узла менял галочки у выделенных —
-			// нажал на один, изменился другой.
+			// The selection goes BEFORE the toggling, and that is not decoration:
+			// `toggleCheck` applies to the whole selection, so without it a click on
+			// the tick of an unselected node changed the ticks of the selected ones —
+			// you pressed one, another changed.
 			//
-			// Уже выделенного узла выделение не трогаем: групповое
-			// переключение остаётся — выдели несколько и нажми на любую.
+			// The selection of an already selected node we do not touch: group
+			// toggling stays — select several and press any one.
 			if (!selection.includes(n)) select(n)
 			toggleCheck(n)
 		}
@@ -1728,12 +1728,12 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
-	// 2. узел — выделяем и запоминаем как кандидата на перенос
+	// 2. a node — we select it and remember it as a candidate for dragging
 	if (nodeEl && !nodeEl.hasAttribute('contenteditable')) {
 		const n = nodeById(nodeEl.dataset.id!)
-		// Shift добавляет к выделению или убирает из него; обычный клик по уже
-		// выделенному узлу выделение не сбрасывает — иначе групповой перенос
-		// был бы невозможен: нажатие само бы его и разрушило.
+		// Shift adds to the selection or removes from it; an ordinary click on an
+		// already selected node does not drop the selection — otherwise a group drag
+		// would be impossible: the press itself would destroy it.
 		if (e.shiftKey) select(n, true)
 		else if (!n || !selection.includes(n)) select(n)
 		if (n) {
@@ -1745,14 +1745,14 @@ canvas.addEventListener('pointerdown', (e) => {
 	}
 	if (nodeEl) return
 
-	// 3. ребро — выделяем (ловим по широкой прозрачной копии)
+	// 3. an edge — we select it (caught by the wide transparent copy)
 	const hit = t.closest('.mm-edge-hit') as SVGPathElement | null
 	if (hit?.dataset.edge) {
 		const edge = edgeById(hit.dataset.edge)
 		selectEdge(edge)
-		// Порядок сообщений — это содержание диаграммы, поэтому их можно
-		// переставлять; у схем вертикаль ничего не значит, и там перетаскивать
-		// связь незачем.
+		// The order of the messages is the diagram's content, so they can be
+		// reordered; in diagrams the vertical means nothing, and there is no reason
+		// to drag an edge.
 		if (edge && blockOfEdge(edge)?.kind === 'sequence') {
 			drag = { kind: 'maybeMsg', id: e.pointerId, edge, sx: e.clientX, sy: e.clientY }
 			capture(e.pointerId)
@@ -1762,7 +1762,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
 	if (t.closest('.mm-label')) return
 
-	// 4. фон: с Shift — рамка выделения, иначе панорама
+	// 4. the background: with Shift — the selection frame, otherwise the pan
 	if (e.shiftKey) {
 		drag = { kind: 'marquee', id: e.pointerId, sx: e.clientX, sy: e.clientY, add: [...selection] }
 		capture(e.pointerId)
@@ -1774,29 +1774,29 @@ canvas.addEventListener('pointerdown', (e) => {
 })
 
 /**
- * Где курсор последний раз был над холстом, в экранных координатах.
+ * Where the cursor last was over the canvas, in screen coordinates.
  *
- * Клавиша кладёт листок под курсор, а до неё события мыши не доходят:
- * спросить «где сейчас мышь» браузер не даёт, помнить приходится самому.
- * Экранные, а не мировые: между движением мыши и нажатием клавиши камеру
- * могли увезти колесом, и мировая точка к тому времени уже не под курсором.
+ * A key puts a sheet under the cursor, and mouse events do not reach it: the
+ * browser does not let one ask "where is the mouse now", so one has to remember it
+ * oneself. Screen rather than world: between the mouse's movement and the key press
+ * the camera could have been wheeled away, and the world point is no longer there.
  */
 let cursor: { x: number; y: number } | null = null
 
 /*
- * Прокрутка у края: пока что-то тащат, холст сам едет под указателем.
+ * Scrolling at the edge: while something is dragged, the canvas moves by itself.
  *
- * Правило и числа — в edge.ts, здесь только кадры. Кадр делает две вещи:
- * сдвигает камеру и повторяет то же самое движение указателя с последним его
- * положением. Повторяет, а не дублирует: указатель стоит на месте, но мир под
- * ним уехал, и узел обязан доехать вместе с миром — со всем прилипанием,
- * направляющими и подсветкой цели, которые уже написаны в обработчике ниже.
- * Второй код, двигающий узел сам, разошёлся бы с ними на первой же правке.
+ * The rule and the numbers are in edge.ts, here only the frames. A frame does two things:
+ * shifts the camera and repeats the same pointer movement with its latest
+ * position. Repeats rather than duplicates: the pointer stands still, but the world
+ * under it has moved, and the node must travel together with the world — with all
+ * the snapping, the guides and the target highlighting already written in the
+ * handler below. A second piece of code moving the node would diverge from them at once.
  *
- * Панорама в этот список не входит: холст при ней и так едет за указателем.
- * Рамка выделения — тоже, и это ограничение, а не недосмотр: её начало живёт
- * в экранных координатах, так что прокрутка не растила бы рамку, а возила бы
- * её по схеме целиком.
+ * The pan is not in this list: with it the canvas follows the pointer anyway.
+ * Nor is the selection frame, and that is a limitation rather than an oversight:
+ * its start lives in screen coordinates, so scrolling would not grow the frame but
+ * carry it over the diagram whole.
  */
 const EDGE_DRAG = new Set(['move', 'sticky', 'card', 'reorder', 'link', 'msg', 'bend', 'bar', 'barResize'])
 
@@ -1807,13 +1807,13 @@ let edge: {
 	id: number
 	type: string
 	pull: { x: number; y: number }
-	/** Когда указатель вошёл в полосу у кромки, и когда был прошлый кадр. */
+	/** When the pointer entered the band at the edge, and when the last frame was. */
 	since: number
 	prev: number
 	raf: number
 } | null = null
 
-/** Холст в координатах окна: полоса у кромки считается от него. */
+/** The canvas in window coordinates: the band at the edge is counted from it. */
 function hostBox() {
 	const r = canvas.getBoundingClientRect()
 	return { x: r.left, y: r.top, w: r.width, h: r.height }
@@ -1826,12 +1826,12 @@ function edgeStop() {
 
 function edgeWatch(e: PointerEvent) {
 	if (!drag || !EDGE_DRAG.has(drag.kind)) return edgeStop()
-	// Полосу расширяет палец, а не устройство: на планшете с мышью кромка
-	// остаётся узкой, потому что мышью в неё попадают.
+	// The band is widened by a finger rather than by the device: on a tablet with a
+	// mouse the edge stays narrow, because a mouse hits it.
 	const pull = edgePull({ x: e.clientX, y: e.clientY }, hostBox(), e.pointerType === 'touch')
 	if (!pull.x && !pull.y) return edgeStop()
 	const at = { x: e.clientX, y: e.clientY, alt: e.altKey, id: e.pointerId, type: e.pointerType, pull }
-	// Часы задержки идут с первого кадра у кромки: ушёл и вернулся — отсчёт заново.
+	// The delay's clock runs from the first frame at the edge: left and back — anew.
 	if (edge) Object.assign(edge, at)
 	else {
 		const now = performance.now()
@@ -1867,7 +1867,7 @@ canvas.addEventListener('pointermove', (e) => {
 			p.x = e.clientX
 			p.y = e.clientY
 		}
-		// Сдвинулся — значит, это не долгое нажатие, а протяжка.
+		// It moved — so this is not a long press but a drag.
 		if (pressAt && !near(p ?? pressAt, pressAt, TOUCH_SLOP)) {
 			clearTimeout(pressTimer)
 			pressAt = null
@@ -1877,8 +1877,8 @@ canvas.addEventListener('pointermove', (e) => {
 			const b = fingers.get(pinching.b)
 			if (a && b) {
 				const step = pinchStep(pinching.prev, [a, b])
-				// Сначала панорама, потом масштаб вокруг новой середины: так
-				// точка между пальцами остаётся на том же месте схемы.
+				// First the pan, then the scale around the new middle: that way the point
+				// between the fingers stays at the same place of the diagram.
 				view.panBy(step.dx, step.dy)
 				view.zoomAt(step.cx, step.cy, step.zoom)
 				pinching.prev = [{ ...a }, { ...b }]
@@ -1893,8 +1893,8 @@ canvas.addEventListener('pointermove', (e) => {
 		if (!moved(e, drag)) return
 		const b = blockOf(drag.from)
 		if (b?.kind !== 'flow') {
-			// В карте структуру задаёт дерево, у листка доска плоская —
-			// рисовать связь нечем ни там, ни там.
+			// In a map the structure is set by the tree, by a sheet the board is flat —
+			// there is nothing to draw an edge with in either.
 			drag = null
 			return
 		}
@@ -1926,13 +1926,13 @@ canvas.addEventListener('pointermove', (e) => {
 			return
 		}
 		history.push(doc, `bend:${edge.uid}`)
-		// Маршрут руками означает ручную раскладку: иначе первый же пересчёт
-		// слоёв проложил бы связь заново, и точка никуда бы не делась — просто
-		// перестала бы что-либо значить. Тот же переход, что и у переноса узла.
+		// A route by hand means a manual layout: otherwise the very first recompute of
+		// the layers would lay the edge anew, and the point would not go anywhere — it
+		// would simply stop meaning anything. The same switch as for dragging a node.
 		toManual(b)
-		// Нынешний маршрут становится ручным целиком: в автоматической схеме
-		// связь могла огибать слои, и обнулить этот обход ради одной новой
-		// точки значило бы сломать линию на ровном месте.
+		// The current route becomes manual whole: in an automatic diagram the edge
+		// could skirt the layers, and zeroing that detour for the sake of one new
+		// point would mean breaking the line for nothing.
 		edge.hand = edge.bend.map((p) => ({ ...p }))
 		const w = view.screenToWorld(e.clientX, e.clientY)
 		if (drag.add) edge.hand.splice(drag.at, 0, { x: w.x, y: w.y })
@@ -1942,8 +1942,8 @@ canvas.addEventListener('pointermove', (e) => {
 			id: drag.id,
 			edge,
 			at: drag.at,
-			// Прилипать есть к чему: точка встаёт по краям и центрам узлов
-			// и по сетке — шесть линий прямоугольника работают и для точки.
+			// There is something to snap to: the point stands by the nodes' edges and
+			// centres and by the grid — a rectangle's six lines work for a point too.
 			near: b.nodes.filter((m) => !m.dummy).map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h })),
 		}
 	}
@@ -1961,16 +1961,16 @@ canvas.addEventListener('pointermove', (e) => {
 		return
 	}
 
-	// Порог: пока палец не ушёл дальше нескольких пикселей, это ещё клик.
+	// The threshold: until the finger goes further than a few pixels, this is a click.
 	if (drag.kind === 'maybe') {
 		if (!moved(e, drag)) return
 		const n = drag.node
 		const b = blockOf(n)
-		// Отсчёт берётся от точки НАЖАТИЯ, а не от первого движения: иначе
-		// сдвиг теряет порог в несколько пикселей, а при одном событии
-		// движения получается ровно ноль.
+		// The count is taken from the point of the PRESS rather than from the first
+		// movement: otherwise the shift loses a threshold of several pixels, and with
+		// one movement event it comes out exactly zero.
 		const w0 = view.screenToWorld(drag.sx, drag.sy)
-		// Что именно начинается, решает `drag.ts` по виду блока и месту хвата.
+		// What exactly begins is decided by `drag.ts` by the block's kind and the grip.
 		const grab = b
 			? grabKind({
 					kind: b.kind,
@@ -1992,12 +1992,12 @@ canvas.addEventListener('pointermove', (e) => {
 				kind: 'sticky',
 				id: drag.id,
 				block: b,
-				// Хват за точку нажатия, а не за угол: иначе лист прыгнул бы
-				// под курсор в первый же кадр.
+				// The grip is by the point of the press rather than by the corner: otherwise
+				// the sheet would jump under the cursor on the very first frame.
 				gx: w0.x - b.bounds.x,
 				gy: w0.y - b.bounds.y,
-				// Прилипать есть к чему: края остальных блоков. Стикеры
-				// ставят рядком, и ровнять их на глаз — лишняя работа.
+				// There is something to snap to: the other blocks' edges. Stickies are put
+				// in a row, and levelling them by eye is extra work.
 				near: doc.blocks.filter((o) => o !== b).map((o) => ({ ...o.bounds })),
 			}
 		} else if (grab === 'card') {
@@ -2022,13 +2022,13 @@ canvas.addEventListener('pointermove', (e) => {
 		} else {
 			const w = view.screenToWorld(e.clientX, e.clientY)
 			history.push(doc, `move:${n.uid}`)
-			// Первый перенос переводит всю схему на ручную раскладку: смешивать
-			// алгоритм и руками расставленные узлы — верный способ получить
-			// непредсказуемый результат. Для уже ручной схемы это тоже не
-			// впустую — см. `toManual`.
+			// The first drag puts the whole diagram onto the manual layout: mixing the
+			// algorithm and nodes placed by hand is a sure way to get an unpredictable
+			// result. For a diagram that is manual already this is not in vain either —
+			// see `toManual`.
 			toManual(b)
-			// Остальные выделенные едут тем же смещением, сохраняя взаимное
-			// расположение: иначе групповой перенос схлопнул бы их в точку.
+			// The rest of the selected travel by the same offset, keeping their relative
+			// places: otherwise a group drag would collapse them into a point.
 			const peers = selection.filter((m) => m !== n && blockOf(m) === b)
 			drag = {
 				kind: 'move',
@@ -2037,8 +2037,8 @@ canvas.addEventListener('pointermove', (e) => {
 				gx: w.x - n.x,
 				gy: w.y - n.y,
 				group: peers.map((m) => ({ n: m, dx: m.x - n.x, dy: m.y - n.y })),
-				// Снимок соседей на начало жеста: они стоят на месте, и
-				// пересобирать список на каждое движение мыши незачем.
+				// A snapshot of the neighbours at the gesture's start: they stand still, and
+				// there is no reason to rebuild the list on every mouse movement.
 				near: b.nodes
 					.filter((m) => !m.dummy && m !== n && !peers.includes(m))
 					.map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h })),
@@ -2049,9 +2049,9 @@ canvas.addEventListener('pointermove', (e) => {
 	if (drag.kind === 'size') {
 		const b = drag.block
 		const w = view.screenToWorld(e.clientX, e.clientY)
-		// Сетка держит и размер: угол встаёт на те же точки, по которым лист
-		// ходит, и лист, поставленный на сетку, остаётся на ней после растяжки.
-		// ⌥ снимает её целиком — как и при переносе, и ровно затем же.
+		// The grid holds the size too: a corner stands on the same points the sheet
+		// walks by, and a sheet put on the grid stays on it after a stretch.
+		// ⌥ removes it entirely — as on a drag, and for exactly the same reason.
 		const g = e.altKey ? null : gridNow()
 		const to = g ? { x: Math.round(w.x / g.step) * g.step, y: Math.round(w.y / g.step) * g.step } : w
 		const box = sizeByCorner(drag.from, drag.corner, to, {
@@ -2063,8 +2063,8 @@ canvas.addEventListener('pointermove', (e) => {
 		b.at = { x: box.x, y: box.y }
 		b.width = box.w
 		b.height = box.h
-		// С замером, в отличие от переноса: размер только что изменился, и
-		// кегль под новую коробку подбирает как раз он.
+		// With a measurement, unlike a drag: the size has just changed, and it is
+		// the measurement that picks the size for the new box.
 		view.relayout(false)
 		refreshCtx()
 		return
@@ -2131,7 +2131,7 @@ canvas.addEventListener('pointermove', (e) => {
 			showDrop(next, drag.drop)
 			drag.drop = next
 		}
-		// Культя связи от будущего родителя — видно, куда узел подключится.
+		// A stump of an edge from the future parent — one sees where the node will connect.
 		const parent = next ? (next.mode === 'child' ? next.target : next.target.parent) : null
 		view.setStub(parent, parent ? parent.side : null)
 		return
@@ -2140,12 +2140,12 @@ canvas.addEventListener('pointermove', (e) => {
 	if (drag.kind === 'move') {
 		const w = view.screenToWorld(e.clientX, e.clientY)
 		const n = drag.node
-		// Прилипание считается по тому месту, куда узел попал бы без него,
-		// и только потом двигает: иначе поправка копилась бы кадр за кадром.
+		// The snapping is computed from the place the node would land in without it,
+		// and only then moves it: otherwise the correction would pile up frame by frame.
 		const moving = { x: w.x - drag.gx, y: w.y - drag.gy, w: n.w, h: n.h }
-		// ⌥ на время жеста снимает прилипание целиком — и объектное, и сетку.
-		// Без такой отмены поставить узел чуть мимо ровного было бы нельзя,
-		// а это именно то, зачем в схему лезут руками.
+		// ⌥ removes the snapping entirely for the gesture — both object and grid.
+		// Without such a cancellation a node could not be put slightly off the even,
+		// and that is exactly what one goes into a diagram by hand for.
 		const s = e.altKey
 			? { dx: 0, dy: 0, guides: [] }
 			: snap(moving, drag.near, SNAP_PX / view.cam.z, gridNow())
@@ -2157,7 +2157,7 @@ canvas.addEventListener('pointermove', (e) => {
 			g.n.mx = drag.node.mx + g.dx
 			g.n.my = drag.node.my + g.dy
 		}
-		// Без повторного замера: размеры при переносе не меняются.
+		// Without a second measurement: the sizes do not change on a drag.
 		view.relayout(false, false)
 		refreshCtx()
 		return
@@ -2184,13 +2184,13 @@ canvas.addEventListener('pointermove', (e) => {
 })
 
 /**
- * Хвост жеста, правившего документ напрямую, в обход `mutate`: перенос узла,
- * полоса Ганта, точка изгиба.
+ * The tail of a gesture that edited the document directly, bypassing `mutate`:
+ * dragging a node, a Gantt bar, a bend point.
  *
- * Главное здесь — `touch`. Без него ручная раскладка жила только в памяти:
- * узел перетащили, `%% pos` в текст записался, а в библиотеку текст так
- * и не ушёл — перезагрузка возвращала схему к автоматической. Остальные
- * правки идут через `mutate`, и запись у них была с самого начала.
+ * The main thing here is `touch`. Without it the manual layout lived only in
+ * memory: a node was dragged, `%% pos` was written into the text, and the text
+ * never went to the library — a reload returned the diagram to the automatic one.
+ * The other edits go through `mutate`, and they had the writing from the start.
  */
 function afterDrag() {
 	assignUids(doc.blocks)
@@ -2209,7 +2209,7 @@ function endDrag(e: PointerEvent) {
 	release(e.pointerId)
 	canvas.classList.remove('dragging-node')
 
-	// был обычный клик
+	// it was an ordinary click
 	if (d.kind === 'maybe' || d.kind === 'maybeMsg' || d.kind === 'maybeBend') return
 
 	if (d.kind === 'bend') {
@@ -2241,8 +2241,8 @@ function endDrag(e: PointerEvent) {
 		view.markEdgeDragging(d.edge.uid, false)
 		const b = blockOfEdge(d.edge)!
 		const from = b.edges.indexOf(d.edge)
-		// Место вставки считается по исходному списку, поэтому при переносе
-		// вниз индекс сдвигается на единицу после изъятия самого сообщения.
+		// The insertion place is computed by the original list, so on a move down the
+		// index shifts by one after the message itself is taken out.
 		const to = d.slot > from ? d.slot - 1 : d.slot
 		if (d.slot >= 0 && to !== from) {
 			mutate(() => {
@@ -2254,11 +2254,11 @@ function endDrag(e: PointerEvent) {
 		return
 	}
 
-	// Точку нажали, но не потянули — значит, просят новый узел. В схеме какой
-	// именно, говорит сторона: по ходу потока — следующий шаг, против хода —
-	// предыдущий, поперёк — ветка рядом. У карты точки стоят по оси роста,
-	// и обе значат одно: ребёнка, потому что сторону ветки в двустороннем
-	// дереве выбирает не человек, а раскладка — по порядку детей.
+	// The point was pressed but not dragged — so a new node is asked for. In a diagram
+	// which one exactly is told by the side: along the flow — the next step, against
+	// it — the previous one, across — a branch alongside. In a map the points stand
+	// along the axis of growth, and both mean one thing: a child, because in a
+	// two-sided tree the branch's side is chosen by the layout — by the children's order.
 	if (d.kind === 'maybeLink') {
 		const b = blockOf(d.from)
 		if (b?.kind === 'mindmap') addTreeNode(d.from, 'child')
@@ -2310,8 +2310,8 @@ function endDrag(e: PointerEvent) {
 
 	if (d.kind === 'pan') {
 		canvas.classList.remove('panning')
-		// Палец ёрзает даже при простом тапе, поэтому «не двигался» у него
-		// шире, чем у мыши: иначе тап по фону переставал бы снимать выделение.
+		// A finger fidgets even on a simple tap, so "did not move" for it is wider
+		// than for a mouse: otherwise a tap on the background would stop clearing it.
 		if (d.moved < (e.pointerType === 'touch' ? 10 : 4)) {
 			select(null)
 			selectEdge(null)
@@ -2332,11 +2332,11 @@ function endDrag(e: PointerEvent) {
 		return
 	}
 
-	// Бросили в пустоту — там и создаём новый шаг.
+	// Dropped into emptiness — there we create a new step.
 	const p = view.screenToWorld(e.clientX, e.clientY)
 	let created: Node | null = null
 	mutate(() => {
-		const n = addFlowNode(b, 'Шаг', 'rect')
+		const n = addFlowNode(b, 'Step', 'rect')
 		n.ax = d.from.ax + d.from.aw / 2
 		n.ay = d.from.ay + d.from.ah / 2
 		n.x = p.x
@@ -2350,11 +2350,11 @@ function endDrag(e: PointerEvent) {
 	}
 }
 /**
- * Бросить начатый жест и вернуть всё как было.
+ * Drop a started gesture and put everything back as it was.
  *
- * Перенос, растяжка полосы и перестановка меняют модель прямо по ходу, но
- * каждый из них в начале кладёт снимок в историю — поэтому «как было» это
- * обычная отмена. Остальным жестам достаточно убрать за собой подсказки.
+ * A drag, a bar's stretch and a reorder change the model as they go, but each of
+ * them puts a snapshot into history at the start — so "as it was" is an ordinary
+ * undo. The other gestures need only clear their hints away.
  */
 function cancelDrag(): boolean {
 	if (!drag) return false
@@ -2378,12 +2378,12 @@ function cancelDrag(): boolean {
 canvas.addEventListener('pointerup', endDrag)
 canvas.addEventListener('pointercancel', endDrag)
 
-// Внутренние ссылки в тексте узла: по ним едем сами, а не отдаём браузеру.
+// Internal links in a node's text: we travel them ourselves, not the browser.
 canvas.addEventListener('click', (e) => {
 	const t = e.target as HTMLElement
-	// «Показать целиком» у обрезанного стикера: тело уходит в то же окно,
-	// что и заметка блока. Прокрутки внутри листа нет и не будет — холст
-	// сам прокручивается колесом, и вложенная прокрутка на нём ловушка.
+	// "Show it whole" on a cropped sticky: the body goes into the same window as a
+	// block's note. There is no scrolling inside a sheet and there will not be — the
+	// canvas itself scrolls with the wheel, and nested scrolling on it is a trap.
 	const more = t.closest('.mm-more') as HTMLElement | null
 	if (more) {
 		e.preventDefault()
@@ -2411,8 +2411,8 @@ canvas.addEventListener(
 	'wheel',
 	(e) => {
 		e.preventDefault()
-		// Какое из двух движений это было, решает `wheelStep` — там же единицы,
-		// предел шага и защита от нечисла.
+		// Which of the two movements this was is decided by `wheelStep` — the units,
+		// the step's limit and the protection against a non-number are there too.
 		const step = wheelStep(e)
 		if (step.zoom !== 0) view.zoomAt(e.clientX, e.clientY, Math.exp(step.zoom))
 		else view.panBy(step.dx, step.dy)
@@ -2421,12 +2421,12 @@ canvas.addEventListener(
 )
 
 canvas.addEventListener('dblclick', (e) => {
-	// Браузер может синтезировать двойной клик из двойного тапа, который мы
-	// только что разобрали сами; второй раз входить в правку незачем.
+	// The browser can synthesise a double click from a double tap we have just
+	// handled ourselves; there is no reason to enter editing a second time.
 	if (Date.now() - tapEditAt < 700) return
 	const t = e.target as HTMLElement
-	// Двойной клик по точке изгиба её убирает. Серединная точка так не
-	// убирается: её ещё нет.
+	// A double click on a bend point removes it. A middle point is not removed
+	// this way: it does not exist yet.
 	if (t.classList.contains('mm-bend') && t.dataset.mid !== '1' && selectedEdge) {
 		dropBend(selectedEdge, Number(t.dataset.i))
 		return
@@ -2451,13 +2451,14 @@ canvas.addEventListener('dblclick', (e) => {
 })
 
 /**
- * Вписать выделенное, а без выделения — схему под серединой экрана. Без этого
- * «по размеру» на документе из пяти схем отъезжает так, что читать нечего.
+ * Fit the selected, and without a selection — the diagram under the screen's middle.
+ * Without this, "fit" on a document of five diagrams leaves nothing to read.
  */
 /**
- * Шаг стрелкой по схеме. В карте стрелки ходят по дереву, и это правильно;
- * в схеме дерева нет, поэтому идём к ближайшему узлу в сторону стрелки —
- * так же, как это делает глаз.
+ * A step by arrow through a diagram. In a map the arrows walk the tree, and rightly;
+ * in a diagram there is no tree, so we go to the nearest node in the arrow's
+ * direction —
+ * just as the eye does.
  */
 function stepTo(dir: Dir) {
 	const b = selected ? blockOf(selected) : null
@@ -2470,18 +2471,18 @@ function stepTo(dir: Dir) {
 	}
 }
 
-// ───────────────────────────── презентация ──────────────────────────────────
+// ───────────────────────────── the presentation ─────────────────────────────
 
 /*
- * Слайды у нас уже есть: это блоки документа. Поэтому показ не рисует ничего
- * нового — он прячет интерфейс, уводит камеру на границы блока и ходит по ним
- * стрелками. К модели добавляется ровно одно число, номер текущего блока,
- * и живёт оно только пока показывают: в файл показу писать нечего.
+ * We already have slides: they are the document's blocks. So the presentation draws
+ * nothing new — it hides the interface, takes the camera to a block's bounds and
+ * walks them with the arrows. Exactly one number is added to the model, the current
+ * block's index, and it lives only while showing: there is nothing to write to the file.
  */
 
-/** Номер блока на экране; null — показа нет. */
+/** The index of the block on the screen; null — there is no presentation. */
 let slide: number | null = null
-/** Камера до показа: выйдя, человек должен увидеть документ там, где оставил. */
+/** The camera before the presentation: on leaving, a person must see the document where they left it. */
 let camBefore: Camera | null = null
 
 const slideAt = document.createElement('div')
@@ -2492,7 +2493,7 @@ function showSlide(i: number) {
 	const n = doc.blocks.length
 	if (!n) return
 	slide = Math.max(0, Math.min(n - 1, i))
-	// Поля шире обычных: на слайде схема не должна упираться в края экрана.
+	// The margins are wider than usual: on a slide a diagram must not butt into the edges.
 	view.zoomToFit(window.innerWidth <= 760 ? 24 : 96, doc.blocks[slide]!.bounds)
 	slideAt.textContent = `${slide + 1} / ${n}`
 }
@@ -2503,8 +2504,8 @@ function startPresent() {
 	select(null)
 	setPane(false)
 	host.classList.add('presenting')
-	// Полный экран может не дать браузер — показ от этого не ломается,
-	// просто остаётся в окне.
+	// The browser may not give the full screen — the presentation does not break
+	// from that, it simply stays in the window.
 	void document.documentElement.requestFullscreen?.().catch(() => {})
 	showSlide(0)
 }
@@ -2519,9 +2520,9 @@ function stopPresent() {
 }
 
 /*
- * Esc в полноэкранном режиме браузер забирает себе, поэтому выход ловится
- * здесь, а не клавишей: иначе человек вышел бы из полного экрана и остался
- * в показе без интерфейса.
+ * Esc in full-screen mode the browser takes for itself, so leaving is caught here
+ * rather than by a key: otherwise a person would leave the full screen and stay in
+ * the presentation with no interface.
  */
 document.addEventListener('fullscreenchange', () => {
 	if (!document.fullscreenElement && slide !== null) stopPresent()
@@ -2541,11 +2542,11 @@ function fitSelection() {
 	if (block) view.zoomToFit(pad, block.bounds)
 }
 
-// ───────────────────────────── клавиатура ────────────────────────────────────
+// ───────────────────────────── the keyboard ──────────────────────────────────
 
 window.addEventListener('keydown', (e) => {
-	// Пока курсор в редакторе markdown, холсту клавиши не достаются —
-	// кроме двух общих, которые работают везде.
+	// While the caret is in the markdown editor, the canvas gets no keys —
+	// except the two common ones that work everywhere.
 	if (e.target === ta) {
 		const m = e.metaKey || e.ctrlKey
 		if (m && e.key === '\\') {
@@ -2571,8 +2572,8 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
-	// Пока показывают, клавиатура принадлежит показу целиком: стрелки водят
-	// по блокам, а не по дереву, и ничего другого в этом режиме не делают.
+	// While showing, the keyboard belongs to the presentation entirely: the arrows
+	// walk the blocks rather than the tree, and do nothing else in this mode.
 	if (slide !== null) {
 		e.preventDefault()
 		const k = e.key
@@ -2590,20 +2591,20 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
-	// Жест бросается первым делом: пока он идёт, остальные клавиши не к месту.
+	// The gesture is dropped first thing: while it goes, the other keys are out of place.
 	if (e.key === 'Escape' && cancelDrag()) {
 		e.preventDefault()
 		return
 	}
 
 	/*
-	 * Клавиша спрашивается у реестра: строка `keys` у команды и есть привязка,
-	 * второго списка клавиш здесь нет. Берётся первая применимая — порядок
-	 * регистрации разводит шесть разных «Tab», а `when` у каждого говорит,
-	 * в каком блоке он свой.
+	 * The key is asked of the registry: a command's `keys` line is the binding, and
+	 * there is no second list of keys here. The first applicable one is taken — the
+	 * order of registration separates six different "Tab"s, and each one's `when` says
+	 * which block it belongs to.
 	 *
-	 * Неприменимую команду клавиша не будит и события не отнимает: ⌘D без
-	 * выделения должен достаться браузеру, а не пропасть молча.
+	 * An inapplicable command the key does not wake and does not take the event away:
+	 * ⌘D with no selection must go to the browser rather than vanish silently.
 	 */
 	const cmd = cmds.byKey(e)
 	if (cmd) {
@@ -2613,7 +2614,7 @@ window.addEventListener('keydown', (e) => {
 	}
 
 	if (selectedEdge) {
-		// Удаление связи — общая команда «Удалить», она сработала выше.
+		// Deleting an edge is the common "Delete" command, it fired above.
 		if (e.key === 'Tab') {
 			e.preventDefault()
 			addMessageAfter(selectedEdge)
@@ -2628,10 +2629,10 @@ window.addEventListener('keydown', (e) => {
 	const b = blockOf(selected)
 	const isFlow = b?.kind === 'flow'
 
-	// ⌥+стрелка — сдвиг на пиксель, ⌥⇧+стрелка — на шаг сетки. Стрелки без
-	// модификатора заняты навигацией по дереву и останутся заняты: карта —
-	// главный режим, и ходить по ней важнее. ⌘+стрелку не берём — её
-	// перехватывают браузер и система.
+	// ⌥+arrow — a shift by a pixel, ⌥⇧+arrow — by a step of the grid. The arrows
+	// without a modifier are taken by walking the tree and will stay taken: a map
+	// is the main mode, and walking it matters more. ⌘+arrow we do not take — it
+	// is intercepted by the browser and the system.
 	const nudge = NUDGE[e.key]
 	if (isFlow && e.altKey && nudge) {
 		e.preventDefault()
@@ -2640,8 +2641,8 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
-	// Дальше — только ходьба по схеме. Всё, что делает дело, зовётся
-	// командой по своей клавише и до этого места не доходит.
+	// Further on — only walking the diagram. Everything that does a deed is called
+	// as a command by its own key and does not reach this place.
 	switch (e.key) {
 		case 'ArrowLeft':
 			e.preventDefault()
@@ -2674,10 +2675,10 @@ window.addEventListener('keydown', (e) => {
 })
 
 /*
- * ⌥ — модификатор точности: держат его, чтобы увидеть расстояния до соседей,
- * им же сдвигают стрелками и ставят узел мимо прилипания. Слушатели отдельные,
- * потому что это состояние клавиши, а не нажатие: важно и отпускание, и уход
- * фокуса из окна — иначе метки остались бы висеть.
+ * ⌥ is the precision modifier: it is held to see the distances to the neighbours,
+ * with it one shifts by the arrows and puts a node past the snapping. The listeners
+ * are separate, because this is the key's state rather than a press: the release
+ * matters too, and so does the focus leaving the window — or the labels would hang.
  */
 window.addEventListener('keydown', (e) => {
 	if (e.key === 'Alt' && !busyTyping()) showMeasure()
@@ -2690,22 +2691,22 @@ window.addEventListener('keyup', (e) => {
 })
 window.addEventListener('blur', hideMeasure)
 
-// ───────────────────────────── поиск ─────────────────────────────────────────
+// ───────────────────────────── search ────────────────────────────────────────
 
 /*
- * Документ на сотню узлов глазами уже не просматривают. Поиск ищет по тексту
- * узлов во всех схемах сразу, подсвечивает найденное и перелетает от совпадения
- * к совпадению — камера едет ровно настолько, чтобы узел оказался на экране.
+ * A document of a hundred nodes is no longer looked over by eye. Search looks
+ * through the nodes' text in all the diagrams at once, highlights what it finds and
+ * flies from match to match — the camera travels just enough to show the node.
  */
 
 const find = document.createElement('div')
 find.className = 'find'
 find.innerHTML = `
-  <input type="search" placeholder="Найти узел" spellcheck="false" />
+  <input type="search" placeholder="Find a node" spellcheck="false" />
   <span class="find-count"></span>
-  <button data-f="prev" title="Предыдущее (⇧Enter)">↑</button>
-  <button data-f="next" title="Следующее (Enter)">↓</button>
-  <button data-f="close" title="Закрыть (Esc)">✕</button>`
+  <button data-f="prev" title="Previous (⇧Enter)">↑</button>
+  <button data-f="next" title="Next (Enter)">↓</button>
+  <button data-f="close" title="Close (Esc)">✕</button>`
 host.appendChild(find)
 
 const findInput = find.querySelector('input')!
@@ -2720,7 +2721,7 @@ function runFind(q: string) {
 		: []
 	hitAt = 0
 	view.setFound(hits.map((n) => n.uid))
-	findCount.textContent = needle ? (hits.length ? `1 / ${hits.length}` : 'нет') : ''
+	findCount.textContent = needle ? (hits.length ? `1 / ${hits.length}` : 'none') : ''
 	if (hits.length) goHit(0)
 }
 
@@ -2729,7 +2730,7 @@ function goHit(i: number) {
 	hitAt = (i + hits.length) % hits.length
 	const n = hits[hitAt]!
 	findCount.textContent = `${hitAt + 1} / ${hits.length}`
-	// Свёрнутая ветка прячет найденное; раскрываем путь до него.
+	// A folded branch hides what was found; we unfold the path to it.
 	for (let p = n.parent; p; p = p.parent) p.collapsed = false
 	view.relayout(true)
 	select(n)
@@ -2767,15 +2768,15 @@ find.addEventListener('click', (e) => {
 	else if (f === 'close') openFind(false)
 })
 
-// ───────────────────────────── буфер обмена ──────────────────────────────────
+// ───────────────────────────── the clipboard ─────────────────────────────────
 
 /*
- * Копирование и вставка идут через события буфера, а не через
- * `navigator.clipboard`: тот просит разрешение и работает не везде, а
- * события приходят от самого нажатия ⌘C и несут данные с собой.
+ * Copying and pasting go through the clipboard events rather than through
+ * `navigator.clipboard`: that one asks permission and does not work everywhere,
+ * while the events come from the ⌘C press itself and carry the data with them.
  *
- * Пока правят текст, буфер не наш: внутри узла и в редакторе markdown
- * ⌘C должен копировать выделенные буквы, а не узел целиком.
+ * While text is being edited the clipboard is not ours: inside a node and in the
+ * markdown editor ⌘C must copy the selected letters rather than the whole node.
  */
 
 const busyTyping = () =>
@@ -2784,7 +2785,7 @@ const busyTyping = () =>
 	document.activeElement === findInput ||
 	document.activeElement === cmdkInput
 
-/** Выделение как markdown — одинаково для ⌘C и для строки меню. */
+/** The selection as markdown — the same for ⌘C and for a menu row. */
 function selectionMarkdown(): string {
 	const b = selected ? blockOf(selected) : null
 	return selection.length && b ? copyMarkdown(selection, b) : ''
@@ -2799,26 +2800,26 @@ function putToClipboard(e: ClipboardEvent): boolean {
 }
 
 /**
- * Копирование из меню. Через буфер напрямую, а не через событие `copy`:
- * нажатие на строку меню — такое же действие человека, и браузер его
- * пропускает. Обратного — чтения буфера из меню — браузер без разрешения
- * не даёт, поэтому «Вставить» в меню нет, а ⌘V работает как работал.
+ * Copying from the menu. Through the clipboard directly rather than through the
+ * `copy` event: a press on a menu row is the same action of a person, and the
+ * browser lets it through. The reverse — reading the clipboard from the menu — the
+ * browser does not allow without permission, so there is no "Paste" in the menu.
  */
 function copySelection() {
 	const md = selectionMarkdown()
 	if (!md) return
-	// Отказать браузер может и при живом нажатии: окно не в фокусе, страница
-	// не по https, разрешение снято. Молча терять нажатие нельзя — тем более
-	// что рабочий путь рядом и человек его знает.
+	// The browser can refuse even on a live press: the window is not focused, the
+	// page is not over https, the permission is withdrawn. Losing a press silently
+	// will not do — the more so as the working path is right there and known.
 	void navigator.clipboard
 		?.writeText(md)
-		.then(() => flash(`Скопировано: ${selection.length} узл.`))
-		.catch(() => flash('Буфер недоступен — скопируйте через ⌘C'))
+		.then(() => flash(`Copied: ${selection.length} node(s)`))
+		.catch(() => flash('The clipboard is unavailable — copy with ⌘C'))
 }
 
 document.addEventListener('copy', (e) => {
 	if (busyTyping()) return
-	if (putToClipboard(e)) flash(`Скопировано: ${selection.length} узл.`)
+	if (putToClipboard(e)) flash(`Copied: ${selection.length} node(s)`)
 })
 
 document.addEventListener('cut', (e) => {
@@ -2837,7 +2838,7 @@ document.addEventListener('paste', (e) => {
 		res = pasteMarkdown(doc, text, { block: b, node: selected })
 	})
 	if (res.grew) {
-		// Новый блок дописан в конец документа — его ещё не видно.
+		// The new block is appended to the end of the document — it is not visible yet.
 		assignUids(doc.blocks)
 		view.setDoc(doc, true)
 	}
@@ -2848,16 +2849,16 @@ document.addEventListener('paste', (e) => {
 	}
 })
 
-// ───────────────────────────── панель узла ───────────────────────────────────
+// ───────────────────────────── the node's panel ──────────────────────────────
 
 const SHAPES: { id: NodeShape; title: string; svg: string }[] = [
-	{ id: 'stadium', title: 'Начало / конец', svg: '<rect x="2" y="5" width="16" height="10" rx="5"/>' },
-	{ id: 'rect', title: 'Процесс', svg: '<rect x="2" y="5" width="16" height="10" rx="1.5"/>' },
-	{ id: 'round', title: 'Блок', svg: '<rect x="2" y="5" width="16" height="10" rx="3.5"/>' },
-	{ id: 'diamond', title: 'Развилка', svg: '<path d="M10 3l8 7-8 7-8-7z"/>' },
-	{ id: 'parallelogram', title: 'Ввод / вывод', svg: '<path d="M5 5h13l-3 10H2z"/>' },
-	{ id: 'hexagon', title: 'Подготовка', svg: '<path d="M5 5h10l3 5-3 5H5l-3-5z"/>' },
-	{ id: 'circle', title: 'Слияние', svg: '<circle cx="10" cy="10" r="6"/>' },
+	{ id: 'stadium', title: 'Start / end', svg: '<rect x="2" y="5" width="16" height="10" rx="5"/>' },
+	{ id: 'rect', title: 'Process', svg: '<rect x="2" y="5" width="16" height="10" rx="1.5"/>' },
+	{ id: 'round', title: 'Block', svg: '<rect x="2" y="5" width="16" height="10" rx="3.5"/>' },
+	{ id: 'diamond', title: 'Fork', svg: '<path d="M10 3l8 7-8 7-8-7z"/>' },
+	{ id: 'parallelogram', title: 'Input / output', svg: '<path d="M5 5h13l-3 10H2z"/>' },
+	{ id: 'hexagon', title: 'Preparation', svg: '<path d="M5 5h10l3 5-3 5H5l-3-5z"/>' },
+	{ id: 'circle', title: 'Merge', svg: '<circle cx="10" cy="10" r="6"/>' },
 ]
 
 const DIRS: FlowDirection[] = ['TD', 'LR', 'BT', 'RL']
@@ -2866,18 +2867,18 @@ const ctx = document.createElement('div')
 ctx.className = 'ctx'
 host.appendChild(ctx)
 
-/** Пальцем работают или мышью. Проверяем каждый раз: к планшету цепляют мышь. */
+/** One works with a finger or a mouse. We check every time: a tablet gets a mouse. */
 const coarse = () => matchMedia('(pointer: coarse)').matches
 
-// ───────────────────────────── левый рельс ───────────────────────────────────
+// ───────────────────────────── the left rail ─────────────────────────────────
 
 /*
- * Что можно положить на холст: сверху типы блоков, снизу элементы текущего.
- * Состав решает `rail.ts`, здесь — значки и отрисовка.
+ * What can be put on the canvas: the block types above, the current block's
+ * elements below. The composition is decided by `rail.ts`, here — marks and drawing.
  *
- * Значки рисованные, а не из шрифта: кнопка типа должна показывать именно эту
- * диаграмму, а не «что-то прямоугольное». Узнаваемость тут и есть вся польза —
- * подписи в рельсе нет, только подсказка под курсором.
+ * The marks are drawn rather than taken from a font: a type's button must show this
+ * very diagram rather than "something rectangular". Recognisability here is the
+ * whole use — there is no label in the rail, only a hint under the cursor.
  */
 const RAIL_ICON: Record<string, string> = {
 	'new:map':
@@ -2899,7 +2900,7 @@ const RAIL_ICON: Record<string, string> = {
 	'new:sticky': '<path d="M3 3.4h14v8.6l-4.6 4.6H3z"/><path d="M17 12h-4.6v4.6"/>',
 	'new:journey':
 		'<path d="M2.6 13.6 7 8.2l4.4 4L17.4 5.2"/><circle cx="2.6" cy="13.6" r="1.4"/><circle cx="7" cy="8.2" r="1.4"/><circle cx="11.4" cy="12.2" r="1.4"/><circle cx="17.4" cy="5.2" r="1.4"/>',
-	// Элементы: где стоит плюс относительно узла, туда элемент и встанет.
+	// Elements: where the plus stands relative to the node, there it will stand.
 	'add-child': '<rect x="1.4" y="7" width="6.4" height="6" rx="1.6"/><path d="M14.6 6.6v6.8M11.2 10h6.8"/>',
 	'add-sibling': '<rect x="7" y="1.4" width="6" height="6.4" rx="1.6"/><path d="M10 11.2v6.8M6.6 14.6h6.8"/>',
 	'add-parent': '<rect x="7" y="12.2" width="6" height="6.4" rx="1.6"/><path d="M10 2v6.8M6.6 5.4h6.8"/>',
@@ -2924,9 +2925,9 @@ rail.addEventListener('click', (e) => {
 })
 
 /**
- * Состав рельса зависит только от рода блока и от того, есть ли у узла
- * родитель. Этим ключом перерисовка и отсекается: `refreshCtx` зовут на каждом
- * кадре камеры, а рельсу там делать нечего.
+ * The rail's composition depends only on the block's kind and on whether the node
+ * has a parent. The redraw is cut off by this key: `refreshCtx` is called on every
+ * frame of the camera, and the rail has no business there.
  */
 let railKey = '\u0000'
 
@@ -2940,9 +2941,9 @@ function paintRail(force = false) {
 		.map((id) => {
 			if (id === '|') return '<span class="sep"></span>'
 			const c = cmds.get(id)
-			// На первой отрисовке реестра ещё нет: он собирается ниже по файлу.
-			// Пустая кнопка там не нужна, а полную картинку даст `paintRail`
-			// сразу после сборки реестра.
+			// On the first draw there is no registry yet: it is assembled lower in the file.
+			// An empty button is not needed there, and the full picture will be given by
+			// `paintRail` right after the registry is assembled.
 			if (!c) return ''
 			const tip = [c.title, c.keys].filter(Boolean).join(' ')
 			return `<button data-cmd="${c.id}" title="${escapeHtml(tip)}"><svg viewBox="0 0 20 20">${RAIL_ICON[c.id] ?? ''}</svg></button>`
@@ -2955,7 +2956,7 @@ ctx.addEventListener('click', (e) => {
 	const btn = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
 	if (!btn) return
 	const { shape, dir, act, mark, tag, score, arrange } = btn.dataset
-	// Свёртка не делает дело, а раскрывает меню — и только она знает, какое.
+	// A fold does not do the deed but opens a menu — and only it knows which.
 	if (btn.dataset.fold && selected) {
 		const b = blockOf(selected)
 		if (b) openFold(btn.dataset.fold, btn, selected, b)
@@ -2971,7 +2972,7 @@ ctx.addEventListener('click', (e) => {
 		mutate(() => {
 			const list = n.ganttTags ?? []
 			n.ganttTags = list.includes(tag) ? list.filter((t) => t !== tag) : [...list, tag]
-			// Цвет полосы следует из отметки, поэтому пересчитываем его здесь.
+			// The band's colour follows from the mark, so we recompute it here.
 			const t = n.ganttTags
 			if (t.includes('crit')) n.color = 'clay'
 			else if (t.includes('active')) n.color = 'blue'
@@ -2994,7 +2995,7 @@ ctx.addEventListener('click', (e) => {
 	} else if ((act === 'wider' || act === 'narrower') && selected) {
 		stickyResize(blockOf(selected), act === 'wider' ? 1 : -1)
 	} else if (act?.startsWith('size') && selected) {
-		// `size` без знака — «Авто»: подбор вместо записанного кегля.
+		// `size` without a sign is "Auto": picking instead of the written size.
 		stickyFont(blockOf(selected), selected, act === 'size' ? null : act === 'size+' ? 1 : -1)
 	} else if (act === 'del') deleteSelection()
 	else if (act === 'add' && selected) addElement(selected)
@@ -3017,12 +3018,12 @@ ctx.addEventListener('click', (e) => {
 	} else if (act === 'label' && selectedEdge) startEdgeEdit(selectedEdge)
 })
 
-// ───────────────────────────── слоты панели узла ─────────────────────────────
+// ───────────────────────────── the node panel's slots ────────────────────────
 
 /*
- * Панель рисуется по составу, который отдал `panelSlots`. Здесь — только как
- * выглядит каждый слот и что лежит в его свёртке; что кому показывать, решено
- * в `panel.ts` и проверено числами.
+ * The panel is drawn by the composition `panelSlots` gave. Here — only what each
+ * slot looks like and what lies in its fold; what to show to whom is decided in
+ * `panel.ts` and checked with numbers.
  */
 
 const ICON = {
@@ -3036,28 +3037,28 @@ const ICON = {
 }
 
 const ARRANGE: [string, string, string][] = [
-	['l', 'По левому краю', '<path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/>'],
-	['cx', 'По центру', '<path d="M10 2v16"/><rect x="4.5" y="4.5" width="11" height="4.2" rx="1"/><rect x="6.5" y="11.3" width="7" height="4.2" rx="1"/>'],
-	['r', 'По правому краю', '<path d="M17 3v14"/><rect x="3" y="4.5" width="11" height="4.2" rx="1"/><rect x="7" y="11.3" width="7" height="4.2" rx="1"/>'],
-	['t', 'По верху', '<path d="M3 3h14"/><rect x="4.5" y="6" width="4.2" height="11" rx="1"/><rect x="11.3" y="6" width="4.2" height="7" rx="1"/>'],
-	['cy', 'По середине', '<path d="M2 10h16"/><rect x="4.5" y="4.5" width="4.2" height="11" rx="1"/><rect x="11.3" y="6.5" width="4.2" height="7" rx="1"/>'],
-	['b', 'По низу', '<path d="M3 17h14"/><rect x="4.5" y="3" width="4.2" height="11" rx="1"/><rect x="11.3" y="7" width="4.2" height="7" rx="1"/>'],
+	['l', 'Align left', '<path d="M3 3v14"/><rect x="6" y="4.5" width="11" height="4.2" rx="1"/><rect x="6" y="11.3" width="7" height="4.2" rx="1"/>'],
+	['cx', 'Align centre', '<path d="M10 2v16"/><rect x="4.5" y="4.5" width="11" height="4.2" rx="1"/><rect x="6.5" y="11.3" width="7" height="4.2" rx="1"/>'],
+	['r', 'Align right', '<path d="M17 3v14"/><rect x="3" y="4.5" width="11" height="4.2" rx="1"/><rect x="7" y="11.3" width="7" height="4.2" rx="1"/>'],
+	['t', 'Align top', '<path d="M3 3h14"/><rect x="4.5" y="6" width="4.2" height="11" rx="1"/><rect x="11.3" y="6" width="4.2" height="7" rx="1"/>'],
+	['cy', 'Align middle', '<path d="M2 10h16"/><rect x="4.5" y="4.5" width="4.2" height="11" rx="1"/><rect x="11.3" y="6.5" width="4.2" height="7" rx="1"/>'],
+	['b', 'Align bottom', '<path d="M3 17h14"/><rect x="4.5" y="3" width="4.2" height="11" rx="1"/><rect x="11.3" y="7" width="4.2" height="7" rx="1"/>'],
 ]
 const SPREAD: [string, string, string][] = [
-	['dx', 'Равные зазоры по горизонтали', '<rect x="2.5" y="5" width="3.6" height="10" rx="1"/><rect x="8.2" y="5" width="3.6" height="10" rx="1"/><rect x="13.9" y="5" width="3.6" height="10" rx="1"/>'],
-	['dy', 'Равные зазоры по вертикали', '<rect x="5" y="2.5" width="10" height="3.6" rx="1"/><rect x="5" y="8.2" width="10" height="3.6" rx="1"/><rect x="5" y="13.9" width="10" height="3.6" rx="1"/>'],
+	['dx', 'Equal gaps across', '<rect x="2.5" y="5" width="3.6" height="10" rx="1"/><rect x="8.2" y="5" width="3.6" height="10" rx="1"/><rect x="13.9" y="5" width="3.6" height="10" rx="1"/>'],
+	['dy', 'Equal gaps down', '<rect x="5" y="2.5" width="10" height="3.6" rx="1"/><rect x="5" y="8.2" width="10" height="3.6" rx="1"/><rect x="5" y="13.9" width="10" height="3.6" rx="1"/>'],
 ]
 const GANTT_TAGS: Record<string, string> = {
-	done: 'Сделано',
-	active: 'В работе',
-	crit: 'Критично',
-	milestone: 'Веха',
+	done: 'Done',
+	active: 'In progress',
+	crit: 'Critical',
+	milestone: 'Milestone',
 }
 
 const svg = (body: string) => `<svg viewBox="0 0 20 20">${body}</svg>`
 const btn = (attr: string, title: string, body: string, on = false, cls = '') =>
 	`<button ${attr} class="${[on ? 'on' : '', cls].filter(Boolean).join(' ')}" title="${escapeHtml(title)}">${body}</button>`
-/** Кнопка-свёртка: раскрывается в меню, поэтому у неё своё имя, а не действие. */
+/** A fold button: it opens into a menu, so it has a name rather than an action. */
 const fold = (id: string, title: string, body: string) => btn(`data-fold="${id}"`, title, body)
 
 function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
@@ -3070,82 +3071,82 @@ function slotHtml(id: string, n: Node, b: Block, isFlow: boolean): string {
 	}
 	if (id.startsWith('score:')) {
 		const v = Number(id.slice(6))
-		return btn(`data-score="${v}"`, `Настроение ${v}`, String(v), n.score === v)
+		return btn(`data-score="${v}"`, `Mood ${v}`, String(v), n.score === v)
 	}
 	if (id.startsWith('fold:')) {
 		const k = id.slice(5)
-		if (k === 'text') return fold(k, 'Ещё начертания', '⋮')
+		if (k === 'text') return fold(k, 'More styles', '⋮')
 		if (k === 'shape') {
 			const cur = SHAPES.find((s) => s.id === n.shape) ?? SHAPES[1]!
-			// Кнопка показывает нынешнюю форму: слот помнит выбранное, и не надо
-			// открывать меню, чтобы вспомнить, что сейчас стоит.
-			return fold(k, `Форма: ${cur.title}`, svg(cur.svg))
+			// The button shows the current shape: the slot remembers what was chosen, and
+			// there is no need to open the menu to recall what stands now.
+			return fold(k, `Shape: ${cur.title}`, svg(cur.svg))
 		}
 		if (k === 'color') {
-			// У стикера цвет — свойство листа, а не узла в нём: лист один,
-			// и красить внутри него нечего.
+			// For a sticky the colour is a property of the sheet rather than of the node in
+			// it: there is one sheet, and there is nothing to paint inside it.
 			if (b.kind === 'sticky') {
 				const st = stickySwatch(b.color)
-				return `<button data-fold="color" class="swatch" style="--sw-fill:${st.fill};--sw-stroke:${st.stroke}" title="Цвет бумаги"></button>`
+				return `<button data-fold="color" class="swatch" style="--sw-fill:${st.fill};--sw-stroke:${st.stroke}" title="Paper colour"></button>`
 			}
 			const sw = n.color ? PALETTE[n.color] : null
 			const style = sw ? ` style="--sw-fill:${sw.fill};--sw-stroke:${sw.stroke}"` : ''
-			return `<button data-fold="color" class="swatch${n.color ? '' : ' none'}"${style} title="Цвет"></button>`
+			return `<button data-fold="color" class="swatch${n.color ? '' : ' none'}"${style} title="Colour"></button>`
 		}
-		if (k === 'arrange') return fold(k, 'Выровнять и разложить', ICON.align)
-		return fold(k, 'Ещё', '…')
+		if (k === 'arrange') return fold(k, 'Align and lay out', ICON.align)
+		return fold(k, 'More', '…')
 	}
 
 	switch (id) {
 		case 'bold':
-			return btn('data-mark="**"', 'Жирный', '<b>B</b>', has('**'))
+			return btn('data-mark="**"', 'Bold', '<b>B</b>', has('**'))
 		case 'italic':
-			return btn('data-mark="*"', 'Курсив', '<i>I</i>', has('*') && !has('**'))
+			return btn('data-mark="*"', 'Italic', '<i>I</i>', has('*') && !has('**'))
 		case 'check':
-			return btn('data-act="check"', 'Пункт списка задач', ICON.check, n.checked !== undefined)
+			return btn('data-act="check"', 'Task list item', ICON.check, n.checked !== undefined)
 		case 'link':
-			return btn('data-act="link"', 'Ссылка', ICON.link, !!stripLink(n.text))
+			return btn('data-act="link"', 'Link', ICON.link, !!stripLink(n.text))
 		case 'edit':
-			return btn('data-act="edit"', 'Править текст', ICON.edit)
+			return btn('data-act="edit"', 'Edit the text', ICON.edit)
 		case 'add':
-			return btn('data-act="add"', isFlow ? 'Следующий шаг (Tab)' : 'Дочерний узел (Tab)', ICON.add)
+			return btn('data-act="add"', isFlow ? 'Next step (Tab)' : 'Child node (Tab)', ICON.add)
 		case 'dup':
-			// Дубликат попал на панель только у листка, и значок для него был
-			// нарисован давно — он жил в меню «…». Слот без своего `case`
-			// рисуется пустым местом: панель молча теряет кнопку, и это
-			// видно только на холсте, не в тесте состава.
-			return btn('data-act="dup"', 'Дублировать (⌘D)', ICON.dup)
+			// The duplicate got onto the panel only for a sheet, and the mark for it was
+			// drawn long ago — it lived in the "…" menu. A slot without a `case` of its
+			// own is drawn as an empty space: the panel silently loses a button, and that
+			// is visible only on the canvas, not in a test of the composition.
+			return btn('data-act="dup"', 'Duplicate (⌘D)', ICON.dup)
 		case 'size-':
-			return btn('data-act="size-"', 'Кегль мельче', 'A−', false, 'wide')
+			return btn('data-act="size-"', 'Smaller size', 'A−', false, 'wide')
 		case 'size':
-			// Кнопка показывает нынешний кегль, а нажатие возвращает подбор:
-			// «Авто» — это и состояние, и действие, как у них на панели.
+			// The button shows the current size, while a press returns the picking:
+			// "Auto" is both a state and an action, as on their panel.
 			return b.size
-				? btn('data-act="size"', `Кегль ${b.size} — вернуть подбор`, String(b.size), false, 'wide')
-				: btn('data-act="size"', 'Кегль подбирается сам', 'Авто', false, 'wide')
+				? btn('data-act="size"', `Size ${b.size} — return to picking`, String(b.size), false, 'wide')
+				: btn('data-act="size"', 'The size is picked automatically', 'Auto', false, 'wide')
 		case 'size+':
-			return btn('data-act="size+"', 'Кегль крупнее', 'A+', false, 'wide')
+			return btn('data-act="size+"', 'Larger size', 'A+', false, 'wide')
 		case 'narrower':
-			return btn('data-act="narrower"', 'Уже', '◂▸', false, 'wide')
+			return btn('data-act="narrower"', 'Narrower', '◂▸', false, 'wide')
 		case 'wider':
-			return btn('data-act="wider"', 'Шире', '◂  ▸', false, 'wide')
+			return btn('data-act="wider"', 'Wider', '◂  ▸', false, 'wide')
 		case 'del':
-			return btn('data-act="del"', 'Удалить (⌫)', ICON.del, false, 'danger')
+			return btn('data-act="del"', 'Delete (⌫)', ICON.del, false, 'danger')
 	}
 	return ''
 }
 
-/** Что раскрывается из свёртки панели. */
+/** What unfolds from the panel's fold. */
 function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 	const items: MenuItem[] = []
 	if (kind === 'text') {
-		// Пальцу начертание целиком сюда и уезжает, мыши — только редкое.
+		// For a finger the whole styling goes here, for a mouse — only the rare part.
 		if (coarse()) {
-			items.push({ kind: 'cmd', id: 'mark:**', title: 'Жирный', hint: '**' })
-			items.push({ kind: 'cmd', id: 'mark:*', title: 'Курсив', hint: '*' })
+			items.push({ kind: 'cmd', id: 'mark:**', title: 'Bold', hint: '**' })
+			items.push({ kind: 'cmd', id: 'mark:*', title: 'Italic', hint: '*' })
 		}
-		items.push({ kind: 'cmd', id: 'mark:`', title: 'Код', hint: '`' })
-		items.push({ kind: 'cmd', id: 'mark:~~', title: 'Зачёркнутый', hint: '~~' })
+		items.push({ kind: 'cmd', id: 'mark:`', title: 'Code', hint: '`' })
+		items.push({ kind: 'cmd', id: 'mark:~~', title: 'Strikethrough', hint: '~~' })
 	} else if (kind === 'shape') {
 		items.push({
 			kind: 'grid',
@@ -3180,7 +3181,7 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 			id: 'color',
 			cols: 6,
 			options: [
-				{ value: '', title: 'Без цвета', cls: 'sw none', on: !n.color },
+				{ value: '', title: 'No colour', cls: 'sw none', on: !n.color },
 				...PALETTE_NAMES.map((c) => ({
 					value: c,
 					title: c,
@@ -3190,19 +3191,19 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 				})),
 			],
 		})
-		// В карте цвет — это цвет ВЕТКИ: он наследуется поддеревом, и рядом
-		// с ним место второму свойству ветки — начертанию линии к родителю.
-		// Схеме этого ряда не нужно: там стиль связи живёт в панели самой связи.
+		// In a map the colour is the BRANCH's colour: it is inherited by the subtree,
+		// and beside it is the place for the branch's second property — the stroke of
+		// the line to the parent. A diagram needs no such row: an edge has its own panel.
 		if (b.kind === 'mindmap' && n.parent) {
 			items.push({
 				kind: 'pick',
 				id: 'wire',
-				title: 'Линия',
+				title: 'Line',
 				value: b.edges.find((e) => e.to === n)?.style ?? 'solid',
 				options: [
-					{ value: 'solid', title: 'сплошная' },
-					{ value: 'dashed', title: 'пунктир' },
-					{ value: 'thick', title: 'толстая' },
+					{ value: 'solid', title: 'solid' },
+					{ value: 'dashed', title: 'dashed' },
+					{ value: 'thick', title: 'thick' },
 				],
 			})
 		}
@@ -3214,9 +3215,9 @@ function openFold(kind: string, anchor: Element, n: Node, b: Block) {
 			cols: 6,
 			options: ARRANGE.map(([v, title, body]) => ({ value: v, title, icon: svg(body) })),
 		})
-		// Раскладка равными зазорами требует троих: двоим нечего раздвигать.
+		// Laying out with equal gaps needs three: two have nothing to push apart.
 		if (group.length >= 3) {
-			items.push({ kind: 'head', title: 'Равные зазоры' })
+			items.push({ kind: 'head', title: 'Equal gaps' })
 			items.push({
 				kind: 'grid',
 				id: 'arrange',
@@ -3256,13 +3257,13 @@ function refreshCtx() {
 		const seq = blockOfEdge(selectedEdge)?.kind === 'sequence'
 		const st = selectedEdge.style
 		ctx.innerHTML = `
-			<button data-act="label" class="wide">Подпись</button>
+			<button data-act="label" class="wide">Label</button>
 			<span class="sep"></span>
-			<button data-act="dash" class="wide ${st === 'dashed' ? 'on' : ''}" title="${seq ? 'Ответ пунктиром' : 'Пунктиром'}">- -</button>
-			${seq ? '' : `<button data-act="thick" class="wide ${st === 'thick' ? 'on' : ''}" title="Толстая">━</button>`}
-			${seq ? '' : `<button data-act="arrow" class="wide ${selectedEdge.arrow ? 'on' : ''}" title="Со стрелкой">→</button>`}
+			<button data-act="dash" class="wide ${st === 'dashed' ? 'on' : ''}" title="${seq ? 'Dashed reply' : 'Dashed'}">- -</button>
+			${seq ? '' : `<button data-act="thick" class="wide ${st === 'thick' ? 'on' : ''}" title="Thick">━</button>`}
+			${seq ? '' : `<button data-act="arrow" class="wide ${selectedEdge.arrow ? 'on' : ''}" title="With an arrow">→</button>`}
 			<span class="sep"></span>
-			<button data-act="del" class="danger" title="Удалить связь">
+			<button data-act="del" class="danger" title="Delete the edge">
 				<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
 			</button>`
 		place(g.x, g.y)
@@ -3289,8 +3290,8 @@ function refreshCtx() {
 		.map((id) => slotHtml(id, n, b, isFlow))
 		.join('')
 
-	// При группе панель встаёт над всем выделением, а не над последним узлом:
-	// иначе она прыгает в сторону от того, что человек видит выбранным.
+	// With a group the panel stands over the whole selection rather than over the
+	// last node: otherwise it jumps aside from what the person sees as chosen.
 	let left = Infinity
 	let right = -Infinity
 	let top = Infinity
@@ -3304,14 +3305,14 @@ function refreshCtx() {
 }
 
 /**
- * Адрес спрашивается прямо в панели, а не через prompt: окно браузера
- * перехватывает фокус и рвёт выделение, после чего узел приходится искать
- * заново.
+ * The address is asked right in the panel rather than through a prompt: the
+ * browser's window intercepts the focus and tears the selection, after which the
+ * node has to be looked for again.
  */
 function askLink(n: Node) {
 	const cur = stripLink(n.text)
 	if (cur) {
-		// Повторное нажатие снимает ссылку, оставляя текст.
+		// A second press removes the link, leaving the text.
 		mutate(() => {
 			n.text = cur.text
 		})
@@ -3319,31 +3320,31 @@ function askLink(n: Node) {
 		return
 	}
 	const p = view.nodeTopScreen(n)
-	// Список соседних документов нужен до разметки: кнопка, которая умеет
-	// только ответить «выбирать нечего», — это та же серая кнопка, которой нет
-	// в рельсе. Нечего выбирать — нет и кнопки, остаётся поле.
+	// The list of neighbouring documents is needed before the markup: a button that
+	// can only answer "there is nothing to choose" is the same grey button that is
+	// not in the rail. Nothing to choose — no button either, the field remains.
 	const others = store.lib.docs.filter((d) => d.id !== store.lib.current)
-	// Поле текстовое, а не `url`: адресом тут бывает и соседний документ
-	// (`Разбор.md`), а он никакому url не соответствует.
+	// The field is text rather than `url`: the address here is sometimes a
+	// neighbouring document (`Parsing.md`), and that matches no url at all.
 	//
-	// Кнопка названа местом, откуда берёт: «Документ ▾» рядом с полем читался
-	// переключателем рода ссылки — будто выбираешь между адресом и документом,
-	// а набранное в поле пропадёт. «Из библиотеки» обещает ровно то, что делает:
-	// показывает список и вставляет оттуда имя.
+	// The button is named by the place it takes from: "Document ▾" beside the field
+	// read as a switch of the link's kind — as if one chose between an address and a
+	// document, and what was typed in the field would be lost. "From the library"
+	// promises exactly what it does: shows a list and inserts a name from it.
 	ctx.innerHTML =
-		'<input class="ctx-input" type="text" placeholder="https://… или Документ.md" spellcheck="false">' +
+		'<input class="ctx-input" type="text" placeholder="https://… or Document.md" spellcheck="false">' +
 		(others.length
-			? '<button data-act="link-doc" class="wide" title="Имя соседнего документа — из списка">Из библиотеки ▾</button>'
+			? '<button data-act="link-doc" class="wide" title="The name of a neighbouring document — from the list">From the library ▾</button>'
 			: '') +
-		'<button data-act="link-ok" class="wide">ОК</button>'
+		'<button data-act="link-ok" class="wide">OK</button>'
 	if (p) place(p.x, p.y)
 	const input = ctx.querySelector('input')!
 	input.focus()
 	const commit = () => {
-		// Пробелы — в `%20`: с ними внутри круглых скобок ссылка перестаёт быть
-		// ссылкой и у нас, и в любой читалке, а имена документов с пробелом —
-		// обычное дело. Поле при этом показывает имя как есть, человеку
-		// читать `%20` незачем.
+		// Spaces — into `%20`: with them inside round brackets a link stops being a
+		// link both here and in any reader, while document names with a space are an
+		// ordinary thing. The field meanwhile shows the name as it is, a person has no
+		// need to read `%20`.
 		const href = input.value.trim().replace(/ /g, '%20')
 		if (href) {
 			mutate(() => {
@@ -3358,9 +3359,9 @@ function askLink(n: Node) {
 		else if (e.key === 'Escape') select(n)
 	})
 	ctx.querySelector('[data-act="link-ok"]')!.addEventListener('click', commit)
-	// Имя соседнего документа набирать руками незачем: библиотека знает их все.
-	// В подсказке строки — то, что уйдёт в файл: по ней сразу видно, что выбор
-	// даёт имя файла, а не какой-то внутренний «документ».
+	// There is no need to type a neighbouring document's name by hand: the library
+	// knows them all. In a row's hint is what will go into the file: by it one sees
+	// at once that the choice gives a file's name, not some internal "document".
 	const pickDoc = ctx.querySelector('[data-act="link-doc"]') as HTMLElement | null
 	pickDoc?.addEventListener('click', () => {
 		openMenu(
@@ -3369,8 +3370,8 @@ function askLink(n: Node) {
 			(hit) => {
 				const d = store.lib.docs.find((x) => x.id === hit.id)
 				if (!d) return
-				// В файл идёт имя, а не идентификатор: по имени ссылку откроет
-				// и чужая читалка, у которой нашей библиотеки нет.
+				// The name goes into the file rather than the identifier: by the name the link
+				// will be opened by another reader too, which has no library of ours.
 				input.value = `${d.title}.md`
 				commit()
 			}
@@ -3378,50 +3379,50 @@ function askLink(n: Node) {
 	})
 }
 
-// ───────────────────────────── меню схемы ────────────────────────────────────
+// ───────────────────────────── the diagram's menu ────────────────────────────
 
 /*
- * Свойства схемы целиком — направление потока, раскладка, имя, удаление —
- * живут у её заголовка. Раньше они висели в панели узла только потому, что
- * другого места не было: панель узла про узел, а это про блок.
+ * A diagram's properties as a whole — the flow's direction, the layout, the name,
+ * deletion — live by its heading. Before they hung in the node's panel only
+ * because there was nowhere else: that panel is about a node, this is about a block.
  */
 view.onBlockMenu = (i, el) => {
 	const b = doc.blocks[i]
 	if (!b) return
-	const items: MenuItem[] = [{ kind: 'cmd', id: 'rename', title: 'Переименовать' }]
+	const items: MenuItem[] = [{ kind: 'cmd', id: 'rename', title: 'Rename' }]
 	if (b.kind === 'flow') {
 		items.push({
 			kind: 'pick',
 			id: 'layout',
-			title: 'Раскладка',
+			title: 'Layout',
 			value: b.manual ? 'manual' : 'auto',
 			options: [
-				{ value: 'auto', title: 'авто' },
-				{ value: 'manual', title: 'руками' },
+				{ value: 'auto', title: 'auto' },
+				{ value: 'manual', title: 'by hand' },
 			],
 		})
 		items.push({
 			kind: 'pick',
 			id: 'dir',
-			title: 'Направление',
+			title: 'Direction',
 			value: b.dir,
 			options: DIRS.map((d) => ({ value: d, title: d })),
 		})
 	}
 	if (b.kind === 'flow' && b.manual) {
-		items.push({ kind: 'cmd', id: 'compact', title: 'Убрать пустоты' })
+		items.push({ kind: 'cmd', id: 'compact', title: 'Remove the emptiness' })
 	}
 	if (b.kind === 'mindmap') {
-		items.push({ kind: 'cmd', id: 'fold-all', title: 'Свернуть все ветки' })
-		items.push({ kind: 'cmd', id: 'unfold-all', title: 'Развернуть все ветки' })
+		items.push({ kind: 'cmd', id: 'fold-all', title: 'Fold all branches' })
+		items.push({ kind: 'cmd', id: 'unfold-all', title: 'Unfold all branches' })
 	}
 	items.push({ kind: 'rule' })
 	items.push({
 		kind: 'cmd',
 		id: 'del',
-		title: 'Удалить схему',
+		title: 'Delete the diagram',
 		danger: true,
-		confirm: 'Удалить насовсем',
+		confirm: 'Delete for good',
 	})
 	openMenu(el, items, (p) => {
 		if (p.id === 'rename') renameBlockAt(el, b)
@@ -3431,7 +3432,7 @@ view.onBlockMenu = (i, el) => {
 			else if (!b.manual) mutate(() => toManual(b))
 		} else if (p.id === 'compact') compactBlock(b)
 		else if (p.id === 'fold-all' || p.id === 'unfold-all') {
-			// Команда берёт блок от выделения — выделим его первый живой узел.
+			// The command takes the block from the selection — we select its first live node.
 			const first = b.nodes.find((n) => !n.dummy)
 			if (first) select(first)
 			foldAll(p.id === 'fold-all')
@@ -3439,31 +3440,31 @@ view.onBlockMenu = (i, el) => {
 	})
 }
 
-// ───────────────────────────── заметка блока ─────────────────────────────────
+// ───────────────────────────── a block's note ────────────────────────────────
 
 /*
- * Текст документа, не ставший ни схемой, ни узлом, раньше не доезжал до холста
- * вовсе: в файле он сохранялся, а увидеть его оттуда было нельзя. Теперь он
- * висит точкой у заголовка блока, рядом с которым написан, и открывается
- * щелчком. Формат при этом не тронут ни на символ — строки лежат там же,
- * где лежали, разбор только запомнил, чьи они.
+ * A document's text that became neither a diagram nor a node used not to reach the
+ * canvas at all: it was saved in the file, but could not be seen from there. Now it
+ * hangs as a dot by the heading of the block it is written beside, and opens on a
+ * click. The format is not touched by a single character — the lines lie where they
+ * lay, the parse has only remembered whose they are.
  *
- * Идея из markmap, но привязка другая: у него карта одна и заметка садится
- * на ближайший узел, а у нас документ это блоки, и «абзац после списка»
- * относится к схеме целиком, а не к последнему её пункту.
+ * The idea is from markmap, but the binding is different: there the map is one and
+ * a note sits on the nearest node, while for us a document is blocks, and "the
+ * paragraph after the list" belongs to the whole diagram, not to its last item.
  */
 
 const noteBox = document.createElement('div')
 noteBox.className = 'mm-note'
 host.appendChild(noteBox)
 
-/** Какой блок сейчас раскрыт; нужно, чтобы повторный щелчок гасил окно. */
+/** Which block is open now; needed so that a second click damps the window. */
 let noteAt: number | null = null
 
 /**
- * Заметка — кусок markdown, а не строка. Полного разбора здесь нет и не надо:
- * абзацы и блоки кода покрывают почти всё, что в заметках оказывается,
- * а таблица или цитата остаются строками со встроенной разметкой — читаемо.
+ * A note is a piece of markdown rather than a line. There is no full parse here and
+ * no need for one: paragraphs and code blocks cover almost everything that ends up
+ * in notes, while a table or a quote stays as lines with inline markup — readable.
  */
 function noteHtml(src: string): string {
 	const lines = src.split('\n')
@@ -3504,14 +3505,14 @@ function showNote(i: number, anchor: HTMLElement) {
 }
 
 /**
- * Окно у кнопки. Заметка блока и обрезанное тело стикера показываются одним
- * и тем же окном: вопрос у человека один — «покажи, что не влезло».
+ * A window by a button. A block's note and a sticky's cropped body are shown by one
+ * and the same window: the person's question is one — "show what did not fit".
  */
 function showPopover(html: string, anchor: HTMLElement) {
 	noteBox.innerHTML = html
 	noteBox.classList.add('on')
-	// Место считает тот же `place`, что и у меню: окно у нижней кнопки
-	// не должно уезжать за экран, и решать это дважды незачем.
+	// The place is computed by the same `place` as the menu's: a window by a lower
+	// button must not go off the screen, and there is no reason to decide that twice.
 	const r = anchor.getBoundingClientRect()
 	const m = noteBox.getBoundingClientRect()
 	const p = placeBox(
@@ -3525,8 +3526,8 @@ function showPopover(html: string, anchor: HTMLElement) {
 
 view.onBlockNote = (i, el) => showNote(i, el)
 
-// Нажатие мимо закрывает окно. Слушаем на перехвате: слой заголовков гасит
-// всплытие, иначе щелчок по соседнему заголовку окна бы не закрыл.
+// A press outside closes the window. We listen on capture: the headings' layer
+// damps the bubbling, or a click on a neighbouring heading would not close it.
 document.addEventListener(
 	'pointerdown',
 	(e) => {
@@ -3538,9 +3539,9 @@ document.addEventListener(
 )
 
 /**
- * Имя схемы правится на месте, как имя документа в библиотеке: окно браузера
- * перехватывает фокус и рвёт выделение, а `prompt` вдобавок нельзя отменить
- * на телефоне.
+ * A diagram's name is edited in place, like a document's name in the library: the
+ * browser's window intercepts the focus and tears the selection, and `prompt` on
+ * top of that cannot be cancelled on a phone.
  */
 function renameBlockAt(el: HTMLElement, b: Block) {
 	const input = document.createElement('input')
@@ -3555,7 +3556,7 @@ function renameBlockAt(el: HTMLElement, b: Block) {
 		closed = true
 		const next = input.value.trim()
 		if (save && next && next !== b.title) mutate(() => setBlockTitle(doc, b, next))
-		// Иначе подпись просто рисуется заново — поле было её временной заменой.
+		// Otherwise the caption is simply drawn again — the field was its stand-in.
 		else view.relayout(false, false)
 	}
 	input.addEventListener('keydown', (e) => {
@@ -3567,43 +3568,43 @@ function renameBlockAt(el: HTMLElement, b: Block) {
 }
 
 /**
- * Что можно сделать с выделенными узлами. Один список на две поверхности:
- * «…» в панели и правый клик — это один и тот же вопрос, заданный двумя
- * способами. Свойства схемы целиком сюда не входят: они у её заголовка.
+ * What can be done with the selected nodes. One list for two surfaces: the "…" in
+ * the panel and the right click are one and the same question asked in two ways.
+ * A diagram's own properties do not come here: they are by its heading.
  */
 function nodeMenu(withDelete: boolean, n: Node, b: Block): MenuItem[] {
 	const items: MenuItem[] = []
-	// Свёртка ветки живёт здесь, а не кнопкой на панели: почему — в `panel.ts`.
-	// Словом она и называет себя сама, а кнопка называлась значком, который
-	// в свёрнутом виде был тем же плюсом, что и «добавить».
+	// Folding a branch lives here rather than as a button on the panel: why — in
+	// `panel.ts`. By a word it also names itself, while a button was named by a mark
+	// that when folded was the same plus as "add".
 	if (b.kind === 'mindmap' && n.children.length) {
 		items.push({
 			kind: 'cmd',
 			id: 'fold',
-			title: n.collapsed ? 'Развернуть ветку' : 'Свернуть ветку',
+			title: n.collapsed ? 'Unfold the branch' : 'Fold the branch',
 			hint: 'Space',
 		})
 		items.push({ kind: 'rule' })
 	}
 	items.push(
-		{ kind: 'cmd', id: 'edit', title: 'Править', hint: 'F2' },
-		{ kind: 'cmd', id: 'copy', title: 'Копировать', hint: '⌘C' },
-		{ kind: 'cmd', id: 'dup', title: 'Дублировать', hint: '⌘D' }
+		{ kind: 'cmd', id: 'edit', title: 'Edit', hint: 'F2' },
+		{ kind: 'cmd', id: 'copy', title: 'Copy', hint: '⌘C' },
+		{ kind: 'cmd', id: 'dup', title: 'Duplicate', hint: '⌘D' }
 	)
 	if (withDelete) {
 		items.push({ kind: 'rule' })
-		items.push({ kind: 'cmd', id: 'del', title: 'Удалить', hint: '⌫', danger: true })
+		items.push({ kind: 'cmd', id: 'del', title: 'Delete', hint: '⌫', danger: true })
 	}
 	return items
 }
 
 /*
- * Правый клик — не отдельная поверхность, а короткий путь к уже собранным:
- * по узлу открывается то же, что в «…», по пустому холсту — то же, что
- * в «Добавить». Поэтому и кода здесь почти нет.
+ * The right click is not a separate surface but a short path to those already
+ * assembled: on a node the same opens as in "…", on empty canvas the same as in
+ * "Add". That is why there is almost no code here.
  */
 canvas.addEventListener('contextmenu', (e) => {
-	// Пока правят текст, меню браузера нужнее: в нём словарь и подстановки.
+	// While text is being edited the browser's menu is more useful: it has the dictionary.
 	if (busyTyping()) return
 	e.preventDefault()
 	const at = { x: e.clientX, y: e.clientY, w: 0, h: 0 }
@@ -3613,8 +3614,8 @@ canvas.addEventListener('contextmenu', (e) => {
 		openMenu(at, TEMPLATES.map(([tid]) => itemOf(`new:${tid}`)), onPick)
 		return
 	}
-	// Клик по узлу вне выделения выделяет его: иначе непонятно, к чему
-	// относится меню.
+	// A click on a node outside the selection selects it: otherwise it is unclear
+	// what the menu is about.
 	if (!selection.includes(n)) select(n)
 	const b = blockOf(n)
 	if (b) openMenu(at, nodeMenu(true, n, b), (p) => onFoldPick(p, n, b))
@@ -3623,8 +3624,8 @@ canvas.addEventListener('contextmenu', (e) => {
 function place(cxPx: number, cyPx: number) {
 	ctx.classList.add('on')
 	const r = ctx.getBoundingClientRect()
-	// Панель держится в пределах холста, а не окна: открытый редактор markdown
-	// занимает часть окна, и панели там делать нечего.
+	// The panel keeps within the canvas rather than the window: the open markdown
+	// editor takes part of the window, and the panel has no business there.
 	const area = canvas.getBoundingClientRect()
 	const x = Math.max(area.left + 8, Math.min(area.right - r.width - 8, cxPx - r.width / 2))
 	const y = Math.max(8, cyPx - r.height - 14)
@@ -3632,10 +3633,10 @@ function place(cxPx: number, cyPx: number) {
 	ctx.style.top = `${y}px`
 }
 
-// Панель висит в экранных координатах, поэтому следует за камерой.
+// The panel hangs in screen coordinates, so it follows the camera.
 view.onCamera = () => refreshCtx()
 
-// ───────────────────────────── файл ──────────────────────────────────────────
+// ───────────────────────────── the file ──────────────────────────────────────
 
 function load(md: string) {
 	history.clear()
@@ -3645,15 +3646,15 @@ function load(md: string) {
 }
 
 /**
- * Вид, заданный самим документом, перекрывает то, что помнит браузер.
+ * The view set by the document itself overrides what the browser remembers.
  *
- * Только при открытии документа, а не при каждом разборе: иначе человек
- * не смог бы переключить тему на документе, который её задал, — следующая
- * же правка текста вернула бы всё обратно. Документ говорит, каким его
- * задумали; дальше смотрят как хотят.
+ * Only when a document is opened, not on every parse: otherwise a person could not
+ * switch the theme on a document that set it — the very next edit of the text would
+ * bring everything back. The document says how it was conceived; after that one
+ * looks as one likes.
  *
- * В `localStorage` это не пишется: там остаётся выбор человека, к которому
- * он вернётся на документе без своих настроек.
+ * This is not written to `localStorage`: the person's choice stays there, and they
+ * will come back to it on a document without settings of its own.
  */
 function applyDocView(d: Doc) {
 	if (d.view.skin) view.setSkin(d.view.skin)
@@ -3669,19 +3670,19 @@ function applyDocView(d: Doc) {
 }
 
 /**
- * Открытый файл — в markdown. Чужой план (OPML, FreeMind) превращается
- * в список, и дальше с ним работает обычный разбор: это и есть импорт,
- * отдельного пути для него не нужно.
+ * An opened file is in markdown. A foreign outline (OPML, FreeMind) turns into a
+ * list, and from there the ordinary parse works with it: this is the import, and it
+ * needs no path of its own.
  *
- * Связь с файлом при этом рвётся: перечитывать и сохранять обратно в чужой
- * формат мы не умеем и обещать не станем. Документ становится нашим.
+ * The tie to the file breaks, though: we cannot re-read and save back into a
+ * foreign format, and will not promise to. The document becomes ours.
  */
 function textToMarkdown(name: string, text: string): { md: string; own: boolean } {
 	if (!/\.(opml|mm)$/i.test(name)) return { md: text, own: true }
 	const roots = parseOutline(text)
 	if (!roots.length) return { md: text, own: true }
-	// Корень у плана обычно один и служит заголовком — тогда берём его имя
-	// документу, а детей списком: иначе вся карта оказалась бы одной веткой.
+	// An outline usually has one root that serves as a heading — then we take its
+	// name for the document and its children as the list: or the map would be one branch.
 	const single = roots.length === 1 && roots[0]!.kids.length > 0
 	const title = single ? roots[0]!.text : name.replace(/\.[^.]+$/, '')
 	return { md: outlineToMarkdown(single ? roots[0]!.kids : roots, title), own: false }
@@ -3694,7 +3695,7 @@ async function open() {
 			const [handle] = await picker({
 				types: [
 					{
-						description: 'Карта или план',
+						description: 'A map or an outline',
 						accept: { 'text/markdown': ['.md', '.markdown'], 'text/xml': ['.opml', '.mm'] },
 					},
 				],
@@ -3705,9 +3706,9 @@ async function open() {
 			fileName = own ? handle.name : `${handle.name.replace(/\.[^.]+$/, '')}.md`
 			fileSeen = f.lastModified
 			load(md)
-			if (!own) flash('План прочитан; сохранится как .md')
+			if (!own) flash('The outline has been read; it will be saved as .md')
 		} catch {
-			/* диалог закрыт */
+			/* the dialog was closed */
 		}
 		return
 	}
@@ -3720,12 +3721,12 @@ async function open() {
 		const { md, own } = textToMarkdown(f.name, await f.text())
 		fileName = own ? f.name : `${f.name.replace(/\.[^.]+$/, '')}.md`
 		load(md)
-		if (!own) flash('План прочитан; сохранится как .md')
+		if (!own) flash('The outline has been read; it will be saved as .md')
 	}
 	input.click()
 }
 
-/** Отдать файл пользователю. Единственный способ, который работает везде. */
+/** Give the file to the person. The only way that works everywhere. */
 function download(blob: Blob, name: string) {
 	const a = document.createElement('a')
 	a.href = URL.createObjectURL(blob)
@@ -3734,33 +3735,33 @@ function download(blob: Blob, name: string) {
 	URL.revokeObjectURL(a.href)
 }
 
-/** Имя файла из названия документа: по нему его потом и ищут. */
+/** The file's name from the document's title: it is looked for by that afterwards. */
 function docName() {
-	const title = store.lib.docs.find((d) => d.id === store.lib.current)?.title ?? 'схема'
+	const title = store.lib.docs.find((d) => d.id === store.lib.current)?.title ?? 'diagram'
 	return title.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80)
 }
 
 /**
- * В какой шкуре выгружать. «Как на экране» — по умолчанию; светлая нужна
- * чаще, чем кажется: тёмная картинка в светлом документе выглядит дырой.
+ * Which skin to export in. "As on the screen" by default; the light one is needed
+ * more often than it seems: a dark picture in a light document looks like a hole.
  */
 const exportSkin = () => prefs.get('exportSkin')
 
 /**
- * Собрать SVG, при необходимости временно переключив шкуру.
+ * Assemble the SVG, temporarily switching the skin if need be.
  *
- * Цвета берутся из вычисленных стилей живого холста — другого источника
- * правды для них нет и заводить второй нельзя, он разойдётся. Поэтому
- * «выгрузить в светлой» это буквально «переключить, снять, вернуть»;
- * человек видит мигание на один кадр, зато цвета ровно те же, что
- * на экране в той шкуре.
+ * The colours are taken from the computed styles of the live canvas — there is no
+ * other source of truth for them and a second one must not be made, it would
+ * diverge. So "export in the light one" is literally "switch, take it, put it
+ * back"; the person sees a flicker for one frame, but the colours are exactly those
+ * on the screen in that skin.
  */
 function withSkin<T>(fn: () => T): T {
 	const want = exportSkin()
 	const was = view.skin
 	if (want === 'as-is' || want === was) return fn()
 	view.setSkin(want as 'dark' | 'light')
-	// Чтение вычисленного стиля заставляет браузер применить класс сразу.
+	// Reading the computed style makes the browser apply the class at once.
 	void getComputedStyle(canvas).getPropertyValue('--paper')
 	try {
 		return fn()
@@ -3780,36 +3781,36 @@ async function exportImage(kind: 'svg' | 'png') {
 	const svg = buildExportSvg()
 	if (kind === 'svg') {
 		download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${docName()}.svg`)
-		flash('SVG выгружен')
+		flash('SVG exported')
 		return
 	}
 	try {
 		const { blob, scale } = await toPng(await inlineImages(svg))
 		download(blob, `${docName()}.png`)
-		// Масштаб назван только когда он не тот, что просили: PNG в 0,6×
-		// это не то же самое, что в 2×, и человек вправе знать, почему.
-		flash(scale < PNG_SCALE ? `PNG выгружен в ${times(scale)}× — больше канваса браузер не даёт` : 'PNG выгружен')
+		// The scale is named only when it is not the one asked for: a PNG at 0.6×
+		// is not the same as at 2×, and a person has the right to know why.
+		flash(scale < PNG_SCALE ? `PNG exported at ${times(scale)}× — the browser gives no larger canvas` : 'PNG exported')
 	} catch {
-		flash('PNG не собрался — выгрузите SVG')
+		flash('The PNG did not come together — export SVG')
 	}
 }
 
-/** Масштаб словами человека: 0,61 вместо 0.6060865. */
+/** The scale in a person's words: 0.61 instead of 0.6060865. */
 const times = (s: number) => s.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')
 
 /**
- * PNG в буфер обмена. Картинку чаще вставляют в переписку или в документ,
- * чем кладут файлом на диск, а через файл этот путь идёт в три движения.
+ * A PNG into the clipboard. A picture is more often pasted into a chat or a
+ * document than put on disk as a file, and through a file this path takes three moves.
  */
 async function copyImage() {
 	try {
 		const { blob, scale } = await toPng(await inlineImages(buildExportSvg()))
 		await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-		flash(scale < PNG_SCALE ? `PNG скопирован в ${times(scale)}× — больше канваса браузер не даёт` : 'PNG скопирован')
+		flash(scale < PNG_SCALE ? `PNG copied at ${times(scale)}× — the browser gives no larger canvas` : 'PNG copied')
 	} catch {
-		// Браузер отдаёт буфер только по действию человека и только на https;
-		// промолчать тут значило бы оставить человека гадать.
-		flash('Буфер недоступен — выгрузите файлом')
+		// The browser gives the clipboard only on a person's action and only over https;
+		// to keep silent here would mean leaving the person to guess.
+		flash('The clipboard is unavailable — export as a file')
 	}
 }
 
@@ -3819,24 +3820,24 @@ async function save() {
 		const w = await fileHandle.createWritable()
 		await w.write(md)
 		await w.close()
-		// Своя запись тоже меняет отметку времени; запоминаем её сразу,
-		// иначе наблюдатель примет её за чужую правку и перечитает файл.
+		// Our own write changes the timestamp too; we remember it at once,
+		// otherwise the watcher would take it for a foreign edit and re-read the file.
 		fileSeen = (await fileHandle.getFile()).lastModified
-		flash(`Сохранено в ${fileName}`)
+		flash(`Saved to ${fileName}`)
 		return
 	}
 	download(new Blob([md], { type: 'text/markdown' }), fileName)
-	flash('Файл выгружен')
+	flash('The file has been exported')
 }
 
-// ───────────────────────────── библиотека ────────────────────────────────────
+// ───────────────────────────── the library ───────────────────────────────────
 
 let saveTimer = 0
 
 /**
- * Правка откладывает запись: пока рисуют, писать в хранилище на каждое
- * движение незачем, а терять работу от перезагрузки — обидно. Полсекунды
- * тишины — и документ в библиотеке.
+ * An edit defers the write: while one draws, there is no reason to write to
+ * storage on every movement, and losing the work to a reload would be a shame.
+ * Half a second of quiet — and the document is in the library.
  */
 function touch() {
 	clearTimeout(saveTimer)
@@ -3852,12 +3853,12 @@ const library = new Library(host, store, {
 if (prefs.on('libOpen')) library.toggle(true)
 
 /**
- * Открытый файл меняется и снаружи: его правит редактор, который человек
- * держит рядом, или агент, которому отдали .md. Раз в полторы секунды
- * сверяем отметку времени и перечитываем.
+ * An open file changes from the outside too: it is edited by the editor a person
+ * keeps beside this, or by an agent the .md was given to. Once a second and a half
+ * we compare the timestamp and re-read.
  *
- * Камера при этом не трогается, и в этом весь смысл: видно, как чужая правка
- * ложится на то же место, а не как схему заново вписали в экран.
+ * The camera is not touched meanwhile, and that is the whole point: one sees a
+ * foreign edit land in the same place, not the diagram re-fitted to the screen.
  */
 let fileSeen = 0
 async function watchFile() {
@@ -3870,13 +3871,13 @@ async function watchFile() {
 		}
 		fileSeen = f.lastModified
 		const md = await f.text()
-		// Своя же запись возвращается тем же текстом — перечитывать нечего.
+		// Our own write comes back as the same text — there is nothing to re-read.
 		if (md === serializeDoc(doc)) return
 		history.push(doc, 'file')
 		applyDoc(parseDoc(md))
-		flash(`${fileName} перечитан`)
+		flash(`${fileName} re-read`)
 	} catch {
-		/* файл унесли или доступ отозвали — попробуем на следующем круге */
+		/* the file was taken away or access withdrawn — we will try on the next round */
 	}
 }
 setInterval(watchFile, 1500)
@@ -3884,11 +3885,11 @@ setInterval(watchFile, 1500)
 // ───────────────────────────── ⌘K ────────────────────────────────────────────
 
 /*
- * Одно поле на всё: команды, документы и узлы в одном списке с группами.
+ * One field for everything: commands, documents and nodes in one list with groups.
  *
- * Своей логики у него нет — и в этом смысл. Команды берутся из реестра,
- * документы из библиотеки, узлы из открытого документа; ⌘K только показывает
- * и зовёт. Поэтому он не может разойтись с панелями: разойтись не с чем.
+ * It has no logic of its own — and that is the point. The commands are taken from
+ * the registry, the documents from the library, the nodes from the open document;
+ * ⌘K only shows and calls. So it cannot diverge from the panels: there is nothing to.
  */
 
 interface Entry extends Rankable {
@@ -3897,14 +3898,14 @@ interface Entry extends Rankable {
 	run: () => void
 }
 
-/** Сколько строк показывать в каждой группе: длиннее — уже не список, а свалка. */
+/** How many rows to show in each group: longer, and it is a dump, not a list. */
 const CMDK_PER_GROUP = 8
-const GROUPS = ['Команды', 'Документы', 'Узлы']
+const GROUPS = ['Commands', 'Documents', 'Nodes']
 
 const cmdk = document.createElement('div')
 cmdk.className = 'cmdk'
 cmdk.innerHTML =
-	'<input type="search" placeholder="Команда, документ или узел" spellcheck="false">' +
+	'<input type="search" placeholder="A command, a document or a node" spellcheck="false">' +
 	'<div class="cmdk-list"></div>'
 host.appendChild(cmdk)
 const cmdkInput = cmdk.querySelector('input')!
@@ -3914,7 +3915,7 @@ let cmdkOpen = false
 let cmdkHits: Entry[] = []
 let cmdkAt = 0
 
-/** Пять последних — именно они делают поле быстрым. */
+/** The last five — they are exactly what makes the field fast. */
 const recent = (): string[] => prefs.recent()
 
 function remember(id: string) {
@@ -3925,20 +3926,20 @@ function remember(id: string) {
 function cmdkEntries(): Entry[] {
 	const out: Entry[] = []
 	for (const c of cmds.all()) {
-		// Свёртки в список не идут: их содержимое и так в нём, строкой на вещь.
+		// The folds do not go into the list: their contents are in it anyway, row by row.
 		if (c.fold || !cmds.usable(c)) continue
 		out.push({
 			id: `cmd:${c.id}`,
 			title: c.title,
 			alt: c.alt,
-			group: 'Команды',
+			group: 'Commands',
 			keys: c.keys,
 			run: () => cmds.run(c.id),
 		})
 	}
 	for (const d of store.lib.docs) {
 		if (d.id === store.lib.current) continue
-		out.push({ id: `doc:${d.id}`, title: d.title, group: 'Документы', run: () => library.openDoc(d.id) })
+		out.push({ id: `doc:${d.id}`, title: d.title, group: 'Documents', run: () => library.openDoc(d.id) })
 	}
 	for (const b of doc.blocks) {
 		for (const n of b.nodes) {
@@ -3946,7 +3947,7 @@ function cmdkEntries(): Entry[] {
 			out.push({
 				id: `node:${n.uid}`,
 				title: n.text.split('\n')[0]!.trim(),
-				group: 'Узлы',
+				group: 'Nodes',
 				keys: b.title,
 				run: () => {
 					select(n)
@@ -3964,14 +3965,14 @@ function paintCmdk() {
 	const groups: [string, Entry[]][] = []
 	const shown = new Set<string>()
 
-	// Недавнее идёт своей группой наверху и только при пустом поле: как
-	// только начали набирать, порядок решает совпадение, а не память.
+	// The recent goes as its own group at the top and only on an empty field: as
+	// soon as one starts typing, the order is decided by the match, not by memory.
 	if (!q) {
 		const last = recent()
 			.map((id) => all.find((x) => x.id === id))
 			.filter((x): x is Entry => x !== undefined)
 		if (last.length) {
-			groups.push(['Недавнее', last])
+			groups.push(['Recent', last])
 			for (const e of last) shown.add(e.id)
 		}
 	}
@@ -3992,7 +3993,7 @@ function paintCmdk() {
 				'</button>'
 		}
 	}
-	cmdkList.innerHTML = html || '<div class="cmdk-head">Ничего не нашлось</div>'
+	cmdkList.innerHTML = html || '<div class="cmdk-head">Nothing found</div>'
 	cmdkAt = 0
 	markCmdk()
 }
@@ -4027,8 +4028,8 @@ function runCmdk(i: number) {
 
 cmdkInput.addEventListener('input', paintCmdk)
 cmdkInput.addEventListener('keydown', (e) => {
-	// Пока поле открыто, клавиши принадлежат ему: иначе буква уедет в холст
-	// шорткатом — на этом уже обжигались с поиском.
+	// While the field is open the keys belong to it: otherwise a letter would go off
+	// into the canvas as a shortcut — we have been burnt by that with search already.
 	e.stopPropagation()
 	if (e.key === 'Escape') closeCmdk()
 	else if (e.key === 'Enter') runCmdk(cmdkAt)
@@ -4048,19 +4049,19 @@ document.addEventListener('pointerdown', (e) => {
 	if (cmdkOpen && !cmdk.contains(e.target as HTMLElement)) closeCmdk()
 })
 
-// ───────────────────────────── верхняя панель ────────────────────────────────
+// ───────────────────────────── the top panel ─────────────────────────────────
 
 /*
- * Верхняя панель собирается из реестра: кнопка — это ссылка на команду,
- * а не ветка в обработчике. Поэтому то же самое действие дальше покажут
- * меню, правый клик и ⌘K, не переписывая его заново.
+ * The top panel is assembled from the registry: a button is a reference to a
+ * command rather than a branch in a handler. So the same action will later be shown
+ * by the menu, the right click and ⌘K without being written again.
  */
 
-/** Что делает «Шкура», «Оформление» и прочие тумблеры — отдельными функциями. */
+/** What "Skin", "Styling" and the other toggles do — as separate functions. */
 /*
- * Верхняя панель — про документ, а не про всё сразу. Вид холста уехал
- * в меню «Вид», файловое — в «Файл», создание блоков — в «+». Каждая строка
- * меню та же команда реестра, что и кнопка: одно действие описано один раз.
+ * The top panel is about the document rather than about everything at once. The
+ * canvas's view went off into the "View" menu, the file things into "File", the
+ * creating of blocks into "+". Each menu row is the same command as a button.
  */
 
 function setSkin(v: 'dark' | 'light') {
@@ -4074,10 +4075,10 @@ function setTheme(v: 'card' | 'branch' | 'classic') {
 }
 
 /**
- * Направление роста дерева и форма связей — состояние вида, а не свойство
- * узла: в markdown им негде жить, и помнятся они рядом с темой и шкурой.
- * Поэтому и живут в меню «Вид», а не в панели над узлом, где попадались
- * на глаза при каждом выделении.
+ * The tree's direction of growth and the edges' shape are a state of the view
+ * rather than a node's property: in markdown they have nowhere to live, and they
+ * are remembered beside the theme and the skin. So they live in the "View" menu
+ * rather than in the panel over a node, where they caught the eye on every click.
  */
 function setGrow(v: 'h' | 'v') {
 	view.setTreeShape({ vertical: v === 'v' })
@@ -4097,8 +4098,8 @@ function toggleSides() {
 }
 
 function toggleMinimap() {
-	// Два состояния вместо трёх: «авто» и так прячет окошко, когда всё видно,
-	// а «всегда» отличалось бы от него только на мелком документе.
+	// Two states instead of three: "auto" hides the window anyway when all is seen,
+	// and "always" would differ from it only on a small document.
 	view.setMinimap(view.miniMode === 'off' ? 'auto' : 'off')
 	prefs.set('minimap', view.miniMode)
 }
@@ -4109,11 +4110,11 @@ function toggleGrid() {
 }
 
 /**
- * Новый блок добавляется текстом, а не сборкой модели руками.
+ * A new block is added as text rather than by assembling the model by hand.
  *
- * Так он по построению выразим в markdown — а это единственное требование,
- * которое у нас к содержимому и есть. Заодно образец показывает, как тип
- * выглядит в исходнике: его правят, а не угадывают.
+ * That way it is by construction expressible in markdown — and that is the only
+ * requirement we have of the contents. At the same time the sample shows how a
+ * type looks in the source: one edits it rather than guessing.
  */
 function appendBlock(md: string): Node | null {
 	history.push(doc)
@@ -4125,95 +4126,95 @@ function appendBlock(md: string): Node | null {
 }
 
 /**
- * То же, но с «вписать всё»: кнопка рельса не знает, куда блок встанет,
- * и показать его камерой — единственный способ не потерять созданное.
- * Листку под курсором камера не нужна: он и так перед глазами.
+ * The same, but with "fit everything": the rail's button does not know where the
+ * block will stand, and showing it with the camera is the only way not to lose what
+ * was created. A sheet under the cursor needs none: it is before the eyes anyway.
  */
 function addBlock(md: string) {
 	appendBlock(md)
 	view.zoomToFit()
 }
 
-/** Образцы блоков для «+»: минимальный рабочий пример каждого типа. */
+/** The block samples for "+": a minimal working example of each type. */
 const today = new Date().toISOString().slice(0, 10)
 const TEMPLATES: [string, string, string][] = [
-	['map', 'Карта', '## Новая карта\n\n- Идея\n  - Первая ветка\n  - Вторая ветка\n'],
+	['map', 'Map', '## New map\n\n- An idea\n  - The first branch\n  - The second branch\n'],
 	[
 		'flow',
-		'Схема',
-		'## Новая схема\n\n```mermaid\nflowchart TD\n  a([Начало]) --> b[Шаг]\n  b --> c{Развилка}\n```\n',
+		'Diagram',
+		'## New diagram\n\n```mermaid\nflowchart TD\n  a([Start]) --> b[Step]\n  b --> c{Fork}\n```\n',
 	],
 	[
 		'lanes',
-		'Дорожки',
-		'## Дорожки\n\n```mermaid\nflowchart LR\n  subgraph Первый\n    l1[Шаг]\n  end\n  subgraph Второй\n    l2[Шаг]\n  end\n  l1 --> l2\n```\n',
+		'Lanes',
+		'## Lanes\n\n```mermaid\nflowchart LR\n  subgraph First\n    l1[Step]\n  end\n  subgraph Second\n    l2[Step]\n  end\n  l1 --> l2\n```\n',
 	],
 	[
 		'kanban',
-		'Доска',
-		'## Доска задач\n\n```mermaid\nkanban\n  Бэклог\n    k1[Задача]\n  В работе\n  Готово\n```\n',
+		'Board',
+		'## Task board\n\n```mermaid\nkanban\n  Backlog\n    k1[A task]\n  In progress\n  Done\n```\n',
 	],
 	[
 		'sequence',
-		'Обмен сообщениями',
-		'## Обмен сообщениями\n\n```mermaid\nsequenceDiagram\n  participant A as Клиент\n  participant B as Сервис\n  A ->> B: Запрос\n  B -->> A: Ответ\n```\n',
+		'Message exchange',
+		'## Message exchange\n\n```mermaid\nsequenceDiagram\n  participant A as Client\n  participant B as Service\n  A ->> B: Request\n  B -->> A: Reply\n```\n',
 	],
 	[
 		'gantt',
-		'План работ',
-		`## План работ\n\n\`\`\`mermaid\ngantt\n  title План\n  dateFormat YYYY-MM-DD\n  section Этап\n  Первая задача :a1, ${today}, 14d\n  Вторая задача :a2, after a1, 10d\n\`\`\`\n`,
+		'Work plan',
+		`## Work plan\n\n\`\`\`mermaid\ngantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section Stage\n  The first task :a1, ${today}, 14d\n  The second task :a2, after a1, 10d\n\`\`\`\n`,
 	],
 	[
 		'code',
-		'Блок кода',
-		'## Блок кода\n\n```sh\nnpm run check\n```\n',
+		'Code block',
+		'## Code block\n\n```sh\nnpm run check\n```\n',
 	],
 	[
 		'table',
-		'Таблица',
-		'## Таблица\n\n| Что | Почему |\n| --- | --- |\n| раз | два |\n| три | четыре |\n',
+		'Table',
+		'## Table\n\n| What | Why |\n| --- | --- |\n| one | two |\n| three | four |\n',
 	],
 	[
 		'sticky',
-		'Стикер',
-		// Без своего `## Заголовка`: имя стикеру даёт первая строка тела,
-		// и заголовок над ним был бы эхом той же строки.
+		'Sticky',
+		// Without a `## heading` of its own: a sticky's name is given by the first line
+		// of the body, and a heading above it would be an echo of the same line.
 		//
-		// Квадрат 240 × 240 пишется в файл числами, а не остаётся умолчанием
-		// кода: это размер, который человек видит и тянет за угол, и формат
-		// про него знать обязан. Высота — нижняя граница: текста больше —
-		// лист растёт вниз.
-		'> <!-- mm: kind=sticky color=mustard w=240 h=240 -->\n> Новый стикер\n',
+		// The 240 × 240 square is written to the file as numbers rather than left as a
+		// default of the code: this is a size the person sees and drags by a corner, and
+		// the format is obliged to know about it. The height is a lower bound — more
+		// text, and the sheet grows downwards.
+		'> <!-- mm: kind=sticky color=mustard w=240 h=240 -->\n> New sticky\n',
 	],
 	[
 		'journey',
-		'Путь пользователя',
-		'## Путь пользователя\n\n```mermaid\njourney\n  title Путь\n  section Знакомство\n    Пришёл: 3: Гость\n    Разобрался: 5: Гость\n```\n',
+		'User journey',
+		'## User journey\n\n```mermaid\njourney\n  title The journey\n  section First encounter\n    Arrived: 3: Newcomer\n    Got the hang of it: 5: Newcomer\n```\n',
 	],
 ]
 
 /**
- * Новый листок под курсором, сразу в правке.
+ * A new sheet under the cursor, straight into editing.
  *
- * Режима «выбрал инструмент и ткни» у нас нет и не будет — почему, написано
- * в шапке `rail.ts`. Клавише он и не нужен: листок рождается одним нажатием
- * там, где курсор, и второго щелчка не ждёт. Из того же следует и разница
- * с кнопкой рельса: у неё курсор над рельсом, а не над холстом, и листок
- * от неё встаёт в поток документа, как всякий новый блок.
+ * We have no "pick a tool and poke" mode and will not have one — why, is written
+ * in `rail.ts`'s header. A key does not need it: a sheet is born by one press where
+ * the cursor is, and waits for no second click. The difference from the rail's
+ * button follows from the same: there the cursor is over the rail rather than the
+ * canvas, and a sheet from it stands in the document's flow, like any new block.
  *
- * Серединой под курсор, а не углом: лист 240 × 240, и углом он уехал бы
- * вправо вниз мимо того места, на которое смотрят.
+ * By its middle under the cursor rather than by a corner: the sheet is 240 × 240,
+ * and by a corner it would go off down and right past the place being looked at.
  */
-/** Слова нового листка: они сразу в правке и выделены — их сразу и заменяют. */
-const STICKY_NEW = 'Новый стикер'
+/** The words of a new sheet: in editing and selected at once — replaced at once. */
+const STICKY_NEW = 'New sticky'
 
 function newSticky() {
 	const r = canvas.getBoundingClientRect()
 	const p = cursor ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 	const w = view.screenToWorld(p.x, p.y)
-	// На сетку, когда она включена: протяжка кладёт листок на сетку, и
-	// рождаться ему мимо неё незачем. Иначе — целые пиксели: дробь формат
-	// допускает, но в файле её читать человеку.
+	// Onto the grid when it is on: a drag puts a sheet on the grid, and there is
+	// no reason for it to be born off it. Otherwise — whole pixels: the format
+	// allows a fraction, but in the file a person has to read it.
 	const put = (v: number) => (snapGrid ? Math.round(v / GRID) * GRID : Math.round(v))
 	const d = STICKY_W.def
 	const at = `${put(w.x - d / 2)},${put(w.y - d / 2)}`
@@ -4224,28 +4225,28 @@ function newSticky() {
 }
 
 /**
- * Такой же лист рядом — по «плюсу» на кромке выделенного (раздел 9 разбора).
+ * A sheet like it alongside — by the "plus" on the selected one's edge (section 9).
  *
- * «Такой же» — это цвет, ширина и кегль исходного, а высота — та, которую
- * видно: обещан тот же размер, а вытянуть лист мог и текст. Высота идёт
- * в файл числом, и это не вывод из содержимого, а выбор размера: ровно так
- * же его выбирает клавиша `N`, когда пишет новому листку квадрат 240.
+ * "Like it" is the colour, the width and the size of the original, while the height
+ * is the one that is seen: the same size was promised, and the sheet could have been
+ * stretched by the text. The height goes into the file as a number, and that is not
+ * a conclusion from the contents but a choice of size: exactly as the `N` key makes it.
  *
- * Не переносится только тело: ни слова, ни метка `embed` — у нового листка
- * в теле не ссылка на документ, а слова, которые тут же и правят.
+ * Only the body is not carried over: neither the words nor the `embed` marker — a
+ * new sheet has in its body not a link to a document but words edited right away.
  *
- * Место не кладётся на сетку, даже когда она включена: оно отмерено от
- * кромки исходного ровным зазором, и округлять отмеренное значило бы
- * обещать зазор 24, а давать «как сядет». У листка по умолчанию округление
- * не сдвинуло бы ничего — и 240, и 24 кратны шагу сетки (шаг 8), — но
- * листку, которому ширину задали руками (`w=250`), сосед обязан встать
- * через те же 24, а не через то, что останется до ближайшей точки.
+ * The place is not put on the grid, even when it is on: it is measured from the
+ * original's edge by an even gap, and rounding what was measured would mean
+ * promising a gap of 24 and giving "wherever it lands". For a sheet with defaults
+ * rounding would shift nothing — both 240 and 24 are multiples of the grid's step
+ * (a step of 8) — but for a sheet whose width was set by hand (`w=250`) the
+ * neighbour must stand the same 24 away, not whatever is left to the nearest point.
  */
 function nextSheet(b: Block, side: string) {
 	const s: StickySide = side === 't' || side === 'b' || side === 'l' ? side : 'r'
 	const w = b.width ?? STICKY_W.def
 	const h = clampH(b.bounds.h)
-	// Кромка исходного — целыми: в файле лежат целые, и зазор обещан ровный.
+	// The original's edge in whole numbers: the file holds whole ones, the gap is even.
 	const from = { x: Math.round(b.bounds.x), y: Math.round(b.bounds.y), w, h: Math.round(b.bounds.h) }
 	const taken = doc.blocks.filter((o) => o !== b).map((o) => o.bounds)
 	const at = stickySpot(from, { w, h }, s, taken)
@@ -4253,16 +4254,16 @@ function nextSheet(b: Block, side: string) {
 }
 
 /**
- * Предпросмотр будущего соседа — пока курсор на «плюсе» (раздел 9 разбора).
+ * A preview of the future neighbour — while the cursor is on the "plus" (section 9).
  *
- * У них это не призрак и не полупрозрачная подсказка: на холсте появляется
- * лист в полную силу, той же заливки и того же размера, на своём будущем
- * месте, — и первое время его принимаешь за уже созданный. Смысл в том, что
- * место соседа считается не по прямой от кромки: занятое оно обходит шагами,
- * и без показа нажатие кладёт лист не туда, куда смотрят.
+ * For them it is neither a ghost nor a translucent hint: a sheet appears on the
+ * canvas at full strength, of the same fill and the same size, in its future place —
+ * and at first you take it for one already created. The point is that the
+ * neighbour's place is not computed in a straight line from the edge: it steps
+ * around what is occupied, and without the preview a press puts the sheet elsewhere.
  *
- * Место берётся той же `nextSheet`, которой его берёт и само создание:
- * двух правил тут быть не может.
+ * The place is taken by the same `nextSheet` that the creation itself takes it by:
+ * there cannot be two rules here.
  */
 function showNextSheet(side: string) {
 	const b = selected ? blockOf(selected) : null
@@ -4283,16 +4284,16 @@ function newStickyBeside(b: Block, side: string) {
 	if (made) startEdit(made, true)
 }
 
-/** Кнопка панели, под которой раскрывается её меню. */
+/** A panel button under which its menu unfolds. */
 const anchorOf = (id: string) => bar.querySelector(`[data-cmd="${id}"]`)!
 
-/** Строка меню из команды реестра: подпись, подсказка и состояние — оттуда. */
+/** A menu row from a registry command: the label, the hint and the state come thence. */
 function itemOf(id: string): MenuItem {
 	const c = cmds.get(id)!
 	return { kind: 'cmd', id, title: c.title, hint: c.keys ?? c.hint, on: c.on?.() }
 }
 
-/** Выбор одного из нескольких: значение дописывается к имени команды. */
+/** A choice of one out of several: the value is appended to the command's name. */
 function pickOf(id: string, title: string, value: string, options: [string, string][]): MenuItem {
 	return { kind: 'pick', id, title, value, options: options.map(([v, t]) => ({ value: v, title: t })) }
 }
@@ -4303,28 +4304,28 @@ const onPick = (p: MenuPick) => {
 }
 
 /**
- * Карты документа — в OPML, формат, который понимают XMind, FreeMind,
- * MindManager и Workflowy. Схемы, доски и Гант туда не идут: плана из них
- * не выходит, а выдумывать для них вложенность значило бы врать.
+ * The document's maps — into OPML, a format understood by XMind, FreeMind,
+ * MindManager and Workflowy. Diagrams, boards and the Gantt do not go there: no
+ * outline comes of them, and inventing a nesting for them would mean lying.
  */
 function exportOpml() {
 	const toOutline = (n: Node): Outline => ({ text: n.text, kids: n.children.map(toOutline) })
 	const roots: Outline[] = []
 	for (const b of doc.blocks) {
 		if (b.kind !== 'mindmap' || !b.root) continue
-		// Заголовок блока — корень его ветви: в плане с несколькими картами
-		// иначе не понять, где кончается одна и начинается другая.
+		// A block's heading is the root of its branch: in an outline with several maps
+		// there is otherwise no telling where one ends and another begins.
 		roots.push({ text: b.title, kids: b.root.children.map(toOutline) })
 	}
 	if (!roots.length) {
-		flash('В документе нет карт — OPML собирать не из чего')
+		flash('There are no maps in the document — nothing to build OPML from')
 		return
 	}
 	download(
 		new Blob([toOpml(doc.title, roots)], { type: 'text/xml;charset=utf-8' }),
 		`${docName()}.opml`
 	)
-	flash('OPML выгружен')
+	flash('OPML exported')
 }
 
 function setExportSkin(v: Choice<'exportSkin'>) {
@@ -4342,10 +4343,10 @@ function fileMenu() {
 			itemOf('svg'),
 			itemOf('copy-png'),
 			itemOf('opml'),
-			pickOf('skin-export', 'Шкура', exportSkin(), [
-				['as-is', 'как есть'],
-				['light', 'светлая'],
-				['dark', 'тёмная'],
+			pickOf('skin-export', 'Skin', exportSkin(), [
+				['as-is', 'as is'],
+				['light', 'light'],
+				['dark', 'dark'],
 			]),
 		],
 		onPick
@@ -4356,29 +4357,29 @@ function viewMenu() {
 	openMenu(
 		anchorOf('view'),
 		[
-			pickOf('skin', 'Шкура', view.skin, [
-				['dark', 'тёмная'],
-				['light', 'светлая'],
+			pickOf('skin', 'Skin', view.skin, [
+				['dark', 'dark'],
+				['light', 'light'],
 			]),
-			pickOf('theme', 'Оформление', view.theme, [
-				['card', 'карточки'],
-				['branch', 'ветки'],
-				['classic', 'классика'],
+			pickOf('theme', 'Styling', view.theme, [
+				['card', 'cards'],
+				['branch', 'branches'],
+				['classic', 'classic'],
 			]),
-			pickOf('grow', 'Дерево', view.opts.vertical ? 'v' : 'h', [
-				['h', 'вбок'],
-				['v', 'вниз'],
+			pickOf('grow', 'Tree', view.opts.vertical ? 'v' : 'h', [
+				['h', 'sideways'],
+				['v', 'downwards'],
 			]),
-			pickOf('lines', 'Связи', view.opts.lines, [
-				['curvy', 'кривые'],
-				['angular', 'ломаные'],
+			pickOf('lines', 'Edges', view.opts.lines, [
+				['curvy', 'curved'],
+				['angular', 'angular'],
 			]),
 			{ kind: 'rule' },
 			itemOf('sides'),
 			itemOf('mini'),
 			itemOf('grid'),
-			// Отклик есть только там, где есть вибромотор: на мыши строка
-			// обещала бы то, чего не будет.
+			// The response exists only where there is a vibration motor: on a mouse the row
+			// would promise what will not come.
 			...(coarse() ? [itemOf('haptics')] : []),
 			{ kind: 'rule' },
 			itemOf('fit'),
@@ -4390,12 +4391,12 @@ function viewMenu() {
 }
 
 /**
- * Меню документов под бутербродом.
+ * The documents menu under the hamburger.
  *
- * Сменить документ — самое частое, что делают с библиотекой, и ради этого
- * раньше приходилось раскрывать панель на четверть экрана. Здесь список сразу,
- * а панель осталась тем, чем и была: местом, где документы переименовывают,
- * раскладывают по проектам и удаляют.
+ * Changing the document is the most frequent thing done with the library, and for
+ * that one used to have to unfold a panel over a quarter of the screen. Here the
+ * list is at once, while the panel stayed what it was: the place where documents are
+ * renamed, laid out by project and deleted.
  */
 const DOCS_IN_MENU = 8
 
@@ -4408,10 +4409,10 @@ function docsMenu() {
 		title: d.title,
 		on: d.id === cur,
 	}))
-	// Длиннее восьми строк список перестаёт читаться глазом; остальное
-	// ищут в панели или в ⌘K, и строка об этом честно говорит, сколько там.
+	// Longer than eight rows the list stops being read by eye; the rest is looked
+	// for in the panel or in ⌘K, and the row honestly says how many are there.
 	if (recent.length > DOCS_IN_MENU) {
-		items.push({ kind: 'head', title: `и ещё ${recent.length - DOCS_IN_MENU} в панели` })
+		items.push({ kind: 'head', title: `and ${recent.length - DOCS_IN_MENU} more in the panel` })
 	}
 	items.push({ kind: 'rule' }, itemOf('new-doc'), itemOf('lib'))
 	openMenu(anchorOf('docs'), items, (p) => {
@@ -4421,248 +4422,248 @@ function docsMenu() {
 }
 
 cmds.add(
-	{ id: 'docs', title: 'Документы', alt: 'файлы библиотека бутерброд', fold: true, run: docsMenu },
+	{ id: 'docs', title: 'Documents', alt: 'files library hamburger', fold: true, run: docsMenu },
 	{
 		id: 'lib',
-		title: 'Панель документов',
+		title: 'The documents panel',
 		keys: '⌘B',
-		alt: 'библиотека проекты',
+		alt: 'library projects',
 		on: () => library.shown,
 		run: () => library.toggle(),
 	},
-	{ id: 'new-doc', title: 'Новый документ', alt: 'создать файл', run: () => library.newDoc() },
-	{ id: 'file', title: 'Файл', fold: true, run: fileMenu },
-	{ id: 'open', title: 'Открыть файл', alt: 'md opml freemind план импорт', run: () => void open() },
-	{ id: 'save', title: 'Сохранить', keys: '⌘S', run: () => void save() },
-	{ id: 'png', title: 'Выгрузить PNG', run: () => void exportImage('png') },
-	{ id: 'svg', title: 'Выгрузить SVG', run: () => void exportImage('svg') },
-	{ id: 'copy-png', title: 'Скопировать PNG', alt: 'буфер картинка', run: () => void copyImage() },
-	{ id: 'opml', title: 'Выгрузить OPML', alt: 'xmind freemind план', run: exportOpml },
-	{ id: 'skin-export:as-is', title: 'Выгружать как на экране', run: () => setExportSkin('as-is') },
-	{ id: 'skin-export:light', title: 'Выгружать в светлой шкуре', run: () => setExportSkin('light') },
-	{ id: 'skin-export:dark', title: 'Выгружать в тёмной шкуре', run: () => setExportSkin('dark') },
-	{ id: 'undo', title: 'Отменить', keys: '⌘Z', run: () => undo() },
-	{ id: 'redo', title: 'Вернуть', keys: '⌘⇧Z', run: () => redo() },
-	{ id: 'view', title: 'Вид', fold: true, run: viewMenu },
-	{ id: 'md', title: 'Код .md', keys: '⌘\\', alt: 'markdown исходник', run: () => setPane(!paneOpen) },
+	{ id: 'new-doc', title: 'New document', alt: 'create file', run: () => library.newDoc() },
+	{ id: 'file', title: 'File', fold: true, run: fileMenu },
+	{ id: 'open', title: 'Open a file', alt: 'md opml freemind outline import', run: () => void open() },
+	{ id: 'save', title: 'Save', keys: '⌘S', run: () => void save() },
+	{ id: 'png', title: 'Export PNG', run: () => void exportImage('png') },
+	{ id: 'svg', title: 'Export SVG', run: () => void exportImage('svg') },
+	{ id: 'copy-png', title: 'Copy PNG', alt: 'clipboard picture', run: () => void copyImage() },
+	{ id: 'opml', title: 'Export OPML', alt: 'xmind freemind outline', run: exportOpml },
+	{ id: 'skin-export:as-is', title: 'Export as on the screen', run: () => setExportSkin('as-is') },
+	{ id: 'skin-export:light', title: 'Export in the light skin', run: () => setExportSkin('light') },
+	{ id: 'skin-export:dark', title: 'Export in the dark skin', run: () => setExportSkin('dark') },
+	{ id: 'undo', title: 'Undo', keys: '⌘Z', run: () => undo() },
+	{ id: 'redo', title: 'Redo', keys: '⌘⇧Z', run: () => redo() },
+	{ id: 'view', title: 'View', fold: true, run: viewMenu },
+	{ id: 'md', title: '.md code', keys: '⌘\\', alt: 'markdown source', run: () => setPane(!paneOpen) },
 	{
 		id: 'cmdk',
-		title: 'Команды',
+		title: 'Commands',
 		keys: '⌘K',
-		alt: 'поиск палитра',
+		alt: 'search palette',
 		run: () => (cmdkOpen ? closeCmdk() : openCmdk()),
 	},
-	{ id: 'find', title: 'Найти на схеме', keys: '⌘F', alt: 'поиск искать', run: () => openFind(true) },
-	{ id: 'skin:dark', title: 'Шкура: тёмная', run: () => setSkin('dark') },
-	{ id: 'skin:light', title: 'Шкура: светлая', run: () => setSkin('light') },
-	{ id: 'theme:card', title: 'Оформление: карточки', run: () => setTheme('card') },
-	{ id: 'theme:branch', title: 'Оформление: ветки', run: () => setTheme('branch') },
-	{ id: 'theme:classic', title: 'Оформление: классическое', run: () => setTheme('classic') },
-	{ id: 'grow:h', title: 'Дерево вбок', run: () => setGrow('h') },
-	{ id: 'grow:v', title: 'Дерево вниз', run: () => setGrow('v') },
-	{ id: 'lines:curvy', title: 'Связи кривыми', run: () => setLines('curvy') },
-	{ id: 'lines:angular', title: 'Связи ломаными', run: () => setLines('angular') },
-	{ id: 'sides', title: 'Две стороны', on: () => view.opts.twoSided, run: toggleSides },
-	{ id: 'mini', title: 'Миникарта', on: () => view.miniMode !== 'off', run: toggleMinimap },
+	{ id: 'find', title: 'Find in the diagram', keys: '⌘F', alt: 'search find', run: () => openFind(true) },
+	{ id: 'skin:dark', title: 'Skin: dark', run: () => setSkin('dark') },
+	{ id: 'skin:light', title: 'Skin: light', run: () => setSkin('light') },
+	{ id: 'theme:card', title: 'Styling: cards', run: () => setTheme('card') },
+	{ id: 'theme:branch', title: 'Styling: branches', run: () => setTheme('branch') },
+	{ id: 'theme:classic', title: 'Styling: classic', run: () => setTheme('classic') },
+	{ id: 'grow:h', title: 'Tree sideways', run: () => setGrow('h') },
+	{ id: 'grow:v', title: 'Tree downwards', run: () => setGrow('v') },
+	{ id: 'lines:curvy', title: 'Edges curved', run: () => setLines('curvy') },
+	{ id: 'lines:angular', title: 'Edges angular', run: () => setLines('angular') },
+	{ id: 'sides', title: 'Two sides', on: () => view.opts.twoSided, run: toggleSides },
+	{ id: 'mini', title: 'Minimap', on: () => view.miniMode !== 'off', run: toggleMinimap },
 	{
 		id: 'grid',
-		title: 'Сетка',
-		hint: '⌥ — поставить свободно',
-		alt: 'привязка',
+		title: 'Grid',
+		hint: '⌥ — place freely',
+		alt: 'snapping',
 		on: () => snapGrid,
 		run: toggleGrid,
 	},
-	{ id: 'fit', title: 'Вписать всё', keys: 'F', run: () => view.zoomToFit() },
+	{ id: 'fit', title: 'Fit everything', keys: 'F', run: () => view.zoomToFit() },
 	{
 		id: 'present',
-		title: 'Презентация',
+		title: 'Presentation',
 		keys: 'P',
-		hint: 'Блоки документа как слайды; стрелки листают, Esc выходит',
-		alt: 'слайды показ доклад',
+		hint: 'Blocks of the document as slides; the arrows page, Esc leaves',
+		alt: 'slides presentation talk',
 		when: () => doc.blocks.length > 0,
 		run: startPresent,
 	},
 	{
 		id: 'haptics',
-		title: 'Отклик при прилипании',
+		title: 'Response on snapping',
 		on: hapticsOn,
 		run: () => prefs.setOn('haptics', !hapticsOn()),
 	},
 	{
 		id: 'link-block',
-		title: 'Скопировать ссылку на схему',
+		title: 'Copy a link to the diagram',
 		keys: '⌘L',
-		alt: 'anchor якорь',
+		alt: 'anchor link',
 		when: () => !!selected,
 		run: copyBlockLink,
 	},
-	// Первые настоящие `when`: в схеме сворачивать нечего, дерева там нет.
+	// The first real `when`s: in a diagram there is nothing to fold, no tree there.
 	{
 		id: 'fold',
-		title: 'Свернуть ветку',
+		title: 'Fold the branch',
 		keys: 'Space',
-		alt: 'развернуть раскрыть спрятать детей',
+		alt: 'unfold expand hide children',
 		on: () => !!selected?.collapsed,
 		when: () => !!selected?.children.length && blockOf(selected)?.kind === 'mindmap',
 		run: () => selected && toggleCollapse(selected),
 	},
 	{
 		id: 'fold-all',
-		title: 'Свернуть все ветки',
+		title: 'Fold all branches',
 		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
 		run: () => foldAll(true),
 	},
 	{
 		id: 'unfold-all',
-		title: 'Развернуть все ветки',
+		title: 'Unfold all branches',
 		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
 		run: () => foldAll(false),
 	},
 	{
 		id: 'fold-level',
-		title: 'Свернуть глубже выделенного',
+		title: 'Fold deeper than the selected',
 		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
 		run: foldToLevel,
 	},
 	{
 		id: 'focus',
-		title: 'Фокус на ветке',
+		title: 'Focus on the branch',
 		keys: '.',
-		hint: 'Свернуть всё постороннее по пути к корню и вписать ветку',
-		alt: 'сосредоточиться одна ветка',
+		hint: 'Fold everything aside on the way to the root and fit the branch',
+		alt: 'concentrate single branch',
 		when: () => !!selected && blockOf(selected)?.kind === 'mindmap',
 		run: focusBranch,
 	},
 	{
 		id: 'fold-siblings',
-		title: 'Свернуть сестринские ветки',
+		title: 'Fold the sister branches',
 		keys: '⇧Space',
 		when: () => !!selected?.parent && blockOf(selected)!.kind === 'mindmap',
 		run: foldSiblings,
 	},
 	{
 		id: 'edit-text',
-		title: 'Править текст',
+		title: 'Edit the text',
 		keys: 'F2',
-		alt: 'переименовать изменить',
+		alt: 'rename change',
 		when: () => !!selected,
 		run: () => selected && startEdit(selected, true),
 	},
 	{
 		id: 'duplicate',
-		title: 'Дублировать',
+		title: 'Duplicate',
 		keys: '⌘D',
-		alt: 'копия повторить',
+		alt: 'copy repeat',
 		when: () => !!selected,
 		run: () => selected && duplicate(selected),
 	},
-	// Удаляет и узлы, и связь: что выделено, то и уйдёт. Поэтому `when`
-	// спрашивает про оба выделения — у связи своей команды нет.
+	// It deletes both nodes and an edge: what is selected is what will go. So `when`
+	// asks about both selections — an edge has no command of its own.
 	{
 		id: 'delete',
-		title: 'Удалить',
+		title: 'Delete',
 		keys: '⌫',
-		alt: 'стереть убрать delete',
+		alt: 'erase remove delete',
 		when: () => !!selected || !!selectedEdge,
 		run: deleteSelection,
 	},
 	{
 		id: 'delete-keep',
-		title: 'Удалить, не разрывая цепочку',
+		title: 'Delete without breaking the chain',
 		keys: '⌘⌫',
-		hint: 'Соседи выделенного соединятся между собой',
-		alt: 'вырезать склеить',
+		hint: 'The neighbours of the selected will join up',
+		alt: 'cut splice',
 		when: () => !!selected,
 		run: () => selected && deleteKeepingLinks(selected),
 	},
 	{
 		id: 'select-all',
-		title: 'Выделить всю схему',
+		title: 'Select the whole diagram',
 		keys: '⌘A',
-		alt: 'все узлы целиком',
+		alt: 'all nodes whole',
 		run: () => {
 			const b = selected ? blockOf(selected) : doc.blocks[0]
 			if (b) selectMany(b.nodes.filter((n) => !n.dummy))
 		},
 	},
-	// Элементы рельса. Действие у первых пяти одно и то же — «следующий того же
-	// рода»; разные у них только имя и блок, в котором они есть. Имя тут и есть
-	// содержание: «добавить карточку» ищут в ⌘K именно так, а не «добавить узел».
+	// The rail's elements. The action of the first five is one and the same — "the
+	// next of the same kind"; only their name and the block they exist in differ. The
+	// name here is the content: "add a card" is how it is searched for in ⌘K.
 	{
 		id: 'add-child',
-		title: 'Добавить ребёнка',
+		title: 'Add a child',
 		keys: 'Tab',
 		when: () => addRole() === 'child',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'flow-next',
-		title: 'Добавить шаг',
+		title: 'Add a step',
 		keys: 'Tab',
 		when: () => addRole() === 'step',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'board-card',
-		title: 'Добавить карточку',
+		title: 'Add a card',
 		keys: 'Tab / Enter',
 		when: () => addRole() === 'card',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'gantt-task',
-		title: 'Добавить задачу',
+		title: 'Add a task',
 		keys: 'Tab / Enter',
 		when: () => addRole() === 'task',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'table-row',
-		title: 'Добавить строку',
+		title: 'Add a row',
 		keys: 'Tab / Enter',
 		when: () => addRole() === 'row',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'seq-actor',
-		title: 'Добавить участника',
+		title: 'Add a participant',
 		keys: 'Tab / Enter',
 		when: () => addRole() === 'actor',
 		run: () => selected && addElement(selected),
 	},
 	{
 		id: 'add-sibling',
-		title: 'Добавить соседа',
+		title: 'Add a sibling',
 		keys: 'Enter',
 		when: () => addRole() === 'child' && !!selected?.parent,
 		run: () => selected && addTreeNode(selected, 'sibling'),
 	},
 	{
 		id: 'root-child',
-		title: 'Добавить ветку от корня',
+		title: 'Add a branch from the root',
 		keys: 'Enter',
-		hint: 'У корня соседа быть не может, и Enter добавляет ему ребёнка',
+		hint: 'A root cannot have a sibling, and Enter adds it a child',
 		when: () => addRole() === 'child' && !selected?.parent,
 		run: () => selected && addTreeNode(selected, 'child'),
 	},
 	{
 		id: 'flow-branch',
-		title: 'Добавить ветку',
+		title: 'Add a branch',
 		keys: 'Enter',
-		hint: 'От тех же предшественников, что и у выделенного',
+		hint: 'From the same predecessors as the selected',
 		when: () => addRole() === 'step',
 		run: () => selected && addFlowNext(selected, 'parallel'),
 	},
 	{
 		id: 'add-parent',
-		title: 'Вставить узел над этим',
+		title: 'Insert a node above this one',
 		keys: '⌥Enter',
 		when: () => !!selected?.parent && blockOf(selected)!.kind === 'mindmap',
 		run: () => selected && addParent(selected),
 	},
 	{
 		id: 'add-more',
-		title: 'Куда ещё добавить',
+		title: 'Where else to add',
 		fold: true,
 		when: () => addRole() === 'child' && !!selected?.parent,
 		run: () => {
@@ -4670,31 +4671,31 @@ cmds.add(
 			if (at) openMenu(at, [itemOf('add-sibling'), itemOf('add-parent')], onPick)
 		},
 	},
-	// Форма узла цифрой: быстрее, чем целиться в сетку форм. Цифра та же, что
-	// по порядку в сетке, — иначе две записи об одном разошлись бы снова.
+	// A node's shape by a digit: faster than aiming at the grid of shapes. The digit
+	// is the same as the order in the grid — or two records of one thing diverge again.
 	...SHAPES.map((sh, i) => ({
 		id: `shape:${sh.id}`,
-		title: `Форма: ${sh.title.toLocaleLowerCase('ru')}`,
+		title: `Shape: ${sh.title.toLowerCase()}`,
 		keys: String(i + 1),
 		when: () => !!selected && blockOf(selected)?.kind === 'flow',
 		run: () => setShape(sh.id),
 	})),
-	{ id: 'fitsel', title: 'Вписать выделенное', keys: '⇧F', run: () => fitSelection() },
+	{ id: 'fitsel', title: 'Fit the selected', keys: '⇧F', run: () => fitSelection() },
 	{
 		id: 'new-sticky',
-		title: 'Листок под курсором',
+		title: 'A sheet under the cursor',
 		keys: 'N',
-		hint: 'Появляется там, где курсор, и сразу в правке',
-		alt: 'стикер заметка новый note',
+		hint: 'Appears where the cursor is, straight into editing',
+		alt: 'sticky note new',
 		run: newSticky,
 	},
 	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
 )
 
-/** Порядок кнопок панели; «|» — разделитель группы. */
+/** The order of the panel's buttons; "|" is a group separator. */
 const BAR = ['docs', '|', 'file', '|', 'undo', 'redo', '|', 'view', '|', 'md', 'cmdk']
 
-/** Кнопки панели со значком вместо подписи: подпись уходит в подсказку. */
+/** The panel's buttons with a mark instead of a label: the label goes into the hint. */
 const BAR_ICON: Record<string, string> = {
 	docs: '<svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg>',
 }
@@ -4706,7 +4707,7 @@ bar.innerHTML =
 		if (id === '|') return '<span class="sep"></span>'
 		const c = cmds.get(id)!
 		const icon = BAR_ICON[c.id]
-		// У значка подсказка обязана назвать кнопку: подписи у неё нет.
+		// For a mark the hint is obliged to name the button: it has no label.
 		const tip = icon ? [c.title, c.keys].filter(Boolean).join(' ') : (c.hint ?? c.keys)
 		const label = escapeHtml(c.title) + (c.fold ? ' <span class="caret">▾</span>' : '')
 		return `<button data-cmd="${c.id}"${icon ? ' class="icon"' : ''}${tip ? ` title="${escapeHtml(tip)}"` : ''}>${icon ?? label}</button>`
@@ -4714,8 +4715,8 @@ bar.innerHTML =
 host.appendChild(bar)
 
 /**
- * Нажатое состояние тумблеров видно глазом: кнопка, которая что-то включает
- * и ничем об этом не сообщает, заставляет проверять догадку делом.
+ * The pressed state of the toggles is visible to the eye: a button that switches
+ * something on and says nothing about it makes one check the guess by deed.
  */
 function syncBar() {
 	for (const el of bar.querySelectorAll<HTMLButtonElement>('[data-cmd]')) {
@@ -4726,9 +4727,9 @@ function syncBar() {
 syncBar()
 
 /*
- * Рельс зовёт команды по имени, а имена эти лежат в двух файлах. Опечатка
- * должна падать на запуске, а не в тот момент, когда впервые выделили задачу
- * Ганта и на месте кнопки оказалась пустота.
+ * The rail calls commands by name, and those names lie in two files. A typo must
+ * fall at startup rather than at the moment a Gantt task is selected for the first
+ * time and emptiness turns out to be in the button's place.
  */
 for (const s of [
 	{ kind: 'mindmap', hasParent: true },
@@ -4739,7 +4740,7 @@ for (const s of [
 	{ kind: 'sequence', hasParent: false },
 ] satisfies RailSel[]) {
 	for (const id of railSlots(s)) {
-		if (id !== '|' && !cmds.get(id)) throw new Error(`рельс зовёт неизвестную команду ${id}`)
+		if (id !== '|' && !cmds.get(id)) throw new Error(`the rail calls an unknown command ${id}`)
 	}
 }
 paintRail(true)
@@ -4751,49 +4752,49 @@ bar.addEventListener('click', (e) => {
 	syncBar()
 })
 
-// Нажатие по сводке раскрывает замечания: иначе их число ни о чём
-// не говорит, а искать непонятую строку в файле глазами — работа.
+// A press on the summary unfolds the warnings: otherwise their number says
+// nothing, and looking for the misunderstood line in the file by eye is work.
 bar.addEventListener('click', (e) => {
 	const stat = (e.target as HTMLElement).closest('#stat')
 	if (!stat || !doc.warnings.length) return
-	openMenu(stat, [{ kind: 'head', title: 'Разбор не понял' }, ...doc.warnings.map((w, i) => ({ kind: 'cmd' as const, id: `w${i}`, title: w }))], () => {})
+	openMenu(stat, [{ kind: 'head', title: 'The parse did not understand' }, ...doc.warnings.map((w, i) => ({ kind: 'cmd' as const, id: `w${i}`, title: w }))], () => {})
 })
 
 const hint = document.createElement('div')
 hint.className = 'hint'
 hint.innerHTML = `
-  <b>Карта:</b> <kbd>Tab</kbd> ребёнок · <kbd>Enter</kbd> сосед · <kbd>Space</kbd> свернуть ·
-  в меню «Вид» — направление дерева и форма связей<br>
-  <b>Схема:</b> <kbd>Tab</kbd> шаг · <kbd>1</kbd>–<kbd>7</kbd> форма · тянуть за кружок — связь ·
-  <kbd>⌥</kbd> — расстояния, <kbd>⌥</kbd>+стрелки — сдвиг, <kbd>⌥⇧</kbd> — на шаг сетки<br>
-  <b>Доска:</b> тянуть карточку между колонками<br>
-  <b>Гант:</b> тянуть полосу — даты, правый край — длительность<br>
-  <b>Sequence:</b> тянуть сообщение вверх-вниз — порядок<br>
-  <b>Выделение:</b> <kbd>⇧</kbd>+клик — добавить · <kbd>⇧</kbd>+тянуть фон — рамка ·
-  <kbd>⌘A</kbd> — всё<br>
-  <b>Общее:</b> правый клик — меню · клик по заголовку схемы — меню блока ·
-  двойной клик — правка ·
-  <kbd>⇧Enter</kbd> перенос строки ·
-  <kbd>Tab</kbd> добавить · <kbd>⌫</kbd> удалить ·
-  <kbd>N</kbd> листок под курсором ·
-  <kbd>F</kbd> вписать · <kbd>⌘</kbd>+колесо — зум`
+  <b>Map:</b> <kbd>Tab</kbd> child · <kbd>Enter</kbd> sibling · <kbd>Space</kbd> fold ·
+  in the “View” menu — the tree’s direction and the edges’ shape<br>
+  <b>Diagram:</b> <kbd>Tab</kbd> step · <kbd>1</kbd>–<kbd>7</kbd> shape · drag the circle — an edge ·
+  <kbd>⌥</kbd> — distances, <kbd>⌥</kbd>+arrows — a shift, <kbd>⌥⇧</kbd> — by a grid step<br>
+  <b>Board:</b> drag a card between the columns<br>
+  <b>Gantt:</b> drag a bar — the dates, the right edge — the duration<br>
+  <b>Sequence:</b> drag a message up and down — the order<br>
+  <b>Selection:</b> <kbd>⇧</kbd>+click — add · <kbd>⇧</kbd>+drag the background — a frame ·
+  <kbd>⌘A</kbd> — everything<br>
+  <b>Common:</b> right click — the menu · a click on a diagram’s heading — its menu ·
+  double click — editing ·
+  <kbd>⇧Enter</kbd> a line break ·
+  <kbd>Tab</kbd> add · <kbd>⌫</kbd> delete ·
+  <kbd>N</kbd> a sheet under the cursor ·
+  <kbd>F</kbd> fit · <kbd>⌘</kbd>+wheel — zoom`
 host.appendChild(hint)
 
-// Пальцу те же подсказки бесполезны: клавиш у него нет. Показывается ровно
-// одна из двух — какая, решает CSS по тому, чем работают.
+// For a finger the same hints are useless: it has no keys. Exactly one of the two
+// is shown — which, is decided by CSS by what one works with.
 const touchHint = document.createElement('div')
 touchHint.className = 'hint touch'
 touchHint.innerHTML = `
-  <b>Холст:</b> палец — панорама · два пальца — масштаб<br>
-  <b>Узел:</b> тап — выбрать · двойной тап — правка ·
-  долгое нажатие — добавить к выделению<br>
-  <b>Фон:</b> долгое нажатие и тяга — рамка выделения<br>
-  <b>Связь:</b> тянуть за кружок выбранного узла · двойной тап по связи — подпись<br>
-  <b>Остальное:</b> в панели над выбранным узлом · тап по подсказке — скрыть`
+  <b>Canvas:</b> a finger — the pan · two fingers — the scale<br>
+  <b>Node:</b> a tap — select · a double tap — editing ·
+  a long press — add to the selection<br>
+  <b>Background:</b> a long press and a drag — the selection frame<br>
+  <b>Edge:</b> drag the circle of the selected node · a double tap on it — the label<br>
+  <b>The rest:</b> in the panel over the selected node · a tap on the hint — hide`
 host.appendChild(touchHint)
 
-// На телефоне подсказка занимает шестую часть экрана, и прочитать её хватает
-// одного раза. Тап убирает её насовсем — решение переживает перезагрузку.
+// On a phone the hint takes a sixth of the screen, and reading it once is enough.
+// A tap removes it for good — the decision survives a reload.
 if (!prefs.on('hint')) touchHint.remove()
 touchHint.addEventListener('click', () => {
 	touchHint.remove()
@@ -4804,24 +4805,24 @@ let flashTimer = 0
 
 function flash(text: string) {
 	const stat = document.getElementById('stat')
-	// Сводка появляется вместе с верхней панелью, а сообщить что-то могут
-	// и раньше: библиотека пишет пример в хранилище до того, как есть куда
-	// это показать. Тогда сообщение теряется — но не роняет запуск.
+	// The summary appears together with the top panel, while something can be
+	// reported earlier: the library writes the example into storage before there is
+	// anywhere to show it. Then the message is lost — but does not drop the startup.
 	if (!stat) return
 	stat.textContent = text
-	// Прежний таймер снимается: иначе второе сообщение подряд гасло бы
-	// по остатку от первого, то есть мелькнуло бы и пропало.
+	// The previous timer is cleared: otherwise a second message in a row would be
+	// damped by the remainder of the first, that is flash and vanish.
 	clearTimeout(flashTimer)
 	flashTimer = window.setTimeout(updateStats, 1600)
 }
 
 /*
- * Переполненную квоту хранилище переживает молча — но человеку сказать надо:
- * иначе он правит документ, который уже не сохраняется. Сначала спрашиваем,
- * как прошёл запуск (на первом запуске в хранилище пишется пример, и сводки
- * тогда ещё нет), потом подписываемся на дальнейшие срывы.
+ * A full quota the storage survives silently — but the person has to be told:
+ * otherwise they edit a document that is no longer being saved. First we ask how
+ * the startup went (on the first launch the example is written into storage, and
+ * there is no summary yet), then we subscribe to further failures.
  */
-const NO_ROOM = 'Не сохраняется: в браузере нет места'
+const NO_ROOM = 'Not saving: there is no room in the browser'
 if (!store.live) flash(NO_ROOM)
 store.onStuck = () => flash(NO_ROOM)
 
@@ -4830,38 +4831,35 @@ function updateStats() {
 	const edges = doc.blocks.reduce((a, b) => a + b.edges.length, 0)
 	const stat = document.getElementById('stat')
 	if (!stat) return
-	stat.textContent = `${doc.blocks.length} схем · ${nodes} узлов · ${edges} связей`
-	// Замечания разбора живут там же, где счётчики: это та же сводка про
-	// документ. Громче нельзя — они не ошибки, а тише некуда: сейчас
-	// непонятая метка пропадает совсем.
+	stat.textContent = `${doc.blocks.length} ${plural(doc.blocks.length, 'diagram', 'diagrams')} · ${nodes} ${plural(nodes, 'node', 'nodes')} · ${edges} ${plural(edges, 'edge', 'edges')}`
+	// The parse's warnings live where the counters do: this is the same summary about
+	// the document. Louder is not allowed — they are not errors, and quieter is
+	// impossible: as it is, a misunderstood marker vanishes completely.
 	const n = doc.warnings.length
 	stat.classList.toggle('warn', n > 0)
-	if (n) stat.textContent += ` · ${n} ${plural(n, 'замечание', 'замечания', 'замечаний')}`
+	if (n) stat.textContent += ` · ${n} ${plural(n, 'warning', 'warnings')}`
 }
 
-/** Русский счёт: 1 замечание, 2 замечания, 5 замечаний. */
-function plural(n: number, one: string, few: string, many: string): string {
-	const a = Math.abs(n) % 100
-	if (a > 10 && a < 20) return many
-	const b = a % 10
-	return b === 1 ? one : b >= 2 && b <= 4 ? few : many
+/** English count: 1 warning, 2 warnings. */
+function plural(n: number, one: string, many: string): string {
+	return Math.abs(n) === 1 ? one : many
 }
 
-// ───────────────────────────── панель markdown ───────────────────────────────
+// ───────────────────────────── the markdown panel ────────────────────────────
 
 /**
- * Редактор исходника рядом с холстом. Связь двусторонняя: правка текста
- * перерисовывает схему, правка схемы переписывает текст.
+ * The source editor beside the canvas. The tie is two-way: editing the text
+ * redraws the diagram, editing the diagram rewrites the text.
  *
- * Без петли это работает за счёт двух вещей: текст из документа не пишется,
- * пока поле в фокусе (иначе курсор прыгал бы на каждом символе), а разбор
- * отложен — он идёт не на каждую букву, а когда печатать перестали.
+ * Without a loop this works thanks to two things: the text from the document is
+ * not written while the field has focus (otherwise the caret would jump on every
+ * deferred — it goes not on every letter but when typing has stopped.
  */
 const pane = document.createElement('aside')
 pane.className = 'mdpane'
 pane.innerHTML = `
   <div class="mdpane-grip"></div>
-  <div class="mdpane-head"><span>markdown</span><button data-a="close" title="Скрыть">✕</button></div>
+  <div class="mdpane-head"><span>markdown</span><button data-a="close" title="Hide">✕</button></div>
   <textarea spellcheck="false"></textarea>`
 host.appendChild(pane)
 
@@ -4872,8 +4870,8 @@ let applyTimer = 0
 
 function setPane(open: boolean) {
 	paneOpen = open
-	// На телефоне редактор занимает экран целиком: полоса в треть ширины
-	// бесполезна и для текста, и для оставшегося холста.
+	// On a phone the editor takes the whole screen: a strip a third of the width is
+	// useless both for the text and for the canvas that is left.
 	host.style.setProperty('--pane', open ? `${Math.min(paneWidth, window.innerWidth)}px` : '0px')
 	pane.classList.toggle('on', open)
 	if (open) syncTextFromDoc(true)
@@ -4887,8 +4885,8 @@ function syncTextFromDoc(force = false) {
 }
 
 function applyFromText() {
-	// Камеру не трогаем и холст не стираем: человек печатает и смотрит
-	// на то же место, узлы должны доехать, а не моргнуть.
+	// We do not touch the camera and do not wipe the canvas: a person types and
+	// looks at the same place, the nodes must travel rather than blink.
 	const keepUid = selected?.uid ?? null
 	applyDoc(parseDoc(ta.value), { animate: true, keepUid })
 }
@@ -4902,7 +4900,7 @@ ta.addEventListener('input', () => {
 })
 
 ta.addEventListener('keydown', (e) => {
-	// Tab внутри редактора — это отступ, а не переход по фокусу.
+	// Tab inside the editor is an indent rather than a move of the focus.
 	if (e.key !== 'Tab') return
 	e.preventDefault()
 	const { selectionStart: a, selectionEnd: b } = ta
@@ -4912,7 +4910,7 @@ ta.addEventListener('keydown', (e) => {
 
 pane.querySelector('[data-a="close"]')!.addEventListener('click', () => setPane(false))
 
-// ручка ширины
+// the width handle
 const grip = pane.querySelector('.mdpane-grip') as HTMLElement
 grip.addEventListener('pointerdown', (e) => {
 	grip.setPointerCapture(e.pointerId)
@@ -4924,7 +4922,7 @@ grip.addEventListener('pointerdown', (e) => {
 		try {
 			grip.releasePointerCapture(ev.pointerId)
 		} catch {
-			/* захвата не было */
+			/* there was no capture */
 		}
 		grip.removeEventListener('pointermove', move)
 		grip.removeEventListener('pointerup', up)
@@ -4933,35 +4931,35 @@ grip.addEventListener('pointerdown', (e) => {
 	grip.addEventListener('pointerup', up)
 })
 
-// ───────────────────────────── старт ─────────────────────────────────────────
+// ───────────────────────────── startup ───────────────────────────────────────
 
 view.opts.vertical = prefs.get('grow') === 'v'
 view.opts.lines = prefs.get('lines')
 view.setSkin(prefs.get('skin'))
 view.setTheme(prefs.get('theme'))
 view.setMinimap(prefs.get('minimap'))
-// Первый документ встаёт на холст в обход `applyDoc`: камера при старте
-// вписывает иначе, чем при открытии файла, и писать в хранилище то, что
-// из него только что прочитали, незачем. Вложения разрешаются здесь же —
-// без этого стикер со ссылкой на другой документ показывал бы
-// «нет в библиотеке» до первой правки.
+// The first document stands on the canvas bypassing `applyDoc`: at startup the
+// camera fits differently than on opening a file, and there is no reason to write
+// into storage what has just been read from it. The embeds are resolved here too —
+// without this a sticky with a link to another document would show "no such
+// document in the library" until the first edit.
 resolveEmbeds(doc)
 view.setDoc(doc)
-// На телефоне «вписать всё» ужимает девять схем до нечитаемого размера.
-// Там открываемся на первой — остальные в двух движениях пальца.
+// On a phone "fit everything" squeezes nine diagrams to an unreadable size.
+// There we open on the first — the rest are two movements of a finger away.
 view.zoomToFit(window.innerWidth <= 760 ? 20 : 64, window.innerWidth <= 760 ? doc.blocks[0]?.bounds : null)
 updateStats()
 window.addEventListener('resize', () => {
-	// Экранная клавиатура на телефоне приходит тем же resize. Вписывать по
-	// нему всю схему значит увезти камеру от текста, который в этот момент
-	// правят, — ровно в тот миг, когда на него смотрят.
+	// The on-screen keyboard on a phone comes as the same resize. To fit the whole
+	// diagram by it means carrying the camera away from the text being edited at
+	// that very moment — exactly when it is being looked at.
 	if (!editing) view.zoomToFit()
 })
 
 /**
- * Клавиатура занимает нижнюю половину экрана и накрывает то, что правят.
- * Видимую часть окна браузер отдаёт в visualViewport — по ней и сдвигаем
- * камеру, чтобы узел остался над клавиатурой.
+ * The keyboard takes the lower half of the screen and covers what is being edited.
+ * The visible part of the window the browser gives in visualViewport — by it we
+ * shift the camera so the node stays above the keyboard.
  */
 window.visualViewport?.addEventListener('resize', () => {
 	const vv = window.visualViewport!
