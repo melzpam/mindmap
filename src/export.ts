@@ -291,19 +291,85 @@ export async function inlineImages(svg: string): Promise<string> {
 	return out
 }
 
-export function toPng(svg: string, scale = 2): Promise<Blob> {
+/*
+ * Предел канваса — не наша выдумка и не наш замер.
+ *
+ * У браузеров есть потолок размера канваса, и ведут они себя за ним тихо:
+ * не ошибка, а пустая картинка. Числа ниже — безопасный запасной вариант
+ * из `browserCanvasMaxSize.ts` у tldraw: сторона не больше 8192, площадь
+ * не больше 4096² (docs/tldraw-canvas.md, раздел 3). У них к этому есть
+ * таблица замеров по браузерам; у нас её нет, и выдумывать свою мы не стали —
+ * вместо таблицы спрашиваем сам браузер, см. `usable`.
+ *
+ * Зачем вообще: наш холст на демо-документе давал PNG 10736 × 17016, это
+ * 182,7 мегапикселя — втрое выше потолка лучших браузеров и в одиннадцать
+ * раз выше того, что держит iOS. Там выгрузка молча отдавала пустоту.
+ */
+export const CANVAS_SAFE = { side: 8192, area: 4096 * 4096 }
+
+/**
+ * Во сколько раз PNG подробнее холста. Вдвое — чтобы картинка оставалась
+ * резкой на экране с удвоенной плотностью, куда её чаще всего и вставляют.
+ */
+export const PNG_SCALE = 2
+
+/**
+ * Масштаб, который влезет в предел: запрошенный, но не больше того, при
+ * котором канвас выходит за сторону или за площадь.
+ */
+export function fitScale(w: number, h: number, want: number, limit = CANVAS_SAFE): number {
+	const bySide = Math.min(limit.side / w, limit.side / h)
+	const byArea = Math.sqrt(limit.area / (w * h))
+	return Math.min(want, bySide, byArea)
+}
+
+/**
+ * Лестница масштабов: что пробовать и в каком порядке.
+ *
+ * Три ступени, и каждая значит своё: «как просили» (вдвое — так PNG выходит
+ * резким на любом экране), «один к одному» — столько пикселей, сколько в самом
+ * SVG, и «то, что держит любой браузер» — предел из `CANVAS_SAFE`. Спускаться
+ * сразу на нижнюю было бы проще, но нечестно: Chromium наш 182-мегапиксельный
+ * канвас принимает, и портить ему картинку ради чужого потолка не за что.
+ */
+export function pngLadder(w: number, h: number, want: number, limit = CANVAS_SAFE): number[] {
+	const out: number[] = []
+	for (const s of [want, 1, fitScale(w, h, want, limit)]) {
+		if (s > 0 && (!out.length || s < out[out.length - 1]! - 1e-9)) out.push(s)
+	}
+	return out
+}
+
+/**
+ * Канвас заказанного размера, если браузер его правда даёт.
+ *
+ * Проверяется делом, а не таблицей: красим последний пиксель и читаем его
+ * обратно. Канвас за потолком вернёт прозрачный — значит, рисовать на нём
+ * нечего. Пробный канвас он же и рабочий: второй такой стоил бы ещё одной
+ * сотни мегабайт.
+ */
+function usable(c: HTMLCanvasElement, ctx: CanvasRenderingContext2D): boolean {
+	const x = c.width - 1
+	const y = c.height - 1
+	try {
+		ctx.fillStyle = '#ffffff'
+		ctx.fillRect(x, y, 1, 1)
+		const ok = ctx.getImageData(x, y, 1, 1).data[3] === 255
+		ctx.clearRect(0, 0, c.width, c.height)
+		return ok
+	} catch {
+		return false
+	}
+}
+
+/** Собранный SVG, прочитанный браузером как картинка. */
+function loadSvg(svg: string): Promise<HTMLImageElement> {
 	return new Promise((resolve, reject) => {
 		const img = new Image()
 		const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
 		img.onload = () => {
-			const c = document.createElement('canvas')
-			c.width = Math.max(1, Math.round(img.width * scale))
-			c.height = Math.max(1, Math.round(img.height * scale))
-			const ctx = c.getContext('2d')!
-			ctx.scale(scale, scale)
-			ctx.drawImage(img, 0, 0)
 			URL.revokeObjectURL(url)
-			c.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('канвас не отдал картинку'))), 'image/png')
+			resolve(img)
 		}
 		img.onerror = () => {
 			URL.revokeObjectURL(url)
@@ -311,4 +377,27 @@ export function toPng(svg: string, scale = 2): Promise<Blob> {
 		}
 		img.src = url
 	})
+}
+
+/**
+ * PNG с холста. Возвращается вместе с масштабом, которым получился: он не
+ * всегда тот, что просили, и человеку об этом стоит сказать — картинка в 0,6×
+ * это не то же самое, что в 2×.
+ */
+export async function toPng(svg: string, want = PNG_SCALE): Promise<{ blob: Blob; scale: number }> {
+	const img = await loadSvg(svg)
+	for (const scale of pngLadder(img.width, img.height, want)) {
+		const c = document.createElement('canvas')
+		// Вниз, а не к ближайшему: округление вверх вернуло бы за предел
+		// ровно на той ступени, которую под него и считали.
+		c.width = Math.max(1, Math.floor(img.width * scale))
+		c.height = Math.max(1, Math.floor(img.height * scale))
+		const ctx = c.getContext('2d')
+		if (!ctx || !usable(c, ctx)) continue
+		ctx.scale(scale, scale)
+		ctx.drawImage(img, 0, 0)
+		const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/png'))
+		if (blob) return { blob, scale }
+	}
+	throw new Error('канвас не отдал картинку')
 }

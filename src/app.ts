@@ -5,7 +5,7 @@ import { cmds, rank, type Rankable } from './cmd.ts'
 import { openMenu, place as placeBox, type MenuItem, type MenuPick } from './menu.ts'
 import { panelSlots, type Sel } from './panel.ts'
 import { addKind, railSlots, type RailSel } from './rail.ts'
-import { buildSvg, inlineImages, toPng } from './export.ts'
+import { buildSvg, inlineImages, PNG_SCALE, toPng } from './export.ts'
 import { outlineToMarkdown, parseOutline, toOpml, type Outline } from './outline.ts'
 import {
 	DOUBLE_TAP_MS,
@@ -3610,12 +3610,18 @@ async function exportImage(kind: 'svg' | 'png') {
 		return
 	}
 	try {
-		download(await toPng(await inlineImages(svg)), `${docName()}.png`)
-		flash('PNG выгружен')
+		const { blob, scale } = await toPng(await inlineImages(svg))
+		download(blob, `${docName()}.png`)
+		// Масштаб назван только когда он не тот, что просили: PNG в 0,6×
+		// это не то же самое, что в 2×, и человек вправе знать, почему.
+		flash(scale < PNG_SCALE ? `PNG выгружен в ${times(scale)}× — больше канваса браузер не даёт` : 'PNG выгружен')
 	} catch {
 		flash('PNG не собрался — выгрузите SVG')
 	}
 }
+
+/** Масштаб словами человека: 0,61 вместо 0.6060865. */
+const times = (s: number) => s.toFixed(2).replace(/\.?0+$/, '').replace('.', ',')
 
 /**
  * PNG в буфер обмена. Картинку чаще вставляют в переписку или в документ,
@@ -3623,9 +3629,9 @@ async function exportImage(kind: 'svg' | 'png') {
  */
 async function copyImage() {
 	try {
-		const blob = await toPng(await inlineImages(buildExportSvg()))
+		const { blob, scale } = await toPng(await inlineImages(buildExportSvg()))
 		await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-		flash('PNG скопирован')
+		flash(scale < PNG_SCALE ? `PNG скопирован в ${times(scale)}× — больше канваса браузер не даёт` : 'PNG скопирован')
 	} catch {
 		// Браузер отдаёт буфер только по действию человека и только на https;
 		// промолчать тут значило бы оставить человека гадать.
