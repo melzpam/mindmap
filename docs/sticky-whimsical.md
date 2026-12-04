@@ -259,7 +259,9 @@ all stood on it at once.
 ## 8. The size: the corners only, free proportions, a floor of 48 — **done**
 
 - The size is changed by **the four corner handles only**. The dots at the middles
-  of the sides are not a resize, they are the "+" out of section 9.
+  of the sides are not a resize, they are the "+" out of section 9. (The measurement
+  stays as it is; at ours an edge is pulled too — that is our deliberate departure
+  from it, step 11 of the plan.)
 - The proportions **are not fixed**: I pulled a corner by `+100, +40` and got
   336 × 276. The squareness of a sticky is only a default value.
 - The opposite corner stays in place.
@@ -915,8 +917,9 @@ The size of a sheet was changed only by the buttons of the panel, in steps of 48
 width, and the height was a consequence of the text. There were no corners to pull at
 all — for all that at theirs it is the main way (section 8).
 
-The rule is taken out into `sizeByCorner`
-([layout/sticky.ts](../src/layout/sticky.ts)) and wholly repeats the measurements: one
+The rule is taken out into `sizeByGrip`
+([layout/sticky.ts](../src/layout/sticky.ts); at this step it was called `sizeByCorner`
+— the edges appeared in step 11) and wholly repeats the measurements: one
 corner is pulled, the opposite one stands, the proportions are free, the floor is
 48 × 48, and the ceilings are the same ones the format limits `w=` and `h=` with (720,
 1600, at an embedded document 400). What is rounded is **the side** rather than the
@@ -978,8 +981,201 @@ flashing a sheet an instant before the real one. The difference from theirs is o
 it is deliberate: the showing has no shadow. A shadow at a sheet means "it lies on top",
 and this one lies nowhere yet — and that is the only thing it differs from a real one by.
 
-With this the plan ends: ten steps — eight original ones and two added by sections 8
-and 9.
+With this ends the plan the approach began with: ten steps — eight original ones and
+two added by sections 8 and 9. The eleventh and the twelfth were added by the work on
+the live canvas.
+
+### Step 11. Five remarks off the live canvas — **done**
+
+The ten steps above measured somebody else's board and repeated it. The eleventh came
+from another side: the stickies were tried in use, and five things came out. Three of
+them are our mistakes, two are things left undone, and one of those two diverges from
+section 8 deliberately.
+
+**A sheet stayed pale after a drag.** The class `dragging` (an opacity of 0.35) was
+taken off in five places out of six: the branch of the gesture that ended in a `return`
+earlier carried it away with itself. Taking it off in six places is not allowed — a
+seventh place will appear tomorrow; so exactly one element is marked now, `markDragging`
+itself takes the mark off the former one, and `endDrag` and `cancelDrag` call it with a
+`null`. Measured by a screenshot: an opacity of 0.34 across all three channels — that
+was the pale sheet the person saw.
+
+**The type in every sticky jumped while one was dragged.** The type fitted automatically
+lived only in the DOM, and `syncDom` wiped it during the gesture: `relayout(animate,
+remeasure=false)` skips the measurement, and there was nothing left to set the `--sfs`
+to. The numbers: every sticky fell from 27 to 13 for the time of the pull and came back
+to 27 after. Now the fitted type is remembered by `view.fitted`, and a frame with no
+measurement takes it from there. Measured again: 27 before the gesture, 27 during, 27
+after.
+
+**The text in a sheet stopped being two lines.** To blame were two painters of one and
+the same thing: the exit from an edit was painted by `renderInline` and `syncDom` by
+`stickyBody`, and the guard `data-src` did not let the second rewrite somebody else's
+work. The painter is one now, `drawText`, and the exit from an edit calls that same one.
+Checked: `A test of Humpty
+sat on a wall` stays two lines in the file, and on the
+canvas, and after a second sticky has appeared.
+
+**The size by an edge is a divergence from section 8, and a deliberate one.** At theirs
+the edges are not pulled, the corners only; that is a measurement, it stays in force, and
+we are not rewriting it. But changing one side without touching the other is a thing the
+hands reach for, and it is worth it. `sizeByCorner` became `sizeByGrip`: an `r`, an `l`,
+a `t` and a `b` next to the four corners, the same arithmetic, the same floor and
+ceiling. The axis the grip does not touch is not counted at all — otherwise a move of the
+mouse across the pull would correct it too. Measured on the live canvas (a sheet of
+240 × 240 at `at=700,0`, a zoom of 2):
+
+| what was done | what came out |
+|---|---|
+| the right edge by `+96`, the mouse taken off by `+40` down | `w=336`, `h=240` — the height did not stir, the left brim is at 700 |
+| the top edge by `−48`, the mouse taken off by `+30` sideways | `h=288`, `at.y=-48` — the lower brim stands, the width is the same 336 |
+| the handles on a selected sheet | eight: `t r b l` and `tl tr br bl` |
+
+The bar of an edge goes along the whole side and flows around the "+" at its middle: the
+"+" is painted after the bars and overlaps them, so one button does not take the other
+away. Two tests in `sticky.test.ts` — an edge leads one side, and an edge has the same
+floor and ceiling a corner has. The tests became 416.
+
+**An edit by one click.** It was: a click selects, a double one edits. A click on a node
+in which a word has to be corrected did nothing, while about the second click one has to
+know. Now a press that has driven nowhere means "I am editing this text", and the caret
+stands where one poked (`document.caretRangeFromPoint`). It can be told from a drag
+exactly: a drag begins only past the threshold of a pull. Three cases do not open an
+edit: a press with <kbd>⇧</kbd> or <kbd>⌘</kbd> (a selection is gathered), a click on one
+of several selected (about the selection too) and a finger — there an edit costs a
+keyboard slid out, and it is still opened by a double tap. The snapshot of the history
+moved out of `startEdit` into `endEdit`: otherwise every click on a text would put into
+the history a step in which nothing changed. Measured: a click — a `contenteditable` and
+the caret on the first character; a pull of 120 × 96 — the sticky moved by 120 × 95 and
+the edit did not open; two selected — a click on one did not open an edit, the selection
+stayed a pair; a tap of a finger — selected and did not open, a double tap — opened.
+
+**A sticky off the rail stands where one pressed.** It was: the button of the rail puts a
+sheet into the flow of the document, that is, at the end of the map, and the camera
+drives off to show it. A press on the rail is not a place on the canvas, and the button
+had nowhere to take a place from; while a sticky has one always — it is not a part of the
+structure, it lies where it was put. Now the button asks for a place: the chosen sheet
+drives after the cursor, a press puts it down, and <kbd>Esc</kbd> or another button of
+the rail take the choice off. This is not the mode of a tool, which we refused in the
+header of [rail.ts](../src/rail.ts): a tool stays switched on and makes a second sheet,
+while this one lives until the first press. The preview is that same `.mm-sheet` a
+neighbour by the "+" is shown by, and the place for both — for the preview and for the
+creation — is counted by one `stickySpotAt`. A right click on the empty canvas does not
+ask for a place: it has named it already. Measured:
+
+| what was done | what came out |
+|---|---|
+| pressed the button of the rail | `aiming`, a crosshair cursor, as many blocks as before, the camera in place |
+| led the cursor to `760,560` | a sheet of 240 × 240 (480 on the screen at a zoom of 2), with its middle under the cursor to within a pixel, the paper `#886c43`, the type 27 |
+| pressed | the created sheet stood exactly in the place shown — a shift of `0,0`, the same paper and the same type, at once in an edit with the words at the ready |
+| <kbd>Esc</kbd>, then a press | no sticky appeared, the canvas behaves as usual |
+| another button of the rail | the choice is off, its block is created |
+
+### Step 12. An edit does not move the text — **done**
+
+A remark off the live canvas: at a sheet with several lines the leading in an edit is
+one and on the canvas another — the text jumps as soon as one pokes it. Measured by
+screenshots and on the canvas: the showing went in a step of **40** world pixels, an edit
+of that same text in **36**, a difference of exactly **4 pixels to a line**.
+
+The four is the lower indent of a paragraph (`.mm-p`), and it stood between the lines
+because every line was a paragraph: the parsing of the blocks reset the paragraph before
+every new line of text, and `flushPara` with its `<br>` could not once glue two together.
+An edit, though, shows the source text as it is, where a break is simply a break.
+
+Now lines in a row are one paragraph with breaks, and a paragraph is ended by an empty
+line. The indent between the paragraphs stayed in place: there it does mean "a new
+paragraph", while between the lines of one paragraph it would mean who knows what.
+
+| what was measured | was | became |
+|---|---|---|
+| the tops of the lines in the showing (a zoom of 2) | `420 · 504 · 584` | `424 · 496 · 568` |
+| the tops of the lines in an edit | `424 · 496 · 568` | the same `424 · 496 · 568` |
+| the step in world pixels | the showing 40, the edit 36 | 36 in both |
+| the height of a text of three lines | 116 — the padding plus the lines plus two gaps | 108 = 3 × 36 |
+
+The last row of the table is no quibble: "the height of a text is the padding plus a
+whole number of lines" is promised in section 4, and the automatic fitting of the type
+stands on it. While every line carried its own four pixels, the fitting counted by a
+height the scale does not have, and at the boundary of a step chose a type smaller than
+the one needed.
+
+What the step does **not** touch: an empty line between the paragraphs still gives an
+indent of 4 in the showing and a whole empty line in an edit. By their sense those are
+different things (a paragraph against a line), and they have to be touched together with
+the way a sticky shows headings and lists — that is, by a teardown of its own.
+
+Two tests in `inline.test.ts`: lines in a row are one paragraph with a `<br>`, an empty
+line ends a paragraph. The tests became 418.
+
+### Step 13. The layout goes after the typing — **done**
+
+A remark off the live canvas: a sheet grows off the text, while the handles of the size,
+the bars of the edges and the pluses stay in their former place. The cause is a common
+one and has nothing to do with a sticky: a node with a text grows right in the DOM, while
+everything listed is counted off the model, which until the end of the edit knows nothing.
+
+Measured on a sheet of 240 × 240 at a zoom of 2: the text typed stretched the paper to
+497 world pixels, and the lower handles stayed at 240 — **82 screen pixels** past the
+brim, and that is visible at once.
+
+Now on an `input` in the node being edited goes that same recounting an edit ends by —
+one to a frame, with no loss. One to a frame because an `input` arrives at every letter,
+while the recounting is the only place of the frame that forces a recomputation of the
+styles.
+
+Out of that follow two things that were not there before. The automatic fitting of the
+type became live: a text that has outgrown the box grows smaller along the typing rather
+than after it (and that is exactly how their board behaves, section 4). And there is no
+jump at the exit from the edit any more: the exit has nothing left to change.
+
+| what was measured | was | became |
+|---|---|---|
+| the lower handle against the brim of the paper | 82 screen pixels past | 0 |
+| the length of the bar of the right edge | 480 at a paper of 570 | 570 = 570 |
+| the type while typing | 27 until the exit, 13 after | goes down along the way: 27 · 18 · 13 |
+| the height at the exit from an edit | a jump | 524.8 → 525, that is, a rounding |
+| the `w=` and the `h=` in the file after the typing | 240 × 240 | the same 240 × 240 |
+
+The last row is no small thing: the `h=` is a lower boundary rather than a height, and
+the growth off the text does not rewrite it. Only a handle of the size rewrites it.
+
+Along with that the order in `endEdit` changed: first bring the showing back, then
+measure. It was the reverse, and the measurement landed on the source — a node got its
+size by the `**bold**` and showed "bold". While the layout did not go during an edit,
+that diverged rarely; now it would be visible always. And the recounting goes now at any
+exit from an edit rather than at a changed text only: an abandoned edit left a sheet
+stretched under words that are no longer there — measured: an Escape after half a hundred
+words typed left the paper at 285 instead of 240 and the type at 13 instead of 27.
+
+### Step 14. The preview does not clip the "plus" — **done**
+
+A remark off the live canvas: you hover over the "plus" — and the preview of the
+neighbour that appears covers the very "plus" one is looking at and aiming for in that
+second.
+
+The cause is in two different measures added up in one place. The future sheet stands 24
+WORLD pixels from the brim (`STICKY_GAP`), while the button hangs 16 SCREEN ones plus 4
+world (`HANDLE_GAP`, `FOLD_OUT`): zoomed out the gap shrinks along with the canvas, the
+button does not. Counting the right brim of the button, the covering begins at
+`24z < 4z + 16 + 7`, that is, **at any zoom smaller than 1.15** — the ordinary unit is
+inside.
+
+Measured at half zoom (0.546): the sheet stands 13.1 screen pixels from the brim, the
+button takes 11.2–25.2 — **under the sheet 12 of its 14 pixels, 2 are seen**. That is
+what is visible in the screenshot: of the circle a sickle is left.
+
+The press worked all the while — the preview has a `pointer-events: none`, and the hit
+test returned the button even there where it is not seen. That is, the matter was only in
+the picture, and it is mended by the order in the layer: the preview moved BEFORE the
+handles (`prepend`), while everything else — the ghost, the line of the drop, the frame
+of the cell — stayed after them.
+
+| what was measured | was | became |
+|---|---|---|
+| the "plus" under the preview | 12 of 14 pixels | 0 (the circle is whole) |
+| what is painted on top at the point of the overlap | `.mm-sheet` | `.mm-handle` |
+| a hit by the mouse on the "plus" | worked | works |
 
 ---
 

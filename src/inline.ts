@@ -260,7 +260,16 @@ export function renderBlocks(src: string): string {
 			out.push(`<div class="mm-cont">${renderInline(line.trim())}</div>`)
 			continue
 		}
-		flushPara()
+		// Consecutive lines make one paragraph, split by line breaks. A paragraph
+		// is ended by a blank line, not by every following line: otherwise a
+		// paragraph has no way at all of being two lines long, and the `<br>` in
+		// `flushPara` stays dead code.
+		//
+		// This is not markup pedantry, it is visible to the eye. Between paragraphs
+		// there is a gap, between the lines of one paragraph only the leading — and
+		// while every line was a paragraph, display ran at a step of 40 where
+		// editing the same line ran at 36: the text jumped by 4 pixels a line the
+		// moment you touched it (measured in docs/sticky-whimsical.md, step 12).
 		closeLists(0)
 		para.push(line)
 	}

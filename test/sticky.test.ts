@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseDoc, serializeBlock, serializeDoc, STICKY_H, STICKY_W } from '../src/md.ts'
 import {
-	sizeByCorner,
+	sizeByGrip,
 	STICKY_GAP,
 	STICKY_SIZES,
 	STICKY_TRIES,
@@ -427,26 +427,26 @@ const lim = { wMin: STICKY_W.min, wMax: STICKY_W.max, hMin: STICKY_H.min, hMax: 
 test('a corner of a sheet leads two sides, the opposite corner stands', () => {
 	// The bottom right by +100, +40. The proportions are not held: a square for a sheet
 	// is a default, not a rule.
-	assert.deepEqual(sizeByCorner(sheet, 'br', { x: 460, y: 376 }, lim), { x: 120, y: 96, w: 340, h: 280 })
+	assert.deepEqual(sizeByGrip(sheet, 'br', { x: 460, y: 376 }, lim), { x: 120, y: 96, w: 340, h: 280 })
 	// The top left: the left and the top brims are movable, the other two stand.
-	const tl = sizeByCorner(sheet, 'tl', { x: 72, y: 120 }, lim)
+	const tl = sizeByGrip(sheet, 'tl', { x: 72, y: 120 }, lim)
 	assert.deepEqual(tl, { x: 72, y: 120, w: 288, h: 216 })
 	assert.equal(tl.x + tl.w, sheet.x + sheet.w)
 	assert.equal(tl.y + tl.h, sheet.y + sheet.h)
 	// The top right leads the top and the right: the left brim and the bottom are in place.
-	const tr = sizeByCorner(sheet, 'tr', { x: 456, y: 48 }, lim)
+	const tr = sizeByGrip(sheet, 'tr', { x: 456, y: 48 }, lim)
 	assert.deepEqual(tr, { x: 120, y: 48, w: 336, h: 288 })
 	// The bottom left — mirrored.
-	const bl = sizeByCorner(sheet, 'bl', { x: 24, y: 408 }, lim)
+	const bl = sizeByGrip(sheet, 'bl', { x: 24, y: 408 }, lim)
 	assert.deepEqual(bl, { x: 24, y: 96, w: 336, h: 312 })
 })
 
 test('the floor of 48 × 48: a corner led past the opposite one does not drag the sheet along', () => {
 	// We pull the bottom right far to the left and up: the box stood on the floor, and the
 	// top left corner did not shift — exactly this was measured at theirs.
-	assert.deepEqual(sizeByCorner(sheet, 'br', { x: -500, y: -500 }, lim), { x: 120, y: 96, w: 48, h: 48 })
+	assert.deepEqual(sizeByGrip(sheet, 'br', { x: -500, y: -500 }, lim), { x: 120, y: 96, w: 48, h: 48 })
 	// And the other way round: the floor holds the bottom right corner still.
-	const tl = sizeByCorner(sheet, 'tl', { x: 1000, y: 1000 }, lim)
+	const tl = sizeByGrip(sheet, 'tl', { x: 1000, y: 1000 }, lim)
 	assert.deepEqual(tl, { x: 312, y: 288, w: 48, h: 48 })
 	assert.equal(tl.x + tl.w, sheet.x + sheet.w)
 	assert.equal(tl.y + tl.h, sheet.y + sheet.h)
@@ -455,11 +455,11 @@ test('the floor of 48 × 48: a corner led past the opposite one does not drag th
 })
 
 test('the ceiling of the size is the same as of the format: a sheet does not grow past the limits', () => {
-	const big = sizeByCorner(sheet, 'br', { x: 9000, y: 9000 }, lim)
+	const big = sizeByGrip(sheet, 'br', { x: 9000, y: 9000 }, lim)
 	assert.deepEqual(big, { x: 120, y: 96, w: STICKY_W.max, h: STICKY_H.max })
 	// For a sheet with an embedded document the height is four times lower — and the handle
 	// knows about it the same limit by which the layout stops the growth.
-	const embed = sizeByCorner(sheet, 'br', { x: 9000, y: 9000 }, { ...lim, hMax: STICKY_H.embed })
+	const embed = sizeByGrip(sheet, 'br', { x: 9000, y: 9000 }, { ...lim, hMax: STICKY_H.embed })
 	assert.equal(embed.h, STICKY_H.embed)
 	assert.equal(embed.h, 400)
 })
@@ -468,13 +468,42 @@ test('a fraction of the zoom does not shift a brim that was not touched', () => 
 	// A world point on a zoom comes out fractional. The side is rounded, and the movable
 	// edge is counted from the still one — so the right brim stays exactly
 	// at 360 rather than driving off by a tenth of a pixel.
-	const tl = sizeByCorner(sheet, 'tl', { x: 71.6, y: 119.4 }, lim)
+	const tl = sizeByGrip(sheet, 'tl', { x: 71.6, y: 119.4 }, lim)
 	// What is rounded is the side, not the point: 288.4 and 216.6 give 288 and 217, and from
 	// them the movable edge stands at 72 and 119 — where it meets the still one.
 	assert.deepEqual(tl, { x: 72, y: 119, w: 288, h: 217 })
 	assert.equal(tl.x + tl.w, 360)
 	assert.equal(tl.y + tl.h, 336)
 	assert.ok(Number.isInteger(tl.w) && Number.isInteger(tl.h))
+})
+
+test('a brim leads one side, the second is not computed at all', () => {
+	// The right brim is led rightwards and downwards as well — downwards the hand
+	// went by accident, and that must not touch the height.
+	assert.deepEqual(sizeByGrip(sheet, 'r', { x: 460, y: 999 }, lim), { x: 120, y: 96, w: 340, h: 240 })
+	// The left one: the width grows leftwards, the right brim stands at 360.
+	const l = sizeByGrip(sheet, 'l', { x: 72, y: 0 }, lim)
+	assert.deepEqual(l, { x: 72, y: 96, w: 288, h: 240 })
+	assert.equal(l.x + l.w, sheet.x + sheet.w)
+	// The bottom and the top are the same thing along the other axis.
+	assert.deepEqual(sizeByGrip(sheet, 'b', { x: -999, y: 376 }, lim), { x: 120, y: 96, w: 240, h: 280 })
+	const t = sizeByGrip(sheet, 't', { x: 999, y: 120 }, lim)
+	assert.deepEqual(t, { x: 120, y: 120, w: 240, h: 216 })
+	assert.equal(t.y + t.h, sheet.y + sheet.h)
+})
+
+test('a brim has the same floor and ceiling as a corner', () => {
+	// A brim led past the opposite one stands on the floor, and the sheet does
+	// not travel: the fixed side holds the place.
+	const l = sizeByGrip(sheet, 'l', { x: 9000, y: 0 }, lim)
+	assert.deepEqual(l, { x: 312, y: 96, w: STICKY_W.min, h: 240 })
+	assert.equal(l.x + l.w, sheet.x + sheet.w)
+	assert.deepEqual(sizeByGrip(sheet, 'b', { x: 0, y: 9000 }, lim), {
+		x: 120,
+		y: 96,
+		w: 240,
+		h: STICKY_H.max,
+	})
 })
 
 test('the preview of a neighbour and the creation itself take the place by one function', () => {

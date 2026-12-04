@@ -127,6 +127,16 @@ body {
 	cursor: grabbing !important;
 }
 
+/* A sheet from the rail has not been put down yet: the cursor is aiming, not
+   leading. The crosshair says exactly that — it has a middle, and the sheet will
+   stand with its middle under it. `!important` for the same reason as on a drag:
+   under the cursor lie nodes with cursors of their own, and for the time of the
+   aim none of them are theirs. */
+.mm-host.aiming,
+.mm-host.aiming * {
+	cursor: crosshair !important;
+}
+
 .mm-world {
 	position: absolute;
 	top: 0;
@@ -754,16 +764,26 @@ body {
 	transform-origin: 50% 50%;
 }
 
-/* The cursor names the axis the corner will be carried along: otherwise a corner
-   handle is indistinguishable from "take it and move it". */
-.mm-grip[data-corner="tl"],
-.mm-grip[data-corner="br"] {
+/* The cursor names the axis the brim will be carried along: otherwise a handle is
+   indistinguishable from "take it and move it". */
+.mm-grip[data-grip="tl"],
+.mm-grip[data-grip="br"] {
 	cursor: nwse-resize;
 }
 
-.mm-grip[data-corner="tr"],
-.mm-grip[data-corner="bl"] {
+.mm-grip[data-grip="tr"],
+.mm-grip[data-grip="bl"] {
 	cursor: nesw-resize;
+}
+
+.mm-grip[data-grip="l"],
+.mm-grip[data-grip="r"] {
+	cursor: ew-resize;
+}
+
+.mm-grip[data-grip="t"],
+.mm-grip[data-grip="b"] {
+	cursor: ns-resize;
 }
 
 .mm-grip::after {
@@ -771,6 +791,26 @@ body {
 	position: absolute;
 	inset: -7px;
 	border-radius: 50%;
+}
+
+/* A brim is not a circle but a strip along the whole side, and it is not seen.
+   There is nothing to draw here: the edge of the sheet is already drawn by the
+   paper itself, and outlining it with a second line would double what is on the
+   screen anyway. It is seen by the cursor — which is what says the edge can be
+   pulled. The length of the strip is set by the view (the side is a world one),
+   its thickness by these ten pixels: as much as the corner circle has, so that
+   hitting is the same all round the perimeter. A hit area of its own beyond
+   itself the strip has none: it is a finger wide as it is, and past the brim of
+   the sheet the canvas begins, and taking a strip around every sheet away from
+   it is not allowed. */
+.mm-grip-side {
+	border: none;
+	border-radius: 0;
+	background: transparent;
+}
+
+.mm-grip-side::after {
+	content: none;
 }
 
 /* A sheet that is not there yet: a preview of the neighbour on hover over the
@@ -1829,12 +1869,20 @@ kbd {
 		inset: -14px;
 	}
 
-	.mm-grip[data-corner="tl"]::after {
+	.mm-grip[data-grip="tl"]::after {
 		inset: -14px -14px -6px -14px;
 	}
 
-	.mm-grip[data-corner="br"]::after {
+	.mm-grip[data-grip="br"]::after {
 		inset: -6px -14px -14px -14px;
+	}
+
+	/* The brim strip thickens by itself, with no area around it: its length is set
+	   by the view inline, and the rule touches only the second side — the one that
+	   here means the thickness. */
+	.mm-grip-side {
+		width: 20px;
+		height: 20px;
 	}
 
 	/* An edge is drawn as a line a couple of pixels wide; a finger needs a band. */

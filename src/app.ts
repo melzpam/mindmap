@@ -69,11 +69,11 @@ import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { FIT_FLOOR } from './layout/fit.ts'
 import {
-	sizeByCorner,
+	sizeByGrip,
 	STICKY_GAP,
 	stepSize,
 	stickySpot,
-	type StickyCorner,
+	type StickyGrip,
 	type StickySide,
 } from './layout/sticky.ts'
 import { GRID, View } from './view.ts'
@@ -1141,7 +1141,6 @@ function startEdit(n: Node, all = false) {
 		if (link) openDocNamed(linkedDoc(link.href))
 		return
 	}
-	history.push(doc, `text:${n.uid}`)
 	editing = { node: n, el }
 	// While editing we show the source markdown: otherwise `**bold**` would turn into
 	// "bold" and the markup would be lost on saving.
@@ -1195,10 +1194,49 @@ function beginContentEdit(host_: HTMLElement, textHost: HTMLElement, all: boolea
  * same rule by which these elements are marked, and a new button inside a node will
  * fall under it by itself.
  */
+/*
+ * Line breaks are kept by the browser not only as a character.
+ *
+ * In `plaintext-only` an Enter that was typed arrives as an ordinary `\n` — but a
+ * paste of multi-line text is parsed differently: the browser cuts the content
+ * into pieces, and where a line was there is now a new element. In `textContent`
+ * the borders between them are invisible, and the lines were glued dead —
+ * measured: pasting "Test ale Male\nsat on a pipe" gave "Test ale Malesat on a
+ * pipe" in the file, with no break and no space.
+ *
+ * So the text is collected by a walk rather than by one property: a `<br>` and
+ * every piece the browser shows as a separate line give a `\n`. Whether a piece
+ * is inline or block is asked of the browser itself, because that is the styles'
+ * business: on a sheet, for instance, the body's lines are block `.mm-text`.
+ */
 function editedText(el: HTMLElement): string {
-	const copy = el.cloneNode(true) as HTMLElement
-	for (const part of copy.querySelectorAll('[contenteditable="false"]')) part.remove()
-	return copy.textContent ?? ''
+	let out = ''
+	const nl = () => {
+		if (out && !out.endsWith('\n')) out += '\n'
+	}
+	const walk = (host: HTMLElement) => {
+		for (const ch of host.childNodes) {
+			if (ch instanceof Text) {
+				out += ch.nodeValue ?? ''
+				continue
+			}
+			if (!(ch instanceof HTMLElement)) continue
+			// The fold circle and "show it whole" are not text: they are marked
+			// "cannot be edited", and that is the same rule by which a new button
+			// inside a node will fall under the filter by itself.
+			if (ch.getAttribute('contenteditable') === 'false') continue
+			if (ch.tagName === 'BR') {
+				out += '\n'
+				continue
+			}
+			const block = getComputedStyle(ch).display !== 'inline'
+			if (block) nl()
+			walk(ch)
+			if (block) nl()
+		}
+	}
+	walk(el)
+	return out
 }
 
 function endEdit(commit: boolean) {
@@ -1214,11 +1252,26 @@ function endEdit(commit: boolean) {
 	let changed = false
 	if (node) {
 		if (commit && text && text !== node.text) {
+			// The snapshot is put here rather than on the way into the edit: an
+			// ordinary click now opens an edit too, and a history step for every
+			// click would mean that the first "undo" after a few clicks undoes
+			// nothing. The merge key is the old one — edits of one node that go in a
+			// row stay one step, otherwise undo would roll back letter by letter.
+			history.push(doc, `text:${node.uid}`)
 			node.text = text
 			changed = true
-			view.relayout(true)
 		}
+		// First put the display back, then measure. The order used to be the other
+		// way round, and the measurement landed on the source: the node got its size
+		// from `**bold**` while showing "bold". They did not drift apart all at once —
+		// text with no markup simply measures the same in both forms.
 		view.showRawText(node, false)
+		// The recount is needed even when the text did not change: while it was being
+		// edited the layout followed what was typed (see `input` on the canvas), and
+		// an abandoned edit would leave the sheet stretched under words that are no
+		// longer there. Measured: Escape after fifty lines left the paper at 285
+		// instead of 240 and the size at 13.
+		view.relayout(true)
 	} else if (edge) {
 		if (commit && text !== edge.label) {
 			edge.label = text
@@ -1290,15 +1343,38 @@ type Drag =
 	 */
 	| { kind: 'sticky'; id: number; block: Block; gx: number; gy: number; near: Rect[] }
 	/**
-	 * A sheet's size by a corner. The box at the gesture's start is remembered whole:
-	 * the still corner is counted from it, and counting it from the current one would
+	 * A sheet's size by a grip. The box at the gesture's start is remembered whole:
+	 * the still edge is counted from it, and counting it from the current one would
 	 * not do — the correction would pile up frame by frame, as with a drag's snapping.
 	 */
-	| { kind: 'size'; id: number; block: Block; corner: StickyCorner; from: Rect }
+	| { kind: 'size'; id: number; block: Block; grip: StickyGrip; from: Rect }
 	/** The selection frame: dragged over the background with Shift held. */
 	| { kind: 'marquee'; id: number; sx: number; sy: number; add: Node[] }
 
 let drag: Drag | null = null
+
+/**
+ * The node marked "on the move": it is pale while it is being carried.
+ *
+ * Exactly one is marked, and the mark must be taken off by whoever put it on —
+ * not by every branch of the gesture's end separately. That has already happened:
+ * the `move`, `reorder` and `card` branches took the mark off while the sheet's
+ * branch did not, and a released sheet stayed pale until the next full DOM
+ * rebuild. Measured: after the release `class="mm-node selected dragging"`,
+ * opacity 0.35.
+ *
+ * So the mark lives here in one variable: whoever hangs it has written it down,
+ * and it is taken off by the start of `endDrag` and of `cancelDrag`, that is by
+ * every path the gesture can possibly end by.
+ */
+let draggedEl: HTMLElement | null = null
+
+function markDragging(el: HTMLElement | null | undefined) {
+	draggedEl?.classList.remove('dragging')
+	draggedEl = el ?? null
+	draggedEl?.classList.add('dragging')
+}
+
 /**
  * The zone by the right edge of a Gantt bar that it is stretched by — in SCREEN
  * pixels. In world units it would shrink together with the scale and become
@@ -1490,8 +1566,11 @@ const ptOf = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY })
  */
 const BUTTON_DRAG = new Set(['maybeLink', 'maybeBend', 'maybeMsg'])
 
-/** The corners a sheet is dragged by. The order is the handles' order in the view. */
-const STICKY_CORNERS: StickyCorner[] = ['tl', 'tr', 'br', 'bl']
+/**
+ * What a sheet is dragged by: four corners and four brims. The order is the
+ * handles' order in the view.
+ */
+const STICKY_GRIPS: StickyGrip[] = ['tl', 'tr', 'br', 'bl', 't', 'r', 'b', 'l']
 
 /** The press went past the threshold — so this is a drag already, not a click. */
 const moved = (e: PointerEvent, d: { sx: number; sy: number; kind: string }) =>
@@ -1619,6 +1698,37 @@ canvas.addEventListener('pointerover', (e) => {
 	showNextSheet(t.dataset.side ?? 'r')
 })
 
+/*
+ * While the text is being typed the layout follows it — otherwise the node is one
+ * size on the screen and another in the model.
+ *
+ * A node with text grows right in the DOM: a sheet pushes down, a map's node
+ * spreads sideways. Everything else is counted from the model — the size handles,
+ * the brim strips, the "plus" handles, the neighbour's place — and the model knows
+ * nothing until the edit is over. Measured on a 240 × 240 sheet: fourteen lines
+ * stretched the paper to 497 world pixels while the bottom handles stayed at 240 —
+ * a lag of 82 screen pixels at a zoom of 2, and it shows at once.
+ *
+ * The recount here is exactly the one the edit ends with, only without the
+ * animation: the exit from the edit will show nothing new, which means there will
+ * be no jump on the way out either. The type-size pick becomes live along the way —
+ * text that outgrows the box gets smaller as it is typed, not after.
+ *
+ * One frame for all the presses: `input` comes for every letter, and the recount
+ * is the single place that forces a style recalculation, so calling it per letter
+ * would mean measuring the whole document twenty times a second.
+ */
+let editFrame = 0
+
+canvas.addEventListener('input', (e) => {
+	if (!editing || !editing.el.contains(e.target as HTMLElement) || editFrame) return
+	editFrame = requestAnimationFrame(() => {
+		editFrame = 0
+		// The edit may have ended while the frame waited: the recount after it is done.
+		if (editing) view.relayout(false)
+	})
+})
+
 canvas.addEventListener('pointerout', (e) => {
 	if ((e.target as HTMLElement).classList?.contains('mm-handle')) hideNextSheet()
 })
@@ -1631,6 +1741,18 @@ canvas.addEventListener('pointerdown', (e) => {
 		e.preventDefault()
 		showSlide(slide + (e.clientX > window.innerWidth / 2 ? 1 : -1))
 		return
+	}
+
+	// The sheet from the rail was waiting only for a place — and the press is that
+	// place. The first button puts it down, any other cancels: the right one opens
+	// its own menu, and a sheet laid down from under it would be a surprise.
+	if (aiming) {
+		stopAiming()
+		if (e.button === 0) {
+			e.preventDefault()
+			putSticky({ x: e.clientX, y: e.clientY })
+			return
+		}
 	}
 
 	const t = e.target as HTMLElement
@@ -1658,18 +1780,19 @@ canvas.addEventListener('pointerdown', (e) => {
 		return
 	}
 
-	// 1.1. a corner of the selected sheet: the size is changed by it. The handle has
-	// no drag threshold: the button is a size handle or nothing, and a click on it
-	// without movement changes nothing — the size will come out as it was.
+	// 1.1. a grip of the selected sheet: the size is changed by it. A corner leads
+	// two sides, a brim one. The handle has no drag threshold: the button is a size
+	// handle or nothing, and a click on it without movement changes nothing — the
+	// size will come out as it was.
 	if (t.classList.contains('mm-grip') && selected) {
 		const b = blockOf(selected)
-		const corner = STICKY_CORNERS.find((c) => c === t.dataset.corner)
-		if (b?.kind === 'sticky' && corner) {
+		const grip = STICKY_GRIPS.find((c) => c === t.dataset.grip)
+		if (b?.kind === 'sticky' && grip) {
 			drag = {
 				kind: 'size',
 				id: e.pointerId,
 				block: b,
-				corner,
+				grip,
 				from: {
 					x: Math.round(b.bounds.x),
 					y: Math.round(b.bounds.y),
@@ -1861,6 +1984,9 @@ function edgeFrame(now: number) {
 
 canvas.addEventListener('pointermove', (e) => {
 	cursor = { x: e.clientX, y: e.clientY }
+	// The sheet picked on the rail rides along with the cursor — and is shown in the
+	// very place it will appear in: one `stickySpotAt` gives the place to both.
+	if (aiming) view.setSheet(STICKY_DEFAULT, stickySpotAt(cursor), STICKY_NEW)
 	if (e.pointerType === 'touch') {
 		const p = fingers.get(e.pointerId)
 		if (p) {
@@ -1984,7 +2110,7 @@ canvas.addEventListener('pointermove', (e) => {
 			return
 		}
 		canvas.classList.add('dragging-node')
-		view.elementOf(n.uid)?.classList.add('dragging')
+		markDragging(view.elementOf(n.uid))
 
 		if (grab === 'sticky') {
 			history.push(doc, `sticky:${n.uid}`)
@@ -2054,7 +2180,7 @@ canvas.addEventListener('pointermove', (e) => {
 		// ⌥ removes it entirely — as on a drag, and for exactly the same reason.
 		const g = e.altKey ? null : gridNow()
 		const to = g ? { x: Math.round(w.x / g.step) * g.step, y: Math.round(w.y / g.step) * g.step } : w
-		const box = sizeByCorner(drag.from, drag.corner, to, {
+		const box = sizeByGrip(drag.from, drag.grip, to, {
 			wMin: STICKY_W.min,
 			wMax: STICKY_W.max,
 			hMin: STICKY_H.min,
@@ -2200,6 +2326,49 @@ function afterDrag() {
 	touch()
 }
 
+/**
+ * A click on a node opens an edit.
+ *
+ * It used to be this way: a click selects, an edit is opened by a double click. On
+ * a node where a word has to be fixed a person clicks — and nothing happens, and
+ * about the second click one has to know. Now a press that went nowhere means "I am
+ * editing this text": telling it from a drag can be done exactly, because a drag
+ * only begins past the drag threshold, and a click that did not move is
+ * unmistakable.
+ *
+ * Three cases do not open an edit, and each of them means something else.
+ *
+ * With Shift or ⌘ one presses in order to build up a selection. When several are
+ * selected, a click on one of them is about the selection too: they are edited one
+ * at a time; the long press of a finger, by which one adds to the selection, falls
+ * under the same rule. And touch in general: there an edit costs something — it
+ * pushes the keyboard out over half the screen, and a tap by which a node is merely
+ * selected in order to press a panel button would push it out every time. There an
+ * edit is still opened by a double tap, whose cost and intent match.
+ *
+ * The caret is placed where it was poked — otherwise "clicked on a word" would mean
+ * "caret at the end of the line", and one would still have to walk to the word with
+ * the arrows.
+ */
+function clickEdit(n: Node, e: PointerEvent) {
+	if (e.pointerType === 'touch') return
+	if (e.shiftKey || e.metaKey || e.ctrlKey) return
+	if (editing) return
+	if (selection.length !== 1 || selection[0] !== n) return
+	startEdit(n)
+	// The edit may not have started at all: on a sheet with an embedded document the
+	// same gesture opens the document rather than editing the link to it.
+	const el = view.elementOf(n.uid)
+	if (!el?.hasAttribute('contenteditable')) return
+	// The place by a point the browser can work out itself. Where it cannot, what is
+	// left is the end of the text, the same as with an edit from the keyboard.
+	const at = document.caretRangeFromPoint?.(e.clientX, e.clientY)
+	if (!at || !el.contains(at.startContainer)) return
+	const sel = window.getSelection()
+	sel?.removeAllRanges()
+	sel?.addRange(at)
+}
+
 function endDrag(e: PointerEvent) {
 	if (e.pointerType === 'touch') untrackTouch(e)
 	if (!drag || e.pointerId !== drag.id) return
@@ -2208,9 +2377,14 @@ function endDrag(e: PointerEvent) {
 	drag = null
 	release(e.pointerId)
 	canvas.classList.remove('dragging-node')
+	markDragging(null)
 
 	// it was an ordinary click
-	if (d.kind === 'maybe' || d.kind === 'maybeMsg' || d.kind === 'maybeBend') return
+	if (d.kind === 'maybe') {
+		clickEdit(d.node, e)
+		return
+	}
+	if (d.kind === 'maybeMsg' || d.kind === 'maybeBend') return
 
 	if (d.kind === 'bend') {
 		view.setGuides([])
@@ -2270,7 +2444,6 @@ function endDrag(e: PointerEvent) {
 	if (d.kind === 'reorder') {
 		view.setGhost(null)
 		showDrop(null, d.drop)
-		view.elementOf(d.node.uid)?.classList.remove('dragging')
 		if (d.drop) {
 			applyDrop(d.node, d.drop)
 			select(d.node)
@@ -2281,7 +2454,6 @@ function endDrag(e: PointerEvent) {
 	if (d.kind === 'card') {
 		view.setGhost(null)
 		view.setCellBox(null)
-		view.elementOf(d.node.uid)?.classList.remove('dragging')
 		if (d.cell) {
 			const w = view.screenToWorld(e.clientX, e.clientY)
 			const b = blockOf(d.node)!
@@ -2295,7 +2467,6 @@ function endDrag(e: PointerEvent) {
 	}
 
 	if (d.kind === 'bar' || d.kind === 'barResize') {
-		view.elementOf(d.node.uid)?.classList.remove('dragging')
 		afterDrag()
 		return
 	}
@@ -2303,7 +2474,6 @@ function endDrag(e: PointerEvent) {
 	if (d.kind === 'move') {
 		view.setGuides([])
 		wasSnapped = false
-		view.elementOf(d.node.uid)?.classList.remove('dragging')
 		afterDrag()
 		return
 	}
@@ -2361,6 +2531,7 @@ function cancelDrag(): boolean {
 	const d = drag
 	drag = null
 	canvas.classList.remove('dragging-node', 'panning')
+	markDragging(null)
 	view.setGuides([])
 	view.setGhost(null)
 	view.setDropLine(null)
@@ -2368,7 +2539,6 @@ function cancelDrag(): boolean {
 	view.setPreview(null, null)
 	view.setMarquee(null)
 	if (d.kind === 'msg') view.markEdgeDragging(d.edge.uid, false)
-	if ('node' in d) view.elementOf(d.node.uid)?.classList.remove('dragging')
 	if (d.kind === 'reorder' && d.drop) showDrop(null, d.drop)
 	if (d.kind === 'move' || d.kind === 'bar' || d.kind === 'barResize') undo()
 	if (d.kind === 'marquee') selectMany(d.add)
@@ -2593,6 +2763,13 @@ window.addEventListener('keydown', (e) => {
 
 	// The gesture is dropped first thing: while it goes, the other keys are out of place.
 	if (e.key === 'Escape' && cancelDrag()) {
+		e.preventDefault()
+		return
+	}
+
+	// A picked sheet is dropped by the same key: otherwise the pick is taken off
+	// only by a press, that is by creating a sheet nobody wants any more.
+	if (e.key === 'Escape' && stopAiming()) {
 		e.preventDefault()
 		return
 	}
@@ -2920,6 +3097,10 @@ host.appendChild(rail)
 rail.addEventListener('click', (e) => {
 	const id = (e.target as HTMLElement).closest('button')?.dataset.cmd
 	if (!id) return
+	// The pick of a sheet is taken off by another rail button too: having taken up
+	// something else means the sheet is no longer being placed. `aimSticky` will
+	// switch it back on by itself.
+	stopAiming()
 	cmds.run(id)
 	syncBar()
 })
@@ -3611,7 +3792,14 @@ canvas.addEventListener('contextmenu', (e) => {
 	const id = view.nodeAt(e.clientX, e.clientY)
 	const n = id ? nodeById(id) : null
 	if (!n) {
-		openMenu(at, TEMPLATES.map(([tid]) => itemOf(`new:${tid}`)), onPick)
+		// The right click has named the place already, and a sheet stands right in
+		// it: asking for a second press after it would mean forgetting where the
+		// click was. A second press is needed only by the rail's button — it has no
+		// place of its own (see `aimSticky`).
+		const spot = { x: e.clientX, y: e.clientY }
+		openMenu(at, TEMPLATES.map(([tid]) => itemOf(`new:${tid}`)), (p) =>
+			p.id === 'new:sticky' ? putSticky(spot) : onPick(p)
+		)
 		return
 	}
 	// A click on a node outside the selection selects it: otherwise it is unclear
@@ -4193,35 +4381,84 @@ const TEMPLATES: [string, string, string][] = [
 	],
 ]
 
-/**
- * A new sheet under the cursor, straight into editing.
- *
- * We have no "pick a tool and poke" mode and will not have one — why, is written
- * in `rail.ts`'s header. A key does not need it: a sheet is born by one press where
- * the cursor is, and waits for no second click. The difference from the rail's
- * button follows from the same: there the cursor is over the rail rather than the
- * canvas, and a sheet from it stands in the document's flow, like any new block.
- *
- * By its middle under the cursor rather than by a corner: the sheet is 240 × 240,
- * and by a corner it would go off down and right past the place being looked at.
- */
 /** The words of a new sheet: in editing and selected at once — replaced at once. */
 const STICKY_NEW = 'New sticky'
 
-function newSticky() {
-	const r = canvas.getBoundingClientRect()
-	const p = cursor ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+/**
+ * The place of a new sheet by a point on the screen.
+ *
+ * By its middle under the cursor rather than by a corner: the sheet is 240 × 240,
+ * and by a corner it would go off down and right past the place being looked at.
+ *
+ * Onto the grid when it is on: a drag puts a sheet on the grid, and there is no
+ * reason for it to be born off it. Otherwise — whole pixels: the format allows a
+ * fraction, but in the file a person has to read it.
+ *
+ * One rule for everyone who lays a sheet down: the key, a press from the rail and
+ * the preview under the cursor. Two rules would have drifted apart on the first
+ * day here — and drifted apart in plain sight, because the preview stands next to
+ * what will appear.
+ */
+function stickySpotAt(p: { x: number; y: number }): Rect {
 	const w = view.screenToWorld(p.x, p.y)
-	// Onto the grid when it is on: a drag puts a sheet on the grid, and there is
-	// no reason for it to be born off it. Otherwise — whole pixels: the format
-	// allows a fraction, but in the file a person has to read it.
 	const put = (v: number) => (snapGrid ? Math.round(v / GRID) * GRID : Math.round(v))
 	const d = STICKY_W.def
-	const at = `${put(w.x - d / 2)},${put(w.y - d / 2)}`
+	return { x: put(w.x - d / 2), y: put(w.y - d / 2), w: d, h: d }
+}
+
+/** A sheet onto this place — and straight into editing. */
+function putSticky(p: { x: number; y: number }) {
+	const at = stickySpotAt(p)
 	const made = appendBlock(
-		`> <!-- mm: kind=sticky color=${STICKY_DEFAULT} at=${at} w=${d} h=${d} -->\n> ${STICKY_NEW}\n`
+		`> <!-- mm: kind=sticky color=${STICKY_DEFAULT} at=${at.x},${at.y} w=${at.w} h=${at.h} -->\n> ${STICKY_NEW}\n`
 	)
 	if (made) startEdit(made, true)
+}
+
+/**
+ * A new sheet under the cursor, straight into editing.
+ *
+ * A key needs no picking of a place: the cursor is over the canvas already, and a
+ * sheet is born by one press where it stands. There may be no cursor at all — from
+ * a key in a window the mouse has not touched — and then the place is given by the
+ * middle of the canvas: it is the one point known to be looked at.
+ */
+function newSticky() {
+	const r = canvas.getBoundingClientRect()
+	putSticky(cursor ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 })
+}
+
+/**
+ * The sheet picked on the rail: it rides along with the cursor until it is put down.
+ *
+ * We have no "pick a tool and poke" mode and will not have one — why, is written in
+ * `rail.ts`'s header — and this is not it. A tool stays switched on and makes a
+ * second object, a third, until it is switched off; what is picked here is not a
+ * tool but one particular sheet, and the pick lives until the first press.
+ *
+ * Without this the rail's button lays a sheet into the document's flow, that is at
+ * the end of the map, and the camera travels off to show it: a press on the rail is
+ * not a place on the canvas, and the button has nowhere else to take a place from.
+ * And a sheet always has one: it is not part of the structure, it lies where it was
+ * put.
+ */
+let aiming = false
+
+function aimSticky() {
+	aiming = true
+	canvas.classList.add('aiming')
+	// The cursor may not have been over the canvas yet: then the sheet has nowhere
+	// to show itself, and it will show from the very first move.
+	if (cursor) view.setSheet(STICKY_DEFAULT, stickySpotAt(cursor), STICKY_NEW)
+}
+
+/** Cancelling the pick; `true` — there was a pick, and it has been taken off. */
+function stopAiming(): boolean {
+	if (!aiming) return false
+	aiming = false
+	canvas.classList.remove('aiming')
+	view.setSheet(null, null)
+	return true
 }
 
 /**
@@ -4689,7 +4926,14 @@ cmds.add(
 		alt: 'sticky note new',
 		run: newSticky,
 	},
-	...TEMPLATES.map(([id, title, md]) => ({ id: `new:${id}`, title, run: () => addBlock(md) }))
+	// A sheet is the one template that does not stand in the document's flow: it has
+	// a place of its own on the canvas, and the person picks it with a press.
+	...TEMPLATES.map(([id, title, md]) => ({
+		id: `new:${id}`,
+		title,
+		hint: id === 'sticky' ? 'Put it down with a press on the canvas' : undefined,
+		run: () => (id === 'sticky' ? aimSticky() : addBlock(md)),
+	}))
 )
 
 /** The order of the panel's buttons; "|" is a group separator. */

@@ -19,7 +19,7 @@ import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
 import { layoutCode } from './layout/code.ts'
 import { shiftDeco } from './layout/deco.ts'
-import { fitSize } from './layout/fit.ts'
+import { FIT_FLOOR, FIT_TOP, fitSize, type Size as FitStep } from './layout/fit.ts'
 import { layoutSticky, stickySize } from './layout/sticky.ts'
 import { layoutTable } from './layout/table.ts'
 import type { Guide } from './layout/snap.ts'
@@ -177,6 +177,21 @@ export class View {
 	private xlinks: { from: Node; to: Node; key: string }[] = []
 	private xpaths = new Map<string, SVGPathElement>()
 	private labels = new Map<string, HTMLElement>()
+	/**
+	 * The picked type size of a sheet, by the node's uid.
+	 *
+	 * The picking lives in the measurement, and the measurement does not run every
+	 * frame: during a drag it is skipped so as not to compute styles for nothing.
+	 * The DOM rebuild runs always, though — and it is the one that sets `--sfs` from
+	 * the model, where the picked size is not. While the pick was kept in the DOM
+	 * alone, that pair wiped it on every frame of a drag: measured — on all the
+	 * sheets at once `--sfs` is empty and the size drops to the styled 13, and after
+	 * the release it jumps back.
+	 *
+	 * So the pick lies here: `fitStickies` writes to it, `syncDom` reads from it, and
+	 * no frame can lose it.
+	 */
+	private fitted = new Map<string, FitStep>()
 	private handleLayer: HTMLElement
 	/** Fold circles by node uid: their side is set by the frame, not by `syncDom`. */
 	private folds = new Map<string, HTMLElement>()
@@ -342,6 +357,20 @@ export class View {
 
 		this.handleLayer = document.createElement('div')
 		this.handleLayer.className = 'mm-handles'
+		// The order matters: the brim strips lie UNDER the "plus" handles. With a
+		// mouse they never meet anyway — the "plus" hangs outside the paper, the strip
+		// lies on the brim itself — but for a finger both have their hit area blown
+		// up, and in the middle of a side they run into each other. There the "plus"
+		// must win: missing the button that lays a neighbour down is worse than
+		// missing a strip stretched along the whole side.
+		for (const side of ['t', 'r', 'b', 'l']) {
+			const g = document.createElement('div')
+			g.className = 'mm-grip mm-grip-side'
+			g.dataset.grip = side
+			g.style.display = 'none'
+			this.handleLayer.appendChild(g)
+			this.grips.push(g)
+		}
 		for (const side of ['t', 'r', 'b', 'l']) {
 			const h = document.createElement('div')
 			h.className = 'mm-handle'
@@ -353,7 +382,7 @@ export class View {
 		for (const corner of ['tl', 'tr', 'br', 'bl']) {
 			const g = document.createElement('div')
 			g.className = 'mm-grip'
-			g.dataset.corner = corner
+			g.dataset.grip = corner
 			g.style.display = 'none'
 			this.handleLayer.appendChild(g)
 			this.grips.push(g)
@@ -386,7 +415,16 @@ export class View {
 		this.dropLine = document.createElement('div')
 		this.dropLine.className = 'mm-dropline'
 		this.dropLine.style.display = 'none'
-		this.handleLayer.append(this.ghost, this.sheet, this.dropLine, this.cellBox)
+		// The preview of a neighbour lies UNDER the handles, everything else above
+		// them. The sheet stands 24 WORLD pixels from the brim, while the "plus" hangs
+		// 16 SCREEN ones away: zoomed out the gap shrinks along with the canvas, the
+		// button does not, and the sheet covers it almost whole (measured at half
+		// zoom: of the button's 14 pixels 12 are under the sheet, 2 are seen). The
+		// preview intercepts no press — it has `pointer-events: none` — so the order
+		// decides the picture alone. And the picture is this: cutting in half the
+		// button someone is looking at and aiming for this very second is not allowed.
+		this.handleLayer.prepend(this.sheet)
+		this.handleLayer.append(this.ghost, this.dropLine, this.cellBox)
 
 		// The bend handles go UNDER the nodes: an edge enters a node, and its last
 		// point, if it were on top, would intercept the press on the node itself.
@@ -576,7 +614,10 @@ export class View {
 					// value would be left hanging on a sticky that was never given it.
 					if (b.height) el.style.setProperty('--sh', `${b.height}px`)
 					else el.style.removeProperty('--sh')
-					const sz = b.size === undefined ? undefined : stickySize(b.size)
+					// A size set by hand beats the picked one, but the picked one is not
+					// nothing: it holds the frames in which there was no measurement
+					// (see `fitted`).
+					const sz = b.size === undefined ? this.fitted.get(n.uid) : stickySize(b.size)
 					if (sz) {
 						el.style.setProperty('--sfs', `${sz.fs}px`)
 						el.style.setProperty('--slh', `${sz.lh}px`)
@@ -617,26 +658,7 @@ export class View {
 				}
 				if (box) box.dataset.on = n.checked ? '1' : '0'
 
-				const span = this.textOf(el)
-				// An embedded document's source is not in the node: the node holds a link,
-				// and what is shown is what was found behind it. Otherwise no redraw would
-				// happen when that document itself changes.
-				const src = b.kind === 'sticky' && b.embed ? `\u0000embed:${b.embedText ?? ''}` : n.text
-				if (span.dataset.src !== src) {
-					span.dataset.src = src
-					// In code there is no markup: an asterisk there is an asterisk, not italics.
-					if (b.kind === 'code') span.textContent = n.text
-					// A sticky's body is a piece of a document rather than a label: a heading
-					// and a nested list both mean something in it.
-					else if (b.kind === 'sticky') span.innerHTML = stickyBody(b, n)
-					else span.innerHTML = renderInline(n.text)
-					// A node's size is taken by measurement, while an image arrives later
-					// than the network: without a second layout the node would stay the
-					// size of the empty space under it.
-					for (const img of span.querySelectorAll('img')) {
-						img.addEventListener('load', () => this.relayout(true), { once: true })
-					}
-				}
+				this.drawText(b, n, this.textOf(el))
 				// "Show in full" is a real button inside the sheet: it is pressed, and
 				// there would be nothing to tell a press on a pseudo-element from a press
 				// on the sticky itself with. It is visible only when the text is cropped,
@@ -684,6 +706,7 @@ export class View {
 			el.remove()
 			this.els.delete(id)
 			this.folds.delete(id)
+			this.fitted.delete(id)
 		}
 
 		this.collectXlinks()
@@ -767,6 +790,44 @@ export class View {
 	}
 
 	/**
+	 * A node's text in its own markup — the single place where it turns into HTML.
+	 *
+	 * There used to be two places: this one and the exit from an edit, where the text
+	 * was drawn by the inline `renderInline`. For every other node the difference is
+	 * invisible, on a sheet it shows at once: its body is a piece of a document, and
+	 * the line breaks in it are paragraphs. The inline drawer glued them into one
+	 * line and marked `data-src` as drawn on top of that — after which a rebuild left
+	 * the node alone, and the wrong layout held until the element was recreated.
+	 * Recreating it was done by adding the next block: the document was re-read from
+	 * markdown, the uids changed — and the text relaid itself before the person's
+	 * eyes. Measured on the screenshots sent in: a line step of 38 against 43 pixels
+	 * at one and the same size of 27 — exactly the paragraph margin, which inline
+	 * drawing has none of.
+	 *
+	 * Now there is one drawer, and both call it: the rebuild and the exit from an edit.
+	 */
+	private drawText(b: Block, n: Node, span: HTMLElement) {
+		// An embedded document's source is not in the node: the node holds a link,
+		// and what is shown is what was found behind it. Otherwise no redraw would
+		// happen when that document itself changes.
+		const src = b.kind === 'sticky' && b.embed ? `\u0000embed:${b.embedText ?? ''}` : n.text
+		if (span.dataset.src === src) return
+		span.dataset.src = src
+		// In code there is no markup: an asterisk there is an asterisk, not italics.
+		if (b.kind === 'code') span.textContent = n.text
+		// A sticky's body is a piece of a document rather than a label: a heading
+		// and a nested list both mean something in it.
+		else if (b.kind === 'sticky') span.innerHTML = stickyBody(b, n)
+		else span.innerHTML = renderInline(n.text)
+		// A node's size is taken by measurement, while an image arrives later than
+		// the network: without a second layout the node would stay the size of the
+		// empty space under it.
+		for (const img of span.querySelectorAll('img')) {
+			img.addEventListener('load', () => this.relayout(true), { once: true })
+		}
+	}
+
+	/**
 	 * Picking the stickies' type size. Called from `measure` between the reset of the
 	 * sizes and the measurement: by that time the width is down to the styled one
 	 * (`--sw`), so the text wraps exactly where it will wrap on screen.
@@ -781,10 +842,17 @@ export class View {
 	 */
 	private fitStickies() {
 		for (const b of this.doc?.blocks ?? []) {
-			if (b.kind !== 'sticky' || b.size !== undefined || !b.height) continue
+			if (b.kind !== 'sticky') continue
 			const n = b.nodes[0]
 			const el = n && this.els.get(n.uid)
 			if (!el) continue
+			// A sheet with a size set by hand, or with no box, is not picked for — and
+			// there is nothing to remember about it either: a forgotten step would
+			// come back onto the canvas in the first frame without a measurement.
+			if (b.size !== undefined || !b.height) {
+				this.fitted.delete(n.uid)
+				continue
+			}
 			el.style.minHeight = '0'
 			const size = fitSize(b.height, (step) => {
 				el.style.setProperty('--sfs', `${step.fs}px`)
@@ -795,6 +863,7 @@ export class View {
 			el.style.minHeight = ''
 			el.style.setProperty('--sfs', `${size.fs}px`)
 			el.style.setProperty('--slh', `${size.lh}px`)
+			this.fitted.set(n.uid, size)
 		}
 	}
 
@@ -1699,16 +1768,31 @@ export class View {
 			const [x, y] = at[h.dataset.side!]!
 			h.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(3)})`
 		}
-		// The size handles stand exactly on the corners, with no offset: a sheet is
-		// dragged by its corner, and a handle moved off it would lie about where it is.
-		const corners: Record<string, [number, number]> = {
+		// The size handles stand exactly on the brims, with no offset: a sheet is
+		// dragged by its edge, and a handle moved off it would lie about where that
+		// edge is.
+		const mid: Record<string, [number, number]> = {
 			tl: [n.ax, n.ay],
 			tr: [n.ax + n.aw, n.ay],
 			br: [n.ax + n.aw, n.ay + n.ah],
 			bl: [n.ax, n.ay + n.ah],
+			t: [n.ax + n.aw / 2, n.ay],
+			r: [n.ax + n.aw, n.ay + n.ah / 2],
+			b: [n.ax + n.aw / 2, n.ay + n.ah],
+			l: [n.ax, n.ay + n.ah / 2],
 		}
 		for (const g of this.grips) {
-			const [x, y] = corners[g.dataset.corner!]!
+			const grip = g.dataset.grip!
+			const [x, y] = mid[grip]!
+			// A brim strip is as long as the whole side — and the side is a world one,
+			// so on screen its length depends on the zoom. The thickness is set by the
+			// styles, the length has to be computed: `scale(1/z)` cancels the zoom for
+			// it too, so what goes in is the screen length, `world × z`.
+			if (grip.length === 1) {
+				const along = `${((grip === 't' || grip === 'b' ? n.aw : n.ah) * this.cam.z).toFixed(1)}px`
+				if (grip === 't' || grip === 'b') g.style.width = along
+				else g.style.height = along
+			}
 			g.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${k.toFixed(3)})`
 		}
 	}
@@ -1724,7 +1808,11 @@ export class View {
 	}
 
 	/**
-	 * The sheet that will appear from the "plus" — in its future place.
+	 * A sheet that is not there yet — in its future place.
+	 *
+	 * There are two such places: the neighbour from the "plus", and the sheet picked
+	 * on the rail that rides along with the cursor. The sheet is one and the same, so
+	 * one place in the code draws it.
 	 *
 	 * The look is taken from the original sticky, and taken not as similar values but
 	 * as the very same ones: the paper, the ink, the type size and the leading are
@@ -1732,20 +1820,34 @@ export class View {
 	 * the preview cannot drift apart from what will appear: there is nothing to
 	 * drift, the properties are one.
 	 *
-	 * The size and the place come from the same rule by which the "plus" lays a
-	 * neighbour down — otherwise the preview would show one thing while the press did
-	 * another, and that would be worse than showing nothing.
+	 * A sheet from the rail has no source at all, and `src` there is not a node but
+	 * the name of a colour: the paper and the ink come from the palette, the type
+	 * size from the ceiling of the automatic pick. It is the same size the created
+	 * sheet will get: its words are short, and the pick has nothing to climb down from.
+	 *
+	 * The size and the place come from the same rule by which the creation itself
+	 * lays a sheet down — otherwise the preview would show one thing while the press
+	 * did another, and that would be worse than showing nothing.
 	 */
-	setSheet(src: Node | null, at: Rect | null, text = '') {
-		const el = src && this.els.get(src.uid)
-		if (!el || !at) {
+	setSheet(src: Node | string | null, at: Rect | null, text = '') {
+		const el = typeof src === 'string' ? null : src && this.els.get(src.uid)
+		if ((!el && typeof src !== 'string') || !at) {
 			this.sheet.style.display = 'none'
 			return
 		}
-		for (const key of ['--sfill', '--sink', '--sfs', '--slh']) {
-			const v = el.style.getPropertyValue(key)
-			if (v) this.sheet.style.setProperty(key, v)
-			else this.sheet.style.removeProperty(key)
+		if (el) {
+			for (const key of ['--sfill', '--sink', '--sfs', '--slh']) {
+				const v = el.style.getPropertyValue(key)
+				if (v) this.sheet.style.setProperty(key, v)
+				else this.sheet.style.removeProperty(key)
+			}
+		} else if (typeof src === 'string') {
+			const st = stickySwatch(src)
+			const sz = stickySize(FIT_TOP) ?? FIT_FLOOR
+			this.sheet.style.setProperty('--sfill', st.fill)
+			this.sheet.style.setProperty('--sink', st.ink)
+			this.sheet.style.setProperty('--sfs', `${sz.fs}px`)
+			this.sheet.style.setProperty('--slh', `${sz.lh}px`)
 		}
 		this.sheet.style.setProperty('--sw', `${at.w}px`)
 		this.sheet.style.setProperty('--sh', `${at.h}px`)
@@ -1890,16 +1992,34 @@ export class View {
 		return null
 	}
 
-	/** Before an edit we show the source markdown, not the rendered result. */
+	/**
+	 * Before an edit we show the source markdown, not the rendered result.
+	 *
+	 * Back again the text is drawn by the common `drawText` — the same one the
+	 * rebuild draws a node with. The "already drawn" mark has to be cleared first:
+	 * during the edit the node held the source, while the mark said all along that
+	 * what was there was finished HTML, and the drawer would have believed it and
+	 * done nothing.
+	 */
 	showRawText(n: Node, raw: boolean) {
 		const el = this.els.get(n.uid)
 		if (!el) return
 		const span = this.textOf(el)
-		if (raw) span.textContent = n.text
-		else {
-			span.dataset.src = n.text
-			span.innerHTML = renderInline(n.text)
+		if (raw) {
+			span.textContent = n.text
+			return
 		}
+		// The edit may have cut the text into several pieces: parsing a paste of
+		// multi-line text, the browser puts every line into an element of its own.
+		// All the typed text has already been carried over into the model and is
+		// about to be drawn anew in the first of them, so the rest are a second copy
+		// of the same lines, and it would be left hanging on the canvas. Removing
+		// them is only allowed here, on the way out: during the edit they would be
+		// the lines under the cursor.
+		for (const extra of [...el.querySelectorAll('.mm-text')].slice(1)) extra.remove()
+		delete span.dataset.src
+		const b = this.blockOfNode(n)
+		if (b) this.drawText(b, n, span)
 	}
 
 	labelOf(edgeId: string) {

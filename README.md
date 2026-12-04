@@ -174,7 +174,7 @@ document, and leave room for the next keys.
 | the arrows | to the nearest node in that direction |
 | the panel above a node | the shape, the colour, the alignment, the deletion |
 | the menu of a diagram | the direction of the flow, the layout, "Remove the emptiness" |
-| the rail on the left | a new block of any type at the end of the file |
+| the rail on the left | a new block of any type at the end of the file; a sticky — where one presses |
 
 The arrows in a diagram look for a neighbour in a cone of forty-five degrees rather
 than strictly opposite: opposite there may be nobody, while by eye a person sees
@@ -327,7 +327,7 @@ instead of the keys and is put away with a tap.
 
 | | |
 |---|---|
-| <kbd>F2</kbd> | edit the text of the selected; a double click does the same |
+| <kbd>F2</kbd> | edit the text of the selected; with a mouse — by one click on the node |
 | <kbd>⌘C</kbd> / <kbd>⌘X</kbd> / <kbd>⌘V</kbd> | copy, cut, paste — as ordinary markdown |
 | <kbd>⌘D</kbd> | duplicate; a sheet together with its block, with a shift of 24 |
 | <kbd>N</kbd> | a new sheet under the cursor, at once in an edit |
@@ -554,22 +554,34 @@ quote. A nested list lies inside its own item rather than next to it, and the nu
 counted by the browser. There are no tables and no diagrams inside: a diagram inside a
 sticky is a block inside a block, another capability with another price.
 
+Lines in a row are one paragraph with breaks, and a paragraph is ended by an empty
+line. The indent between the paragraphs means "a new paragraph", and between the lines of
+one paragraph it has no business: while it stood there, the showing went in a step of 40
+where an edit of that same text went in a step of 36, and the text jumped as soon as one
+poked it. Out of that same thing follows the promise of the section on the height: a text
+of three lines takes exactly three leadings rather than three plus two gaps — otherwise
+the fitting of the type would count by a height the scale does not have.
+
 **The size.** A new sheet is a square of 240 × 240, and both numbers are written into the
 file (`w=`, `h=`): an empty sticky has a size too, and it is put down before words appear
 in it. The `h=` is a lower boundary rather than an exact size: text that did not fit it
 pushes the sheet apart. The floor is 48 for either side.
 
-**The size by a corner.** A selected sheet has a circle at every corner: pull it and the
-size changes. One corner is pulled, the opposite one stays in place, the proportions are
-free — the squareness of a sheet is only a default, and a corner taken off by `+100, +40`
-gives 340 × 280. The floor is the same 48 × 48: a corner taken past the opposite one does
-not turn the box over and does not drag the sheet off its place. The ceilings are the same
-as at the format: 720 in width, 1600 in height, 400 at a sheet with an embedded document.
-The type after a stretching is fitted anew — the box has become another, and the fitting
-counts by precisely that. With the grid on, the corner stands on its step, and <kbd>⌥</kbd>
-takes that off, as at a drag. Into the file go the `w=`, the `h=` and the `at=`: a corner is
-pulled, and everything that changed by it is written. The middle dots of the sides are not
-handles of the size, they have business of their own, below.
+**The size by a corner and by an edge.** A selected sheet has a circle at every corner,
+and along every side a bar: pull one and the size changes. One grip is pulled, the opposite
+edge stays in place, the proportions are free — the squareness of a sheet is only a default,
+and a corner taken off by `+100, +40` gives 340 × 280. A corner leads both sides, an edge
+one: at the right and the left the height stays as it was, at the top and the bottom the
+width — and not "stays the same" but is not counted at all, otherwise a chance move of the
+mouse across the pull would correct it too. The floor is the same 48 × 48: a grip taken past
+the opposite edge does not turn the box over and does not drag the sheet off its place. The
+ceilings are the same as at the format: 720 in width, 1600 in height, 400 at a sheet with an
+embedded document. The type after a stretching is fitted anew — the box has become another,
+and the fitting counts by precisely that. With the grid on, the grip stands on its step, and
+<kbd>⌥</kbd> takes that off, as at a drag. Into the file go the `w=`, the `h=` and the `at=`:
+a grip is pulled, and everything that changed by it is written. The middle of a side does not
+go to a handle of the size — there is the "+", which has business of its own, below; the bar
+of the edge flows around it from both sides.
 
 **The padding is a fraction of the width** rather than a constant: 6 % of it, no less than
 4 and no more than 20 pixels. The number is not ours, it is out of their code, and the sense
@@ -588,20 +600,39 @@ file of its own and is read there, and on the canvas it is a preview. There is n
 inside a sheet deliberately — the canvas itself scrolls with the wheel, and a nested scroll
 on it is a trap.
 
+**While the text is typed, the layout goes after it.** A node grows right in the DOM — a
+sheet pushes apart downwards, a node of a map spreads out in width — while the handles of the
+size, the bars of the edges and the pluses are counted off the model, and with no recounting
+they stay in their former place: measured on a sheet of 240 × 240 — the text stretched the
+paper to 497, and the lower handles fell 82 screen pixels behind. So on every frame of the
+typing goes that same recounting an edit ends by. Out of that same thing comes the live
+automatic fitting of the type: a text that has outgrown the box grows smaller along the typing
+rather than after it, and the exit from the edit has nothing left to change. Into the file the
+growth off the text does not go: the `h=` is a lower boundary, and only a handle of the size
+rewrites it.
+
 **The type** is a `size=` as a step of the scale `13 · 15 · 18 · 21 · 27 · 36`. With no
 record (or with an `auto`) the type is fitted by itself: the largest at which the text fits
 the box — from 27 down to 13. The fitted one is not written into the file: it is computed out
 of the text and the box, and in the file there is only what the person chose. A sheet with no
 `h=` has no box, and there is nothing to fit out of: it is set in the smallest step.
 
-**A new sheet is by the key `N`**, and it appears where the cursor is, at once in an edit. A
-mode of "chose a tool — poke" is not needed for that: the cursor on the canvas is known
-anyway, and a mode we have rejected once already (the header of [rail.ts](src/rail.ts)). The
-sheet lands with its middle under the cursor — by a corner it would drive off to the right
-and down, past the place one is looking at; with the grid on the place is rounded to its
-step, as at a drag. The button in the rail has not gone anywhere and works differently: from
-it a sheet stands in the flow of the document, because at that moment the cursor is over the
-rail rather than over the canvas.
+**A new sheet is by the key `N`**, and it appears where the cursor is, at once in an edit.
+The sheet lands with its middle under the cursor — by a corner it would drive off to the right
+and down, past the place one is looking at; with the grid on the place is rounded to its step,
+as at a drag.
+
+**The button of a sticky in the rail** asks for a place: the chosen sheet drives after the
+cursor — at full strength, by the same paper and the same type it will appear with — and stands
+where one pressed. <kbd>Esc</kbd> or another button of the rail take the choice off, having
+created nothing. The second press is needed by precisely it: at the key the cursor is on the
+canvas already, while at the button it is over the rail, and there is nowhere to take a place
+from — with no asking the sheet would drive off to the end of the document, and the camera
+after it. A mode of "chose a tool — poke" is not here: we have rejected it once already (the
+header of [rail.ts](src/rail.ts)), and this is not it — a tool stays switched on and makes a
+second sheet, a third, while the chosen one lives until the first press. A right click on the
+empty canvas does not ask for a place: it has named it already, and a sticky out of that menu
+stands right in the point of the click.
 
 **The panel of a sheet**: edit · `− Auto +` · the colour of the paper · `narrower` /
 `wider` · duplicate · delete. The type steps along the same scale and from the size that is
@@ -741,8 +772,8 @@ right out of `style.css`, so it cannot diverge from the styles.
 **The rail on the left**
 
 The strip of icons at the left edge answers one question: what can be put on the canvas now. At
-the top are seven types of block: a map, a diagram, lanes, a board, an exchange of messages, a
-plan of work, the path of a user. That group never changes, and that is no small thing: the
+the top are ten types of block: a map, a diagram, lanes, a board, an exchange of messages, a
+plan of work, the path of a user, a table, a block of code, a sticky. That group never changes, and that is no small thing: the
 button of a type is aimed at without looking, and it would travel vertically at every change of
 the selection.
 
@@ -752,8 +783,11 @@ branch, on a board a card, in a gantt a task, in a sequence a participant. What 
 in this block is not in the rail at all: a grey button would take the same place and would
 demand an explanation of why it is grey.
 
-The rail is not tools in the sense of Whimsical: no modes, no "choose and poke the canvas". A
-node at ours is a line of the file rather than an object put down anywhere. Exactly two things
+The rail is not tools in the sense of Whimsical: there are no modes here. A node at ours is a
+line of the file rather than an object put down anywhere, and its place is given to it by the
+structure. The one exception is a sticky: in the file too it lies where it was put, so its
+button asks for a place by a press. A tool it does not become by that: a tool stays switched on
+and makes a second sheet, a third, while the chosen one lives until the first press. Exactly two things
 can be added to a document — a block and an element inside a block — and the rail is exactly
 them. A button does the same as <kbd>Tab</kbd>: the kind of element is chosen by one common
 function [addKind](src/rail.ts), so the rail physically cannot offer a card where
@@ -836,8 +870,9 @@ does nothing.
 
 **The right click**
 
-On a node, copy, duplicate, delete; on an empty canvas, the same seven types of block as in the
-rail. There is no separate surface here: the right click opens lists already assembled, so there
+On a node, copy, duplicate, delete; on an empty canvas, the same ten types of block as in the
+rail, and a sticky out of that menu stands right in the point of the click: the place the right
+click has named already. There is no separate surface here: the right click opens lists already assembled, so there
 is almost no code in it.
 
 There is no paste in the menu, deliberately: the browser does not let one read the clipboard
@@ -1074,7 +1109,7 @@ would mean several different answers to the question "where".
 
 | | |
 |---|---|
-| a double click | an edit of the text |
+| a click on a node | an edit of the text, the caret into the very word one clicked |
 | <kbd>⌫</kbd> | delete a node or a link |
 | <kbd>⌘</kbd>+<kbd>Z</kbd> / <kbd>⌘</kbd>+<kbd>⇧</kbd>+<kbd>Z</kbd> | undo / redo |
 | <kbd>F</kbd> | fit to the screen |
@@ -1088,6 +1123,14 @@ would mean several different answers to the question "where".
 | <kbd>⌘</kbd>+<kbd>S</kbd> | save |
 | dragging the background | a pan |
 | <kbd>⌘</kbd>+the wheel | a zoom |
+
+**A click on a node is "I am editing its text".** Such a click can be told from a drag
+exactly: a drag begins only past the threshold of a pull, and a press that has not moved from
+its place cannot be confused with anything. Three cases do not open an edit, and every one of
+them means something else: with <kbd>⇧</kbd> or <kbd>⌘</kbd> a selection is gathered; when
+several are selected, a click on one of them is about the selection too — they are edited one
+at a time; and a finger, to which an edit costs a keyboard slid out, still opens it there by a
+double tap.
 
 The undo works by snapshots of markdown: the source of truth is the text of the file, so a rollback is a
 repeated parsing. Dearer than a journal of inverse operations, but it cannot diverge from the file; on

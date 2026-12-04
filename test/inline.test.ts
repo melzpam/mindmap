@@ -243,6 +243,21 @@ test('the blocks: a heading, a list, a paragraph', () => {
 	assert.match(h, /<div class="mm-p">a paragraph<\/div>/)
 })
 
+test('consecutive lines are one paragraph with breaks, not a paragraph a line', () => {
+	// The difference is visible to the eye: between paragraphs there is a gap,
+	// between the lines of one only the leading. While every line was a
+	// paragraph, a sheet displayed at a step of 40 where editing the same text
+	// ran at 36.
+	assert.equal(
+		renderBlocks('Hello\nhow are you?\n1'),
+		'<div class="mm-p">Hello<br>how are you?<br>1</div>'
+	)
+})
+
+test('a blank line ends the paragraph', () => {
+	assert.equal(renderBlocks('one\n\ntwo'), '<div class="mm-p">one</div><div class="mm-p">two</div>')
+})
+
 test('a nested list lies INSIDE its own item', () => {
 	// The main property: the second level is a child of the item rather than its
 	// neighbour. A neighbour would look the same while a list has no numbering,

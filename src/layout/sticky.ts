@@ -62,6 +62,16 @@ export type StickySide = 't' | 'r' | 'b' | 'l'
 /** A sticky's corners: it is dragged by them to change its size. */
 export type StickyCorner = 'tl' | 'tr' | 'br' | 'bl'
 
+/**
+ * What a sticky is dragged by: a corner moves both sides at once, an edge only one.
+ *
+ * The edges here carry the same letters as `StickySide`, and that is no
+ * coincidence: it is one and the same side, it simply has two jobs — the "plus"
+ * lays a neighbour down, the drag changes the size. What tells them apart is
+ * where you press, not the name.
+ */
+export type StickyGrip = StickyCorner | StickySide
+
 export interface SizeLimits {
 	wMin: number
 	wMax: number
@@ -70,35 +80,50 @@ export interface SizeLimits {
 }
 
 /**
- * A sticky's new box when its corner is led to the point `to`.
+ * A sticky's new box when its grip is led to the point `to`.
  *
  * The rule is taken wholly from measurements (docs/sticky-whimsical.md, section
- * 8), and it has three parts. First: **the opposite corner stays put** — what is
- * dragged is not the box but one of its corners, and two sides out of four stay
- * where they were. Second: **the proportions are free** — a sticky is square only
- * by default, and a corner led by `+100, +40` gives exactly 340 × 280, not a
- * fitted square. Third: **the limits clamp the side, not the point** — a corner
- * led past the opposite one leaves the box on the floor of 48 × 48, and the fixed
- * corner does not budge; the same above, at the ceiling.
+ * 8), and it has three parts. First: **the opposite edge stays put** — what is
+ * dragged is not the box but one of its grips, and what faces it stays where it
+ * was. Second: **the proportions are free** — a sticky is square only by default,
+ * and a corner led by `+100, +40` gives exactly 340 × 280, not a fitted square.
+ * Third: **the limits clamp the side, not the point** — a grip led past the
+ * opposite edge leaves the box on the floor of 48 × 48, and the fixed edge does
+ * not budge; the same above, at the ceiling.
+ *
+ * A corner changes both sides, an edge only one: with `r` and `l` the height
+ * stays as it was, with `t` and `b` the width. The axis the grip does not touch
+ * is not merely "unchanged": it is not computed at all, otherwise a stray sideways
+ * move of the mouse would nudge it too.
  *
  * The sides are rounded to whole numbers, and the moving edge is counted from the
  * fixed one: otherwise a fraction from the zoom would shift the very edge the
- * person did not touch, and "the opposite corner stays" would hold for one pixel.
+ * person did not touch, and "the opposite edge stays" would hold for one pixel.
  */
-export function sizeByCorner(
+export function sizeByGrip(
 	from: Rect,
-	corner: StickyCorner,
+	grip: StickyGrip,
 	to: { x: number; y: number },
 	lim: SizeLimits
 ): Rect {
-	const right = corner === 'tr' || corner === 'br'
-	const bottom = corner === 'bl' || corner === 'br'
+	const right = grip === 'tr' || grip === 'br' || grip === 'r'
+	const left = grip === 'tl' || grip === 'bl' || grip === 'l'
+	const bottom = grip === 'bl' || grip === 'br' || grip === 'b'
+	const top = grip === 'tl' || grip === 'tr' || grip === 't'
 	const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)))
-	const w = clamp(right ? to.x - from.x : from.x + from.w - to.x, lim.wMin, lim.wMax)
-	const h = clamp(bottom ? to.y - from.y : from.y + from.h - to.y, lim.hMin, lim.hMax)
+	const w = right
+		? clamp(to.x - from.x, lim.wMin, lim.wMax)
+		: left
+			? clamp(from.x + from.w - to.x, lim.wMin, lim.wMax)
+			: from.w
+	const h = bottom
+		? clamp(to.y - from.y, lim.hMin, lim.hMax)
+		: top
+			? clamp(from.y + from.h - to.y, lim.hMin, lim.hMax)
+			: from.h
 	return {
-		x: right ? from.x : from.x + from.w - w,
-		y: bottom ? from.y : from.y + from.h - h,
+		x: left ? from.x + from.w - w : from.x,
+		y: top ? from.y + from.h - h : from.y,
 		w,
 		h,
 	}
