@@ -231,7 +231,15 @@ function syncSelection() {
 		hk === 'mindmap' || hk === 'sticky' ? hk : 'flow'
 	)
 	refreshCtx()
+	onSelect?.()
 }
+
+/**
+ * What else the selection moves. Set by the source editor further down the file —
+ * a hook rather than a direct call, because the editor's own state is declared
+ * there, and a call from here would reach it before the line that creates it.
+ */
+let onSelect: (() => void) | null = null
 
 function selectEdge(e: Edge | null) {
 	selection = []
@@ -5250,6 +5258,10 @@ function viewMenu() {
 				['curvy', 'curved'],
 				['angular', 'angular'],
 			]),
+			pickOf('pane', 'Source', paneSide(), [
+				['right', 'on the right'],
+				['left', 'on the left'],
+			]),
 			{ kind: 'rule' },
 			itemOf('sides'),
 			itemOf('mini'),
@@ -5385,6 +5397,8 @@ cmds.add(
 	{ id: 'grow:v', title: 'Tree downwards', run: () => setGrow('v') },
 	{ id: 'lines:curvy', title: 'Edges curved', run: () => setLines('curvy') },
 	{ id: 'lines:angular', title: 'Edges angular', run: () => setLines('angular') },
+	{ id: 'pane:right', title: 'Source on the right', alt: 'markdown side', run: () => setPaneSide('right') },
+	{ id: 'pane:left', title: 'Source on the left', alt: 'markdown side', run: () => setPaneSide('left') },
 	{ id: 'sides', title: 'Two sides', on: () => view.opts.twoSided, run: toggleSides },
 	{ id: 'mini', title: 'Minimap', on: () => view.miniMode !== 'off', run: toggleMinimap },
 	{
@@ -5865,11 +5879,13 @@ const pane = document.createElement('aside')
 pane.className = 'mdpane'
 pane.innerHTML = `
   <div class="mdpane-grip"></div>
-  <div class="mdpane-head"><span>markdown</span><button data-a="close" title="Hide">✕</button></div>
+  <div class="mdpane-head"><span>markdown</span><span class="mdpane-acts"><button data-a="side" title="To the other side">⇄</button><button data-a="close" title="Hide">✕</button></span></div>
+  <div class="mdpane-mark"></div>
   <textarea spellcheck="false"></textarea>`
 host.appendChild(pane)
 
 const ta = pane.querySelector('textarea')!
+const paneMark = pane.querySelector('.mdpane-mark') as HTMLElement
 let paneWidth = 420
 let paneOpen = false
 let applyTimer = 0
@@ -5881,14 +5897,143 @@ function setPane(open: boolean) {
 	host.style.setProperty('--pane', open ? `${Math.min(paneWidth, window.innerWidth)}px` : '0px')
 	pane.classList.toggle('on', open)
 	if (open) syncTextFromDoc(true)
+	revealInText()
 }
+
+/**
+ * Which side of the canvas the editor stands on. The whole move is one class: the
+ * styles keep two numbers, `--pane-l` and `--pane-r`, and everything pinned to an
+ * edge of the canvas — the panel, the rail, the search, the hint — counts from
+ * them. Nothing here has to know about any of it.
+ */
+function setPaneSide(side: 'left' | 'right') {
+	host.classList.toggle('pane-left', side === 'left')
+	prefs.set('pane', side)
+	// The strip is placed from the field's box, and the field has just moved.
+	requestAnimationFrame(() => revealInText())
+}
+
+const paneSide = () => (host.classList.contains('pane-left') ? 'left' : 'right')
 
 function syncTextFromDoc(force = false) {
 	if (!paneOpen) return
 	if (!force && document.activeElement === ta) return
 	const md = serializeDoc(doc)
 	if (ta.value !== md) ta.value = md
+	revealInText()
 }
+
+/*
+ * The tie to the canvas the other way round: a press on an object takes the
+ * source to its line.
+ *
+ * Where the object lies is counted off the FIELD'S OWN TEXT rather than off
+ * `doc.lines`. The document on the canvas is edited in place — a sheet dragged,
+ * a word retyped — while its line numbers stay as the last parse left them, and
+ * by the second drag they would point at a neighbour. The text in the field, on
+ * the other hand, is rewritten whole on every change. So it is parsed anew, the
+ * objects are found in it by `uid` — which survives a re-parse, that is what it
+ * exists for — and the answer is exact for the very text the strip will lie on.
+ *
+ * Counted once per text and kept until the text changes: a press must not cost a
+ * parse of the whole document.
+ */
+let lineOf: Map<string, number> | null = null
+let lineOfText: string | null = null
+/** The row of the text the canvas is standing on; null — none is marked. */
+let markLine: number | null = null
+
+function srcLineMap(): Map<string, number> {
+	if (lineOf && lineOfText === ta.value) return lineOf
+	const map = new Map<string, number>()
+	for (const b of parseDoc(ta.value).blocks) {
+		// Not every parser gives a node a line of its own — in a table or a Gantt a
+		// cell really has none. Then the block answers for it: its heading if it has
+		// one, else its first line. Landing on the block is not landing on the node,
+		// but it is the right page of the file, and that is the whole promise here.
+		const fallback = b.srcTitle >= 0 ? b.srcTitle : b.srcStart
+		for (const n of b.nodes) map.set(n.uid, n.srcLine ?? fallback)
+	}
+	lineOf = map
+	lineOfText = ta.value
+	return map
+}
+
+/**
+ * The strip onto the line of what is selected, and the line into view.
+ *
+ * The focus stays on the canvas, deliberately. Moving it into the field would
+ * mean the next ⌫ or Tab lands in the text instead of on the diagram — and a
+ * press on an object is not a request to start typing. A field without focus does
+ * not paint its selection anywhere, so the row is painted by a strip of our own;
+ * the selection is set all the same, so that clicking into the text afterwards
+ * continues from the very line one was standing on.
+ */
+function revealInText() {
+	if (!paneOpen) {
+		markLine = null
+		paneMark.classList.remove('on')
+		return
+	}
+	// Not while the person is typing: that typing is what re-selects the node on
+	// the canvas, and the caret would jump out from under their hands.
+	if (document.activeElement === ta) return
+	const line = selected ? srcLineMap().get(selected.uid) : undefined
+	if (line === undefined) {
+		markLine = null
+		placeMark()
+		return
+	}
+	const rows = ta.value.split('\n')
+	const from = rows.slice(0, line).reduce((a, l) => a + l.length + 1, 0)
+	ta.setSelectionRange(from, from + (rows[line]?.length ?? 0))
+	markLine = line
+	// The field does not scroll itself without focus, so the row is brought into
+	// view by hand — to the middle, not to an edge: an edge says nothing about what
+	// is around the line. A row already in sight is left alone: a press on a
+	// neighbour must not shuffle the text under the eye.
+	const m = markMetrics()
+	const top = m.pad + line * m.lh
+	if (top < ta.scrollTop + m.lh || top > ta.scrollTop + ta.clientHeight - m.lh * 2) {
+		ta.scrollTop = Math.max(0, top - ta.clientHeight / 2)
+	}
+	placeMark()
+}
+
+const markMetrics = () => {
+	const cs = getComputedStyle(ta)
+	return { lh: parseFloat(cs.lineHeight) || 20, pad: parseFloat(cs.paddingTop) || 0 }
+}
+
+/**
+ * The strip's place: the field's own box, minus how far the text has scrolled.
+ *
+ * Which row is marked is held apart from whether the strip is visible — the row
+ * scrolled out of sight is still the row one is standing on, and scrolling back
+ * must bring the strip back rather than leave the field blank for good.
+ */
+function placeMark() {
+	if (markLine === null) {
+		paneMark.classList.remove('on')
+		return
+	}
+	const { lh, pad } = markMetrics()
+	const y = ta.offsetTop + pad + markLine * lh - ta.scrollTop
+	paneMark.classList.toggle('on', y > ta.offsetTop - lh && y < ta.offsetTop + ta.clientHeight)
+	paneMark.style.top = `${y}px`
+	paneMark.style.height = `${lh}px`
+}
+
+ta.addEventListener('scroll', placeMark)
+
+// While typing in the field the strip says nothing true: the lines move under it,
+// and the canvas's selection is being rebuilt by that very typing. On leaving the
+// field the row is found anew — by then the text has stopped moving.
+ta.addEventListener('focus', () => {
+	markLine = null
+	placeMark()
+})
+ta.addEventListener('blur', () => revealInText())
 
 function applyFromText() {
 	// We do not touch the camera and do not wipe the canvas: a person types and
@@ -5914,14 +6059,26 @@ ta.addEventListener('keydown', (e) => {
 	ta.dispatchEvent(new Event('input'))
 })
 
+onSelect = revealInText
+
 pane.querySelector('[data-a="close"]')!.addEventListener('click', () => setPane(false))
+pane
+	.querySelector('[data-a="side"]')!
+	.addEventListener('click', () => setPaneSide(paneSide() === 'left' ? 'right' : 'left'))
 
 // the width handle
 const grip = pane.querySelector('.mdpane-grip') as HTMLElement
 grip.addEventListener('pointerdown', (e) => {
 	grip.setPointerCapture(e.pointerId)
 	const move = (ev: PointerEvent) => {
-		paneWidth = Math.max(260, Math.min(900, window.innerWidth - ev.clientX))
+		// The handle lies on the side that faces the canvas, so the width grows the
+		// other way on each side: from the window's right edge, or from the editor's
+		// own left one, which the library has already pushed aside.
+		const raw =
+			paneSide() === 'left'
+				? ev.clientX - pane.getBoundingClientRect().left
+				: window.innerWidth - ev.clientX
+		paneWidth = Math.max(260, Math.min(900, raw))
 		host.style.setProperty('--pane', `${paneWidth}px`)
 	}
 	const up = (ev: PointerEvent) => {
@@ -5941,6 +6098,9 @@ grip.addEventListener('pointerdown', (e) => {
 
 view.opts.vertical = prefs.get('grow') === 'v'
 view.opts.lines = prefs.get('lines')
+// The side of the editor is a class and nothing more, so it is put on before the
+// first paint: the canvas's edges are computed from it.
+host.classList.toggle('pane-left', prefs.get('pane') === 'left')
 view.setSkin(prefs.get('skin'))
 view.setTheme(prefs.get('theme'))
 view.setMinimap(prefs.get('minimap'))

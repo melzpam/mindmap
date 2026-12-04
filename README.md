@@ -1233,6 +1233,29 @@ At a repeated parsing the nodes are matched by a stable identifier: for a map th
 tree, for a diagram the name of the node. So the elements of the DOM are reused, the nodes travel to new
 places, and the folded branches and the position of the camera are not reset.
 
+**The caret follows the press.** A press on an object takes the source to that object's line and marks
+the row with a strip: one sees what one is standing on. A list item answers for its own line, a node of
+a mermaid map for its own, a node of a diagram for the line it is first named on — that is where it is
+declared in full. Where a node has no line of its own — a cell of a table, a bar of a Gantt — the
+block's heading answers for it: that is not the node, but it is the right page of the file.
+
+The row is counted off the text in the field rather than off the document on the canvas. The document
+is edited in place, and its line numbers go stale with the first drag, while the field's text is
+rewritten whole; so the field's own text is parsed anew and the objects are found in it by the same
+stable identifier. The count is kept until the text changes — a press must not cost a parse every time.
+
+The focus stays on the canvas, deliberately: moving it into the field would mean the next
+<kbd>⌫</kbd> or <kbd>Tab</kbd> lands in the text instead of on the diagram. A field without focus paints
+no selection of its own, which is why the row is marked by a strip; the selection is set all the same,
+so that clicking into the text afterwards continues from the line one was standing on. While one types
+in the field the strip is taken off — the lines are moving under it — and comes back on leaving.
+
+**The side** is the person's. "Source: on the left / on the right" in the "View" menu, the `⇄` in the
+editor's own head, and it is remembered. The styles keep two numbers instead of one, `--pane-l` and
+`--pane-r`: everything that only subtracts a width does not care which side it is, while everything
+pinned to an edge of the canvas — the upper panel, the rail, the search, the hint — counts from the
+pair. So the move is one class and no copy of a rule.
+
 **The selection**
 
 | | |

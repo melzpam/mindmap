@@ -33,6 +33,10 @@ const CHOICE = {
 	lines: ['curvy', 'angular'],
 	minimap: ['auto', 'on', 'off'],
 	exportSkin: ['as-is', 'light', 'dark'],
+	/* Which side of the canvas the source editor stands on. Right by default —
+	   that is where it has always stood, and a default that moves under people who
+	   never asked is not a default. */
+	pane: ['right', 'left'],
 } as const
 
 /** Toggles: the value here is the one the application opens with the first time. */

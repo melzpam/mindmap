@@ -93,6 +93,13 @@ body {
 	/* The side panels' width: the canvas lives between them, and they set it. */
 	--lib: 0px;
 	--pane: 0px;
+	/* …and which side the source editor stands on. `--pane` stays the editor's
+	   width whichever side it is, because everything that only subtracts a width
+	   does not care; these two say where that width lies, and everything pinned to
+	   an edge of the canvas counts from them rather than from the window's edge.
+	   Without the pair every such rule would need a copy under `.pane-left`. */
+	--pane-l: 0px;
+	--pane-r: var(--pane);
 	/* The rail's width. Unlike the panels it does not move the canvas but lies on
 	   top, yet the lower left corner under it is taken — and the minimap knows it. */
 	--rail: 38px;
@@ -101,13 +108,21 @@ body {
 	--barh: 38px;
 }
 
+/* The editor on the left: the library is still the leftmost column, the editor
+   stands beside it, and the canvas begins after both. The side is the person's
+   habit about the sides of a screen, and a habit is not something to legislate. */
+#app.pane-left {
+	--pane-l: var(--pane);
+	--pane-r: 0px;
+}
+
 /* ── the canvas ────────────────────────────────────────────────────────── */
 
 .mm-host {
 	position: absolute;
 	inset: 0;
-	right: var(--pane);
-	left: var(--lib);
+	right: var(--pane-r);
+	left: calc(var(--lib) + var(--pane-l));
 	overflow: hidden;
 	background-image: radial-gradient(var(--dots) 1px, transparent 1px);
 	background-position: 0 0;
@@ -892,7 +907,7 @@ body {
 	padding: 6px 8px;
 	/* The canvas goes under the notch and the rounded corners, the panels do not. */
 	top: calc(12px + env(safe-area-inset-top, 0px));
-	left: calc(12px + var(--lib) + env(safe-area-inset-left, 0px));
+	left: calc(12px + var(--lib) + var(--pane-l) + env(safe-area-inset-left, 0px));
 	/* There are more buttons than fit a tablet's screen, let alone a phone's. The
 	   panel butts into the edge and scrolls sideways. */
 	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
@@ -1079,7 +1094,7 @@ body {
 	align-items: center;
 	padding: 5px 4px;
 	top: calc(58px + env(safe-area-inset-top, 0px));
-	left: calc(12px + var(--lib) + env(safe-area-inset-left, 0px));
+	left: calc(12px + var(--lib) + var(--pane-l) + env(safe-area-inset-left, 0px));
 	/* A low window is shorter than the rail: it butts into the screen's edge and
 	   scrolls, as the top panel does — rather than running under the bottom edge. */
 	max-height: calc(100dvh - 82px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
@@ -1223,7 +1238,7 @@ body {
 	position: absolute;
 	top: calc(12px + env(safe-area-inset-top, 0px));
 	/* The canvas's centre, not the window's: the panels at the sides take theirs. */
-	left: calc(var(--lib) + (100vw - var(--lib) - var(--pane)) / 2);
+	left: calc(var(--lib) + var(--pane-l) + (100vw - var(--lib) - var(--pane)) / 2);
 	z-index: 20;
 	display: none;
 	gap: 4px;
@@ -1357,7 +1372,7 @@ body {
 	   is they lie across the window's whole width, and each learns about the narrowed
 	   canvas by itself. Without `--pane` the hint went entirely under the open editor
 	   rather than by an edge: on a window of 1024 it stood at 722–1012 with the canvas ending at 604. */
-	right: calc(12px + var(--pane) + env(safe-area-inset-right, 0px));
+	right: calc(12px + var(--pane-r) + env(safe-area-inset-right, 0px));
 	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
 	/* The canvas is sometimes narrower than the hint itself — in a narrow window with
 	   both panels. Then it shrinks by the canvas instead of riding onto the library. */
@@ -1788,6 +1803,7 @@ kbd {
 	top: 0;
 	right: 0;
 	bottom: 0;
+	left: auto;
 	/* Above the node's panel: on a phone the editor takes the whole screen, and a
 	   panel that surfaced over it would cover its own close button. */
 	z-index: 25;
@@ -1800,6 +1816,21 @@ kbd {
 
 .mdpane.on {
 	display: flex;
+}
+
+/* On the left the editor stands beside the library, and everything that had a
+   side turns round with it: the border that faces the canvas, and the handle the
+   width is dragged by. */
+#app.pane-left .mdpane {
+	right: auto;
+	left: var(--lib);
+	border-right: var(--stroke-default) solid var(--rule);
+	border-left: none;
+}
+
+#app.pane-left .mdpane-grip {
+	right: -3px;
+	left: auto;
 }
 
 .mdpane-grip {
@@ -1830,6 +1861,12 @@ kbd {
 	text-transform: uppercase;
 }
 
+.mdpane-acts {
+	display: flex;
+	gap: 2px;
+	align-items: center;
+}
+
 .mdpane-head button {
 	padding: 2px 6px;
 	border: none;
@@ -1849,6 +1886,10 @@ kbd {
 }
 
 .mdpane textarea {
+	/* Above the strip of the current row: the strip lies behind the text, and the
+	   field's own background is transparent so that it shows through. */
+	position: relative;
+	z-index: 1;
 	flex: 1;
 	padding: 12px 16px;
 	border: none;
@@ -1864,6 +1905,28 @@ kbd {
 
 .mdpane textarea::selection {
 	background: var(--accent-tint);
+}
+
+/* The row the canvas is standing on.
+
+   A strip rather than the field's own selection, and the focus is deliberately
+   left on the canvas: taking it would mean the next ⌫ or Tab lands in the text
+   instead of on the diagram. A browser does not paint the selection of a field
+   without focus, so the row is painted here — the same line height as the text,
+   driven by `top` as the field scrolls. */
+.mdpane-mark {
+	position: absolute;
+	right: 0;
+	left: 0;
+	display: none;
+	height: 1.7em;
+	background: var(--accent-tint);
+	font: 400 12px/1.7 var(--font-mono);
+	pointer-events: none;
+}
+
+.mdpane-mark.on {
+	display: block;
 }
 
 .mm-d-path {
@@ -2030,8 +2093,8 @@ kbd {
 	/* Here the hint is stretched from edge to edge of the canvas, so the width is set
 	   by both edges rather than by `max-width`; `--lib` and `--pane` are needed by both. */
 	.hint {
-		left: calc(8px + var(--lib) + env(safe-area-inset-left, 0px));
-		right: calc(8px + var(--pane) + env(safe-area-inset-right, 0px));
+		left: calc(8px + var(--lib) + var(--pane-l) + env(safe-area-inset-left, 0px));
+		right: calc(8px + var(--pane-r) + env(safe-area-inset-right, 0px));
 		bottom: calc(8px + env(safe-area-inset-bottom, 0px));
 		max-width: none;
 	}

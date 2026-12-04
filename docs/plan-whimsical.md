@@ -427,6 +427,39 @@ hurting anything.
 selection, the scroll, the preference), `style.css` (the side).
 **A day and a half.**
 
+**Done.** Measured on the live canvas, a window of 1024 × 768 with the editor at
+its 420:
+
+| | On the right | On the left |
+|---|---|---|
+| the canvas | 0 – 604 | 420 – 1024 |
+| the editor | 604 – 1024 | 0 – 420 |
+| the upper panel | 12 – 592 | 432 – 1012 |
+| the rail | 12 – 50 | 432 – 470 |
+| the search | centred on 302 | centred on 722 |
+
+The canvas keeps its 604 on both sides, and everything pinned to its edge moves
+with it — the arithmetic went into two variables, `--pane-l` and `--pane-r`, so
+not one rule needed a copy under the new class. The width handle turns round with
+the panel and counts from the side that faces the canvas.
+
+The caret: a press on a list item gave line 6 `    - The user's pain`, on a
+diagram's node line 37 `  draft --> check{Check passed?}` — the line it is first
+named on — and on a Gantt's bar the block's heading, line 83 `## Work plan`, by
+the fallback. Six tests in `test/srcline.test.ts` hold that arithmetic.
+
+Two things the plan did not say. The row is counted off the text in the FIELD,
+not off `doc.lines`: the document on the canvas is edited in place and its line
+numbers go stale with the first drag, while the field's text is rewritten whole —
+so the field's own text is parsed anew and the objects found in it by `uid`. And
+the focus is left on the canvas: moving it would mean the next ⌫ lands in the
+text. A field without focus paints no selection, so the row is marked by a strip
+of our own, which holds its place as the field scrolls and is taken off while one
+types.
+
+The other way round — the caret in the text highlighting the object — is not
+done; it was marked cuttable in the plan and it is cut.
+
 ---
 
 ## 5. A picture as an object

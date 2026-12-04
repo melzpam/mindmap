@@ -56,6 +56,20 @@ export interface Node {
 	branch: number
 	/** A placeholder node: put on a long edge so it can skirt the layers. */
 	dummy: boolean
+	/**
+	 * The line of the file the node was declared on, counted from zero.
+	 *
+	 * It is not written anywhere and is not meant to be: it lives exactly as long
+	 * as the parse that produced it, like `embedText`. The source editor uses it to
+	 * put the caret where the person pressed on the canvas — and since the document
+	 * on the canvas is edited in place while its line numbers are not, the editor
+	 * parses the text in its own field anew rather than trusting these.
+	 *
+	 * Not every parser sets it: where a node has no line of its own the editor falls
+	 * back to the block's heading or its first line, and that is honest — in a table
+	 * or a Gantt a cell really does not have a line to itself.
+	 */
+	srcLine?: number
 
 	// --- the goal: where the layout put it, in world coordinates ---
 	x: number

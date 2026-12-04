@@ -141,7 +141,9 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 	let last: Node | null = null
 	let lastContent = 0
 
-	for (const line of lines) {
+	// The body of a list block starts at its very first line, so the document's line
+	// is the index plus the block's start — no shift for a fence or a marker.
+	for (const [li, line] of lines.entries()) {
 		const m = BULLET.exec(line)
 		if (!m) {
 			// A line with no marker, indented under the previous item's text, is its
@@ -176,6 +178,7 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 		}
 		const task = TASK.exec(text)
 		const node = makeNode(task ? task[2]!.trim() : text, parent)
+		node.srcLine = srcStart + li
 		if (task) node.checked = task[1]!.toLowerCase() === 'x'
 		if (tint) node.color = tint
 
@@ -284,6 +287,11 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 	let lane = -1
 	let dir: FlowDirection = 'TD'
 
+	// The line being read, counted in the document rather than in the body: plus one
+	// for the opening ``` of the fence. A node belongs to the line it was first
+	// named on — that is where it is declared in full, and where the eye looks for it.
+	let at = srcStart + 1
+
 	const ensure = (spec: string): Node | null => {
 		const parsed = parseNodeSpec(spec)
 		if (!parsed) return null
@@ -295,6 +303,7 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 			return existing
 		}
 		const node = makeNode(parsed.text, null, parsed.shape, parsed.id)
+		node.srcLine = at
 		// A node belongs to the lane it was first mentioned in.
 		if (lane >= 0) node.lane = lane
 		byId.set(parsed.id, node)
@@ -302,7 +311,8 @@ function parseFlow(lines: string[], title: string, srcStart: number, srcEnd: num
 		return node
 	}
 
-	for (const raw of lines) {
+	for (const [li, raw] of lines.entries()) {
+		at = srcStart + 1 + li
 		const t = raw.trim()
 		// A line with our marker that did not parse is almost always a typo, and
 		// keeping quiet about it is the worst thing: the person will decide the
@@ -1189,10 +1199,10 @@ function parseGantt(lines: string[], title: string, srcStart: number, srcEnd: nu
 // ───────────────────────────── mermaid mindmap ───────────────────────────────
 
 function parseMermaidMindmap(lines: string[], title: string, srcStart: number, srcEnd: number): Block {
-	type Raw = { indent: number; text: string; shape: NodeShape }
+	type Raw = { indent: number; text: string; shape: NodeShape; at: number }
 	const raws: Raw[] = []
 
-	for (const raw of lines) {
+	for (const [li, raw] of lines.entries()) {
 		const line = raw.replace(/%%.*$/, '')
 		if (!line.trim() || /^\s*mindmap\b/.test(line)) continue
 		const indent = line.length - line.trimStart().length
@@ -1216,11 +1226,13 @@ function parseMermaidMindmap(lines: string[], title: string, srcStart: number, s
 				break
 			}
 		}
-		raws.push({ indent, text: body, shape })
+		// Plus one: the body of a fence begins on the line after the opening ```.
+		raws.push({ indent, text: body, shape, at: srcStart + 1 + li })
 	}
 
 	const first = raws[0]
 	const root = makeNode(first?.text ?? title, null, first?.shape ?? 'round')
+	if (first) root.srcLine = first.at
 	const nodes: Node[] = [root]
 	const edges: Edge[] = []
 	const stack: { indent: number; node: Node }[] = [{ indent: first?.indent ?? 0, node: root }]
@@ -1229,6 +1241,7 @@ function parseMermaidMindmap(lines: string[], title: string, srcStart: number, s
 		while (stack.length > 1 && r.indent <= stack[stack.length - 1]!.indent) stack.pop()
 		const parent = stack[stack.length - 1]!.node
 		const n = makeNode(r.text, parent, r.shape)
+		n.srcLine = r.at
 		parent.children.push(n)
 		nodes.push(n)
 		edges.push(makeEdge(parent, n, '', 'solid', false))
@@ -1439,6 +1452,10 @@ function parseSticky(raw: string[], heading: string, srcStart: number, srcEnd: n
 	if (height !== undefined) height = clampH(height, embed, picture)
 	const body = raw.slice(1)
 	const n = makeNode(body.join('\n').replace(/^\n+|\s+$/g, ''), null, 'rect', 'sticky')
+	// A sheet's body is many lines; the press lands on the first of them. Selecting
+	// the whole quote would be a different promise — "here is your object" rather
+	// than "here is the line you are standing on".
+	n.srcLine = srcStart + 1
 	return {
 		kind: 'sticky',
 		title: heading || stickyTitle(body),
