@@ -4,8 +4,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    // Импорты пишутся с .ts: так их понимает и Vite, и сам node,
-    // поэтому тесты запускаются без сборщика и без загрузчика.
+    // Imports are written with .ts: that way both Vite and node itself understand
+    // them, so the tests run without a bundler and without a loader.
     "allowImportingTsExtensions": true,
     "types": ["vite/client"],
     "strict": true,
