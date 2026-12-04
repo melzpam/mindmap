@@ -42,7 +42,7 @@ export function createRoot(editor: Editor, text = 'Root') {
 	return id
 }
 
-/** Tab: дочерний узел. Enter: соседний. */
+/** Tab: a child node. Enter: a neighbouring one. */
 export function addTopic(editor: Editor, relativeTo: TopicShape, mode: 'child' | 'sibling') {
 	const parentTopicId =
 		mode === 'child' ? (relativeTo.id as string) : relativeTo.props.parentTopicId
@@ -68,14 +68,14 @@ export function addTopic(editor: Editor, relativeTo: TopicShape, mode: 'child' |
 }
 
 /**
- * Генератор дерева для нагрузочной проверки.
+ * A generator of a tree for a load check.
  *
- * ВАЖНО: всё создаётся ОДНИМ пакетным вызовом createShapes/createBindings.
- * Поштучные createShape в цикле ведут себя сверхлинейно: 4000 шейпов по одному —
- * ~9100 мс, тем же пакетом — ~73 мс (замер на M-чипе, production-сборка).
+ * IMPORTANT: everything is created in ONE batch call of createShapes/createBindings.
+ * One-by-one createShape calls in a loop behave superlinearly: 4000 shapes one at a time —
+ * ~9100 ms, the same batch — ~73 ms (measured on an M chip, a production build).
  *
- * `withArrows: false` рисует рёбра не arrow-шейпами, а своим слоем —
- * на равном числе объектов это 0.7 мс/кадр против 4.7 мс (см. docs/tldraw-evaluation.md).
+ * `withArrows: false` draws the edges not with arrow shapes but in a layer of its own —
+ * at an equal number of objects that is 0.7 ms/frame against 4.7 ms (see docs/tldraw-evaluation.md).
  */
 export function generateTree(
 	editor: Editor,
@@ -155,7 +155,7 @@ export function generateTree(
 	return performance.now() - t0
 }
 
-/** Авто-раскладка через ELK mrtree. */
+/** Auto-layout through ELK mrtree. */
 export async function layoutMindmap(editor: Editor, direction: 'RIGHT' | 'DOWN' = 'RIGHT') {
 	const topics = getTopics(editor)
 	if (topics.length === 0) return { ms: 0, nodes: 0 }

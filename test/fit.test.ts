@@ -4,65 +4,65 @@ import { FIT_FLOOR, FIT_STEPS, FIT_TOP, fitSize, type Size } from '../src/layout
 import { STICKY_SIZES } from '../src/layout/sticky.ts'
 
 /**
- * Поддельный замерщик: считает, сколько строк займёт текст при этом кегле,
- * по ширине коробки, и возвращает высоту. Браузерной обёртки он не повторяет
- * и не должен — проверяется не она, а спуск по лестнице.
+ * A fake measurer: it counts how many lines the text takes at this size, by the
+ * box's width, and returns the height. It does not repeat the browser's wrapper
+ * and must not — what is checked is not that but the descent down the ladder.
  */
 const paper = (chars: number, width: number) => {
 	const calls: number[] = []
 	const height = (s: Size) => {
 		calls.push(s.fs)
-		// Полширины кегля на знак — грубо, но монотонно, а больше от замера
-		// подбору ничего и не нужно.
+		// Half the size's width per character — crude, but monotonic, and the picking
+		// needs nothing more from a measurement.
 		return Math.ceil((chars * s.fs * 0.5) / width) * s.lh
 	}
 	return { height, calls }
 }
 
-test('короткому тексту достаётся верхняя ступень, и замер всего один', () => {
+test('a short text gets the top step, and there is exactly one measurement', () => {
 	const p = paper(6, 240)
 	const s = fitSize(240, p.height)
 	assert.equal(s.fs, FIT_TOP)
 	assert.deepEqual(p.calls, [FIT_TOP])
 })
 
-test('кегль спускается, пока текст не влезет в коробку', () => {
+test('the size descends until the text fits the box', () => {
 	const p = paper(300, 240)
 	const s = fitSize(240, p.height)
-	// По арифметике поддельного замерщика 300 знаков дают 612 пикселей на 27,
-	// 392 на 21, 288 на 18 и 200 на 15 — первая влезшая ступень и есть ответ.
+	// By the fake measurer's arithmetic 300 characters give 612 pixels at 27,
+	// 392 at 21, 288 at 18 and 200 at 15 — the first step that fits is the answer.
 	assert.equal(s.fs, 15)
-	// Меряется каждая ступень сверху вниз, ни одна дважды, и ниже найденной
-	// не меряется ни одна: поиск останавливается на первой подошедшей.
+	// Every step is measured from the top down, none twice, and below the one found
+	// none is measured: the search stops at the first that fits.
 	assert.deepEqual(p.calls, [27, 21, 18, 15])
 })
 
-test('ниже пола кегль не опускается, и сам пол не меряется', () => {
+test('below the floor the size does not go, and the floor is not measured', () => {
 	const p = paper(4000, 240)
 	const s = fitSize(240, p.height)
 	assert.deepEqual(s, FIT_FLOOR)
 	assert.equal(s.fs, 13)
-	// Замеров ровно на одну меньше, чем ступеней: пол возвращается без него.
+	// One measurement fewer than there are steps: the floor comes back without one.
 	assert.equal(p.calls.length, FIT_STEPS.length - 1)
 	assert.ok(!p.calls.includes(FIT_FLOOR.fs))
 })
 
-test('текст ровно по коробке считается влезшим', () => {
-	// Высота 240 при 240 — это «влезло»: предел включительный, иначе текст,
-	// набранный точно в размер, уезжал бы на ступень вниз без причины.
+test('text exactly the size of the box counts as fitting', () => {
+	// A height of 240 at 240 is "it fits": the limit is inclusive, otherwise text
+	// set exactly to size would go a step down for no reason.
 	const s = fitSize(240, (step) => (step.fs === FIT_TOP ? 240 : 0))
 	assert.equal(s.fs, FIT_TOP)
 })
 
-test('ступени автоподбора — из общей шкалы, сверху вниз, и крупнее 27 среди них нет', () => {
+test('the picking steps come from the common scale, top down, none above 27', () => {
 	assert.deepEqual(
 		FIT_STEPS.map((s) => s.fs),
 		[27, 21, 18, 15, 13]
 	)
-	// Каждая ступень — та же пара кегль/интерлиньяж, что в шкале: автоподбор
-	// не заводит своих размеров, иначе `size=` и подобранный кегль разошлись бы.
+	// Every step is the same size/leading pair as in the scale: the auto-picking
+	// invents no sizes of its own, or `size=` and the picked size would diverge.
 	for (const s of FIT_STEPS) assert.ok(STICKY_SIZES.some((x) => x.fs === s.fs && x.lh === s.lh), `${s.fs}`)
-	// 36 в шкале есть, но подбор до него не поднимается: только рукой.
+	// 36 is in the scale, but the picking does not rise to it: only by hand.
 	assert.ok(STICKY_SIZES.some((s) => s.fs === 36))
 	assert.ok(!FIT_STEPS.some((s) => s.fs === 36))
 })

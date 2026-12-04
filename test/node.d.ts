@@ -1,10 +1,10 @@
 /**
- * Встроенные модули node — ровно в том объёме, в каком их зовут тесты.
+ * The built-in node modules — exactly as much as the tests call for.
  *
- * Полные типы живут в `@types/node`: целый пакет ради трёх импортов, который
- * вдобавок надо держать в ногу с версией node. Проект обходится без него —
- * здесь объявлено только то, чем тесты пользуются. Позовут что-то ещё,
- * `tsc` об этом скажет, и строка допишется сюда.
+ * The full types live in `@types/node`: a whole package for three imports, which
+ * on top of that has to be kept in step with node's version. The project does
+ * without it — only what the tests use is declared here. Call something else, and
+ * `tsc` will say so, and the line will be added here.
  */
 
 declare module 'node:test' {
@@ -14,7 +14,7 @@ declare module 'node:test' {
 declare module 'node:assert/strict' {
 	interface Assert {
 		(value: unknown, message?: string): asserts value
-		/** Сужает тип: после `assert.ok(m)` значение уже не `null`. */
+		/** Narrows the type: after `assert.ok(m)` the value is no longer `null`. */
 		ok(value: unknown, message?: string): asserts value
 		equal(actual: unknown, expected: unknown, message?: string): void
 		notEqual(actual: unknown, expected: unknown, message?: string): void

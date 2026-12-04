@@ -3,14 +3,14 @@ import { test } from 'node:test'
 import { keyOf, Prefs } from '../src/prefs.ts'
 import type { StorageLike } from '../src/store.ts'
 
-/** Хранилище в памяти; `fail` — чтобы проверить приватное окно и квоту. */
+/** Storage in memory; `fail` is for checking a private window and the quota. */
 function fake(start: Record<string, string> = {}, fail = false) {
 	const data = new Map(Object.entries(start))
 	const io: StorageLike & { data: Map<string, string> } = {
 		data,
 		getItem: (k) => data.get(k) ?? null,
 		setItem: (k, v) => {
-			if (fail) throw new Error('некуда писать')
+			if (fail) throw new Error('nowhere to write')
 			data.set(k, v)
 		},
 		removeItem: (k) => void data.delete(k),
@@ -18,9 +18,9 @@ function fake(start: Record<string, string> = {}, fail = false) {
 	return io
 }
 
-test('ключи в хранилище те же, что были до появления prefs', () => {
-	// Это не косметика: другой ключ — и человек на следующем запуске получает
-	// чужие настройки по умолчанию вместо своих.
+test('the keys in storage are the same as before prefs appeared', () => {
+	// This is not cosmetics: another key — and on the next launch a person gets
+	// someone else's defaults instead of their own.
 	assert.equal(keyOf('skin'), 'mm-skin')
 	assert.equal(keyOf('theme'), 'mm-theme')
 	assert.equal(keyOf('grow'), 'mm-grow')
@@ -34,7 +34,7 @@ test('ключи в хранилище те же, что были до появ�
 	assert.equal(keyOf('cmdRecent'), 'mm-cmd-recent')
 })
 
-test('пустая память отдаёт первое значение списка', () => {
+test('an empty memory gives the first value of the list', () => {
 	const p = new Prefs(fake())
 	assert.equal(p.get('skin'), 'dark')
 	assert.equal(p.get('theme'), 'card')
@@ -44,7 +44,7 @@ test('пустая память отдаёт первое значение сп�
 	assert.equal(p.get('exportSkin'), 'as-is')
 })
 
-test('запомненное возвращается как есть', () => {
+test('what is remembered comes back as it is', () => {
 	const io = fake()
 	const p = new Prefs(io)
 	p.set('skin', 'light')
@@ -54,20 +54,20 @@ test('запомненное возвращается как есть', () => {
 	assert.equal(p.get('minimap'), 'off')
 })
 
-test('чужое значение в хранилище — не наше дело: берётся умолчание', () => {
-	// Прежние `getItem(…) as 'curvy' | 'angular'` пропускали такое внутрь,
-	// и в вид уезжала строка, которой он не знает.
-	const p = new Prefs(fake({ 'mm-lines': 'зигзагом', 'mm-skin': '', 'mm-theme': 'CARD' }))
+test('a foreign value in storage is none of our business: the default wins', () => {
+	// The former `getItem(…) as 'curvy' | 'angular'` let such a thing inside,
+	// and a string the view does not know went off into it.
+	const p = new Prefs(fake({ 'mm-lines': 'zigzag', 'mm-skin': '', 'mm-theme': 'CARD' }))
 	assert.equal(p.get('lines'), 'curvy')
 	assert.equal(p.get('skin'), 'dark')
 	assert.equal(p.get('theme'), 'card')
 })
 
-test('тумблер помнит оба состояния, а пустая память — своё умолчание', () => {
+test('a toggle remembers both states, and an empty memory its own default', () => {
 	const io = fake()
 	const p = new Prefs(io)
-	// Отклик при прилипании и подсказка жесту включены, пока их не выключили;
-	// сетка и панель документов — наоборот.
+	// The response on snapping and the gesture hint are on until switched off;
+	// the grid and the documents panel the other way round.
 	assert.equal(p.on('haptics'), true)
 	assert.equal(p.on('hint'), true)
 	assert.equal(p.on('grid'), false)
@@ -80,7 +80,7 @@ test('тумблер помнит оба состояния, а пустая п�
 	assert.equal(p.on('grid'), true)
 })
 
-test('недавние команды: список строк, и ничего кроме', () => {
+test('recent commands: a list of strings, and nothing else', () => {
 	const io = fake()
 	const p = new Prefs(io)
 	assert.deepEqual(p.recent(), [])
@@ -89,15 +89,15 @@ test('недавние команды: список строк, и ничего 
 	assert.equal(io.data.get('mm-cmd-recent'), '["undo","new-doc"]')
 })
 
-test('испорченная память не роняет и не подсовывает мусор', () => {
-	assert.deepEqual(new Prefs(fake({ 'mm-cmd-recent': '{недо' })).recent(), [])
+test('a corrupted memory neither drops nor slips in rubbish', () => {
+	assert.deepEqual(new Prefs(fake({ 'mm-cmd-recent': '{unfin' })).recent(), [])
 	assert.deepEqual(new Prefs(fake({ 'mm-cmd-recent': '"undo"' })).recent(), [])
 	assert.deepEqual(new Prefs(fake({ 'mm-cmd-recent': '[1,null,"undo"]' })).recent(), ['undo'])
 })
 
-test('некуда писать — приложение живёт дальше', () => {
-	// Приватное окно и переполненная квота: `setItem` бросает. Настройка тогда
-	// не переживёт сеанс, но холст из-за неё не падает.
+test('nowhere to write — the application lives on', () => {
+	// A private window and a full quota: `setItem` throws. The setting then does
+	// not survive the session, but the canvas does not fall because of it.
 	const p = new Prefs(fake({}, true))
 	assert.doesNotThrow(() => p.set('skin', 'light'))
 	assert.doesNotThrow(() => p.setOn('grid', true))

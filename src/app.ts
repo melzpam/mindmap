@@ -760,7 +760,7 @@ function compactBlock(b: Block) {
 function docNamed(name: string) {
 	const want = name.trim().replace(/\.md$/i, '')
 	if (!want) return null
-	const same = (a: string, b: string) => a.toLocaleLowerCase('ru') === b.toLocaleLowerCase('ru')
+	const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 	return (
 		store.lib.docs.find((d) => same(d.title, want)) ??
 		store.lib.docs.find((d) => same(slug(d.title), slug(want))) ??

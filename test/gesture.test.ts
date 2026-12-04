@@ -12,9 +12,9 @@ import {
 } from '../src/gesture.ts'
 
 /**
- * Щипок — единственное место, где из событий считается арифметика, а не
- * вызывается готовое. Проверяется он здесь целиком: два пальца это просто
- * четыре числа до и четыре после, браузер для этого не нужен.
+ * The pinch is the only place where arithmetic is computed from events rather
+ * than something ready being called. It is checked here in full: two fingers are
+ * just four numbers before and four after, no browser is needed for that.
  */
 
 const pair = (a: [number, number], b: [number, number]): [Pt, Pt] => [
@@ -22,48 +22,48 @@ const pair = (a: [number, number], b: [number, number]): [Pt, Pt] => [
 	{ x: b[0], y: b[1] },
 ]
 
-test('щипок: пальцы разъехались вдвое — масштаб вдвое', () => {
+test('pinch: the fingers moved twice as far apart — the scale is twice', () => {
 	const s = pinchStep(pair([150, 300], [250, 300]), pair([100, 300], [300, 300]))
 	assert.equal(s.zoom, 2)
-	// Середина не двигалась, значит и панорамы нет.
+	// The middle did not move, so there is no pan either.
 	assert.equal(s.dx, 0)
 	assert.equal(s.dy, 0)
 })
 
-test('щипок: пальцы сошлись вдвое — масштаб вдвое меньше', () => {
+test('pinch: the fingers came twice as close — the scale is half', () => {
 	const s = pinchStep(pair([100, 300], [300, 300]), pair([150, 300], [250, 300]))
 	assert.equal(s.zoom, 0.5)
 })
 
-test('щипок: пальцы едут вместе — это панорама, масштаб не трогаем', () => {
+test('pinch: the fingers travel together — a pan, the scale is untouched', () => {
 	const s = pinchStep(pair([100, 100], [200, 100]), pair([130, 160], [230, 160]))
 	assert.equal(s.zoom, 1)
 	assert.equal(s.dx, 30)
 	assert.equal(s.dy, 60)
 })
 
-test('щипок: масштабируем вокруг новой середины между пальцами', () => {
+test('pinch: we scale around the new middle between the fingers', () => {
 	const s = pinchStep(pair([0, 0], [100, 100]), pair([0, 0], [200, 200]))
 	assert.equal(s.cx, 100)
 	assert.equal(s.cy, 100)
 })
 
-test('щипок: сойдясь в точку, пальцы не дают бесконечный масштаб', () => {
-	// Расстояние нулевое в любом из кадров — деление дало бы ∞ или 0.
+test('pinch: meeting in a point, the fingers give no infinite scale', () => {
+	// The distance is zero in one of the frames — the division would give ∞ or 0.
 	assert.equal(pinchStep(pair([10, 10], [10, 10]), pair([0, 0], [100, 0])).zoom, 1)
 	assert.equal(pinchStep(pair([0, 0], [100, 0]), pair([10, 10], [10, 10])).zoom, 1)
 })
 
-test('щипок: панорама считается и тогда, когда масштаб отброшен', () => {
-	// Пальцы слиплись, но жест продолжается: холст должен ехать за ними.
+test('pinch: the pan is computed even when the scale is discarded', () => {
+	// The fingers stuck together, but the gesture goes on: the canvas must follow.
 	const s = pinchStep(pair([10, 10], [10, 10]), pair([40, 10], [40, 10]))
 	assert.equal(s.zoom, 1)
 	assert.equal(s.dx, 30)
 })
 
-test('щипок: шаг считается от предыдущего кадра, а не от начала жеста', () => {
-	// Два кадра подряд, каждый вдвое: если бы шаг считался от начала, второй
-	// вернул бы 4 — и камера, уже увеличенная вдвое, прыгнула бы в восемь раз.
+test('pinch: the step is counted from the previous frame, not from the start', () => {
+	// Two frames in a row, each twice: if the step were counted from the start, the
+	// second would give 4 — and the camera, already doubled, would jump eightfold.
 	const a = pair([150, 300], [250, 300])
 	const b = pair([100, 300], [300, 300])
 	const c = pair([0, 300], [400, 300])
@@ -71,24 +71,24 @@ test('щипок: шаг считается от предыдущего кадр
 	assert.equal(pinchStep(b, c).zoom, 2)
 })
 
-test('порог: дрожь пальца внутри него, протяжка — снаружи', () => {
+test('the threshold: the tremor of a finger inside it, a drag outside', () => {
 	const at = { x: 100, y: 100 }
 	assert.ok(near(at, { x: 100 + TOUCH_SLOP, y: 100 - TOUCH_SLOP }, TOUCH_SLOP))
 	assert.ok(!near(at, { x: 100 + TOUCH_SLOP + 1, y: 100 }, TOUCH_SLOP))
 	assert.ok(!near(at, { x: 100, y: 100 - TOUCH_SLOP - 1 }, TOUCH_SLOP))
 })
 
-test('пороги: палец неточнее мыши, а долгое нажатие длиннее двойного тапа', () => {
-	// Жесты различаются временем: если долгое нажатие окажется короче окна
-	// двойного тапа, второй тап будет не успевать и всё станет долгим.
+test('thresholds: a finger is less precise than a mouse, and a long press is longer than a double tap', () => {
+	// The gestures differ by time: if a long press turns out shorter than the double
+	// tap's window, the second tap will not make it and everything will become long.
 	assert.ok(TOUCH_SLOP > 5)
 	assert.ok(LONG_PRESS_MS > DOUBLE_TAP_MS)
 })
 
 /**
- * Колесо. Четыре правила, и каждое — ответ на поломку, которую видно только
- * на чужом железе: мышь вместо тачпада, Firefox вместо Chrome, Windows
- * вместо macOS. Проверять их можно единственным способом — числами.
+ * The wheel. Four rules, and each is an answer to a breakage visible only on
+ * someone else's hardware: a mouse instead of a trackpad, Firefox instead of
+ * Chrome, Windows instead of macOS. There is one way to check them — by numbers.
  */
 
 const wheel = (p: Partial<WheelLike>): WheelLike => ({
@@ -102,12 +102,12 @@ const wheel = (p: Partial<WheelLike>): WheelLike => ({
 	...p,
 })
 
-test('колесо: обычная прокрутка — панорама в обратную сторону', () => {
+test('wheel: an ordinary scroll is a pan the other way', () => {
 	const s = wheelStep(wheel({ deltaX: 30, deltaY: 50 }))
 	assert.deepEqual(s, { dx: -30, dy: -50, zoom: 0 })
 })
 
-test('колесо: Ctrl, Alt и Cmd — это масштаб, и панорамы при нём нет', () => {
+test('wheel: Ctrl, Alt and Cmd are the scale, and there is no pan with it', () => {
 	for (const mod of ['ctrlKey', 'altKey', 'metaKey'] as const) {
 		const s = wheelStep(wheel({ deltaY: 5, deltaX: 7, [mod]: true }))
 		assert.equal(s.zoom, -0.05, mod)
@@ -116,46 +116,46 @@ test('колесо: Ctrl, Alt и Cmd — это масштаб, и панора�
 	}
 })
 
-test('колесо: шаг масштаба ограничен — щелчок мыши не отдаляет в разы', () => {
-	// Тачпад шлёт единицы и проходит как есть, мышь шлёт сотню за щелчок.
+test('wheel: the scale step is limited — a mouse click does not zoom out manifold', () => {
+	// A trackpad sends units and passes as it is, a mouse sends a hundred per click.
 	assert.equal(wheelStep(wheel({ deltaY: 4, ctrlKey: true })).zoom, -0.04)
-	const мышь = wheelStep(wheel({ deltaY: 100, ctrlKey: true }))
-	assert.equal(мышь.zoom, -0.1)
-	// Без предела множитель был бы 0.37 — холст прыгал бы в 2,7 раза.
-	assert.ok(Math.exp(мышь.zoom) > 0.9)
+	const mouse = wheelStep(wheel({ deltaY: 100, ctrlKey: true }))
+	assert.equal(mouse.zoom, -0.1)
+	// Without the limit the multiplier would be 0.37 — the canvas would jump 2.7 times.
+	assert.ok(Math.exp(mouse.zoom) > 0.9)
 	assert.equal(wheelStep(wheel({ deltaY: -100, ctrlKey: true })).zoom, 0.1)
 })
 
-test('колесо: строки и страницы приводятся к пикселям', () => {
-	// Firefox для мыши шлёт строки: три строки за щелчок, а не сотню пикселей.
-	const строки = wheelStep(wheel({ deltaY: 3, deltaMode: 1 }))
-	assert.equal(строки.dy, -120)
-	const страницы = wheelStep(wheel({ deltaY: 1, deltaMode: 2 }))
-	assert.equal(страницы.dy, -800)
+test('wheel: lines and pages are brought to pixels', () => {
+	// Firefox sends lines for a mouse: three lines per click, not a hundred pixels.
+	const lines = wheelStep(wheel({ deltaY: 3, deltaMode: 1 }))
+	assert.equal(lines.dy, -120)
+	const pages = wheelStep(wheel({ deltaY: 1, deltaMode: 2 }))
+	assert.equal(pages.dy, -800)
 })
 
-test('колесо: нечисло в дельте не доходит до камеры', () => {
-	// Браузерное событие такого не принесёт — его `deltaY` объявлен `double`,
-	// и NaN отвергает сам конструктор. Это договор функции с нашим же кодом:
-	// зажим масштаба от NaN не спасает, `min` и `max` пропускают его насквозь.
-	for (const плохое of [NaN, Infinity, -Infinity]) {
-		const пан = wheelStep(wheel({ deltaX: плохое, deltaY: плохое }))
-		assert.ok(Number.isFinite(пан.dx) && Number.isFinite(пан.dy))
-		const зум = wheelStep(wheel({ deltaY: плохое, ctrlKey: true }))
-		assert.ok(Number.isFinite(зум.zoom))
-		assert.ok(Number.isFinite(Math.exp(зум.zoom)))
+test('wheel: a non-number in the delta does not reach the camera', () => {
+	// A browser event will not bring such a thing — its `deltaY` is declared `double`,
+	// and NaN is rejected by the constructor itself. This is the function's contract
+	// with our own code: clamping does not save from NaN, `min` and `max` let it through.
+	for (const bad of [NaN, Infinity, -Infinity]) {
+		const pan = wheelStep(wheel({ deltaX: bad, deltaY: bad }))
+		assert.ok(Number.isFinite(pan.dx) && Number.isFinite(pan.dy))
+		const zoom = wheelStep(wheel({ deltaY: bad, ctrlKey: true }))
+		assert.ok(Number.isFinite(zoom.zoom))
+		assert.ok(Number.isFinite(Math.exp(zoom.zoom)))
 	}
 })
 
-test('колесо: Shift переводит прокрутку вбок, но только если её нет', () => {
-	// Windows и Linux шлют вертикаль — переводим мы.
+test('wheel: Shift turns the scroll sideways, but only if there is none', () => {
+	// Windows and Linux send the vertical — we turn it.
 	assert.deepEqual(wheelStep(wheel({ deltaY: 60, shiftKey: true })), { dx: -60, dy: 0, zoom: 0 })
-	// macOS перевела сама, и пришла горизонталь — второй раз не трогаем.
-	const мак = wheelStep(wheel({ deltaX: 60, deltaY: 0, shiftKey: true }))
-	assert.deepEqual(мак, { dx: -60, dy: 0, zoom: 0 })
+	// macOS turned it itself, and the horizontal came — we do not touch it twice.
+	const mac = wheelStep(wheel({ deltaX: 60, deltaY: 0, shiftKey: true }))
+	assert.deepEqual(mac, { dx: -60, dy: 0, zoom: 0 })
 })
 
-test('колесо: Ctrl сильнее Shift — это всё ещё масштаб', () => {
+test('wheel: Ctrl beats Shift — this is still the scale', () => {
 	const s = wheelStep(wheel({ deltaY: 5, shiftKey: true, ctrlKey: true }))
 	assert.equal(s.zoom, -0.05)
 	assert.equal(s.dx, 0)

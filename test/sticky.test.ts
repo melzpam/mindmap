@@ -18,29 +18,29 @@ const norm = (t: string) => t.trim().replace(/[ \t]+$/gm, '')
 
 const MARK = '> <!-- mm: kind=sticky color=plum at=1240,-320 w=280 -->'
 
-test('цитата с меткой становится стикером', () => {
-	const d = doc('# t', '', MARK, '> ### Маркетинг', '> 1. ASO, SEO')
+test('a quote with a marker becomes a sticky', () => {
+	const d = doc('# t', '', MARK, '> ### Marketing', '> 1. ASO, SEO')
 	const b = d.blocks[0]!
 	assert.equal(b.kind, 'sticky')
 	assert.equal(b.color, 'plum')
 	assert.deepEqual(b.at, { x: 1240, y: -320 })
 	assert.equal(b.width, 280)
-	assert.equal(b.nodes[0]!.text, '### Маркетинг\n1. ASO, SEO')
-	// Имя блока берётся из заголовка тела: по нему стикер ищут в ⌘K.
-	assert.equal(b.title, 'Маркетинг')
+	assert.equal(b.nodes[0]!.text, '### Marketing\n1. ASO, SEO')
+	// The name of the block is taken from the heading of the body: by it the sticky is found in ⌘K.
+	assert.equal(b.title, 'Marketing')
 })
 
-test('цитата без метки остаётся заметкой — это защита старых документов', () => {
-	// Главный тест всей возможности: ни один уже написанный документ
-	// не должен поменять смысла от того, что появились стикеры.
-	const d = doc('# t', '', '- узел', '', '> просто цитата', '> вторая строка')
+test('a quote with no marker stays a note — that is the protection of old documents', () => {
+	// The main test of the whole feature: not a single already written document
+	// must change its meaning because stickies have appeared.
+	const d = doc('# t', '', '- node', '', '> just a quote', '> a second line')
 	assert.equal(d.blocks.length, 1)
 	assert.equal(d.blocks[0]!.kind, 'mindmap')
-	assert.match(d.blocks[0]!.note ?? '', /просто цитата/)
+	assert.match(d.blocks[0]!.note ?? '', /just a quote/)
 })
 
-test('метка mm без kind=sticky не молчит', () => {
-	const d = doc('# t', '', '> <!-- mm: color=plum -->', '> текст')
+test('an mm marker with no kind=sticky does not keep quiet', () => {
+	const d = doc('# t', '', '> <!-- mm: color=plum -->', '> text')
 	assert.equal(d.blocks.length, 0)
 	assert.ok(
 		d.warnings.some((w) => w.includes('kind=sticky')),
@@ -48,62 +48,62 @@ test('метка mm без kind=sticky не молчит', () => {
 	)
 })
 
-test('стикер проходит круг без потерь', () => {
-	const src = ['# t', '', MARK, '> ### Маркетинг', '>', '> 1. ASO, SEO', '>   вдвинутая строка'].join('\n')
+test('a sticky goes round the circle without losses', () => {
+	const src = ['# t', '', MARK, '> ### Marketing', '>', '> 1. ASO, SEO', '>   an indented line'].join('\n')
 	const once = serializeDoc(parseDoc(src))
 	assert.equal(norm(once), norm(src))
-	// Пустая строка внутри тела и отступ — часть текста, а не мусор.
+	// An empty line inside the body and an indent are part of the text, not rubbish.
 	assert.match(once, /^>$/m)
-	assert.match(once, /^>   вдвинутая строка$/m)
+	assert.match(once, /^>   an indented line$/m)
 })
 
-test('стикер без места встаёт в столбец, со местом — выпадает из него', () => {
-	const d = doc('# t', '', '> <!-- mm: kind=sticky -->', '> где поставят')
+test('a sticky with no place stands in the column, with a place it falls out of it', () => {
+	const d = doc('# t', '', '> <!-- mm: kind=sticky -->', '> wherever it is put')
 	assert.equal(d.blocks[0]!.at, undefined)
-	const e = doc('# t', '', '> <!-- mm: kind=sticky at=10,20 -->', '> своё место')
+	const e = doc('# t', '', '> <!-- mm: kind=sticky at=10,20 -->', '> a place of its own')
 	assert.deepEqual(e.blocks[0]!.at, { x: 10, y: 20 })
 })
 
-test('ширина зажимается в разумные пределы', () => {
-	const a = doc('# t', '', '> <!-- mm: kind=sticky w=1 -->', '> узкий')
+test('the width is clamped within sensible limits', () => {
+	const a = doc('# t', '', '> <!-- mm: kind=sticky w=1 -->', '> narrow')
 	assert.equal(a.blocks[0]!.width, STICKY_W.min)
-	const b = doc('# t', '', '> <!-- mm: kind=sticky w=9000 -->', '> широкий')
+	const b = doc('# t', '', '> <!-- mm: kind=sticky w=9000 -->', '> wide')
 	assert.equal(b.blocks[0]!.width, STICKY_W.max)
 })
 
-test('кривые значения дают замечание, а не молчание', () => {
+test('crooked values give a remark rather than silence', () => {
 	const d = doc(
 		'# t',
 		'',
-		'> <!-- mm: kind=sticky color=неизвестный at=право w=много h=низко size=99 bzzz=1 -->',
-		'> тело'
+		'> <!-- mm: kind=sticky color=unknown at=sideways w=many h=low size=99 bzzz=1 -->',
+		'> body'
 	)
 	const w = d.warnings.join('; ')
-	for (const part of ['color=неизвестный', 'at=право', 'w=много', 'h=низко', 'size=99', 'bzzz']) {
-		assert.ok(w.includes(part), `${part} не замечено: ${w}`)
+	for (const part of ['color=unknown', 'at=sideways', 'w=many', 'h=low', 'size=99', 'bzzz']) {
+		assert.ok(w.includes(part), `${part} was not noticed: ${w}`)
 	}
-	// Но сам стикер при этом получился: одна опечатка не роняет блок.
+	// But the sticky itself came out all the same: one typo does not drop the block.
 	assert.equal(d.blocks[0]!.kind, 'sticky')
 	assert.equal(d.blocks[0]!.color, '')
 })
 
-test('заголовок документа достаётся стикеру, если он есть', () => {
-	const d = doc('# t', '', '## Смета', '', '> <!-- mm: kind=sticky -->', '> тело без заголовка')
-	assert.equal(d.blocks[0]!.title, 'Смета')
+test('the heading of the document goes to the sticky, if there is one', () => {
+	const d = doc('# t', '', '## The estimate', '', '> <!-- mm: kind=sticky -->', '> a body with no heading')
+	assert.equal(d.blocks[0]!.title, 'The estimate')
 	assert.ok(d.blocks[0]!.srcTitle >= 0)
 })
 
-test('имя стикера из длинной строки обрезается', () => {
-	const long = 'слово '.repeat(20).trim()
+test('the name of a sticky from a long line is cut short', () => {
+	const long = 'word '.repeat(20).trim()
 	const d = doc('# t', '', '> <!-- mm: kind=sticky -->', `> ${long}`)
 	assert.ok(d.blocks[0]!.title.length <= 41, d.blocks[0]!.title)
 	assert.match(d.blocks[0]!.title, /…$/)
 })
 
 /*
- * Контраст по WCAG. Формула выписана здесь заново, а не взята из палитры:
- * мерить палитру её же арифметикой — значит проверять, что она равна себе.
- * Два независимых вывода одной формулы обязаны сойтись.
+ * Contrast by WCAG. The formula is written out here anew rather than taken from the
+ * palette: to measure a palette by its own arithmetic means checking that it equals
+ * itself. Two independent statements of one formula are obliged to meet.
  */
 const lum = (hex: string) => {
 	const c = [0, 1, 2].map((i) => {
@@ -119,115 +119,115 @@ const contrast = (a: string, b: string) => {
 	return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
-test('бумага стикера держит букву в каждом из десяти цветов', () => {
+test('the paper of a sticky holds a letter in each of the ten colours', () => {
 	for (const name of PALETTE_NAMES) {
 		const sw = stickySwatch(name)
 		const r = contrast(sw.fill, sw.ink)
-		assert.ok(r >= STICKY_CONTRAST, `${name}: ${r.toFixed(2)} вместо ${STICKY_CONTRAST}`)
-		// Тон при этом не потерян: он остаётся рядом с бумагой как сам тон —
-		// по нему стикер узнаётся в палитре панели.
+		assert.ok(r >= STICKY_CONTRAST, `${name}: ${r.toFixed(2)} instead of ${STICKY_CONTRAST}`)
+		// The tone is not lost by that: it stays beside the paper as the tone itself —
+		// by it the sticky is recognised in the palette of the panel.
 		assert.equal(sw.stroke, PALETTE[name]!.stroke)
 	}
-	// Чернила одни на все десять: это свойство листка, а не цвета.
+	// The ink is one for all ten: that is a property of the sheet, not of the colour.
 	assert.equal(new Set(PALETTE_NAMES.map((n) => stickySwatch(n).ink)).size, 1)
-	// Неизвестному цвету достаётся тон по умолчанию, а не пустота.
-	assert.equal(stickySwatch('такого-нет').stroke, stickySwatch(undefined).stroke)
+	// An unknown colour gets the tone by default rather than emptiness.
+	assert.equal(stickySwatch('no-such-thing').stroke, stickySwatch(undefined).stroke)
 })
 
-test('порог держится и для цвета, которого в палитре нет', () => {
-	// Белый приходится затемнять, чёрный — оставить как есть, и ни тот,
-	// ни другой не должен дать лист, на котором не видно букв.
+test('the threshold holds for a colour that is not in the palette either', () => {
+	// White has to be darkened, black to be left as it is, and neither the one
+	// nor the other must give a sheet on which the letters cannot be seen.
 	for (const hex of ['#ffffff', '#000000', '#ff0000', '#123456']) {
 		const sw = stickySwatch(hex)
 		const r = contrast(sw.fill, sw.ink)
-		assert.ok(r >= STICKY_CONTRAST, `${hex}: ${r.toFixed(2)} вместо ${STICKY_CONTRAST}`)
+		assert.ok(r >= STICKY_CONTRAST, `${hex}: ${r.toFixed(2)} instead of ${STICKY_CONTRAST}`)
 	}
 })
 
-test('встроенный документ: метка читается, тело остаётся ссылкой', () => {
-	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=yes -->', '> [Идеи роста](идеи-роста.md)')
+test('an embedded document: the marker is read, the body stays a link', () => {
+	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=yes -->', '> [Growth ideas](growth-ideas.md)')
 	const b = d.blocks[0]!
 	assert.equal(b.embed, true)
-	// В файле лежит ссылка, и только она: содержимое подставляется при показе.
-	assert.equal(b.nodes[0]!.text, '[Идеи роста](идеи-роста.md)')
-	// Имя — текст ссылки, а не её исходник со скобками.
-	assert.equal(b.title, 'Идеи роста')
+	// In the file there is a link, and only it: the contents are substituted when shown.
+	assert.equal(b.nodes[0]!.text, '[Growth ideas](growth-ideas.md)')
+	// The name is the text of the link, not its source with the brackets.
+	assert.equal(b.title, 'Growth ideas')
 })
 
-test('встроенный документ переживает круг', () => {
-	const src = ['# t', '', '> <!-- mm: kind=sticky color=teal embed=yes -->', '> [План](план.md)'].join('\n')
+test('an embedded document survives the circle', () => {
+	const src = ['# t', '', '> <!-- mm: kind=sticky color=teal embed=yes -->', '> [A plan](a-plan.md)'].join('\n')
 	assert.equal(norm(serializeDoc(parseDoc(src))), norm(src))
 })
 
-test('embed=no — обычный стикер со ссылкой внутри', () => {
-	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=no -->', '> [План](план.md)')
+test('embed=no — an ordinary sticky with a link inside', () => {
+	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=no -->', '> [A plan](a-plan.md)')
 	assert.equal(d.blocks[0]!.embed, false)
-	// И сама запись «embed» тогда не пишет: умолчание не нуждается в записи.
+	// And the record "embed" itself then writes nothing: a default has no need of a record.
 	assert.ok(!serializeBlock(d.blocks[0]!).join('\n').includes('embed'))
-	// Из файла слово при этом не вычёркивается: стикер не правили, а написали
-	// его так руками — значит, так он и останется.
+	// The word is not struck out of the file by that: the sticky was not edited but
+	// written that way by hand — so that is how it will stay.
 	assert.ok(serializeDoc(d).includes('embed=no'))
 })
 
-test('высота читается и зажимается теми же пределами, что раскладка', () => {
-	const d = doc('# t', '', '> <!-- mm: kind=sticky w=240 h=300 -->', '> тело')
+test('the height is read and clamped by the same limits as the layout', () => {
+	const d = doc('# t', '', '> <!-- mm: kind=sticky w=240 h=300 -->', '> body')
 	assert.equal(d.blocks[0]!.height, 300)
-	const low = doc('# t', '', '> <!-- mm: kind=sticky h=1 -->', '> тело')
+	const low = doc('# t', '', '> <!-- mm: kind=sticky h=1 -->', '> body')
 	assert.equal(low.blocks[0]!.height, STICKY_H.min)
-	// Верхний предел — тот же, которым раскладка режет высоту по тексту:
-	// запись, которую раскладка тут же урежет, была бы неправдой в файле.
-	const high = doc('# t', '', '> <!-- mm: kind=sticky h=9000 -->', '> тело')
+	// The upper limit is the same one by which the layout cuts the height by the text:
+	// a record that the layout would cut down at once would be an untruth in the file.
+	const high = doc('# t', '', '> <!-- mm: kind=sticky h=9000 -->', '> body')
 	assert.equal(high.blocks[0]!.height, STICKY_H.max)
-	// Без записи высоты нет: её считает текст.
-	assert.equal(doc('# t', '', '> <!-- mm: kind=sticky -->', '> тело').blocks[0]!.height, undefined)
+	// With no record there is no height: the text counts it.
+	assert.equal(doc('# t', '', '> <!-- mm: kind=sticky -->', '> body').blocks[0]!.height, undefined)
 })
 
-test('у листка со встроенным документом потолок высоты свой', () => {
-	// Предпросмотр чужого файла не растёт до полотна: ему хватит прежних 400.
-	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=yes h=900 -->', '> [План](план.md)')
+test('a sheet with an embedded document has a ceiling of its own', () => {
+	// A preview of a foreign file does not grow to the canvas: the former 400 is enough for it.
+	const d = doc('# t', '', '> <!-- mm: kind=sticky embed=yes h=900 -->', '> [A plan](a-plan.md)')
 	assert.equal(d.blocks[0]!.height, STICKY_H.embed)
-	// Порядок записей в метке свободный: `embed=` после `h=` значит то же,
-	// что и до него, — иначе потолок зависел бы от того, как человек печатал.
-	const back = doc('# t', '', '> <!-- mm: kind=sticky h=900 embed=yes -->', '> [План](план.md)')
+	// The order of the records in the marker is free: `embed=` after `h=` means the
+	// same as before it — otherwise the ceiling would depend on how a person typed.
+	const back = doc('# t', '', '> <!-- mm: kind=sticky h=900 embed=yes -->', '> [A plan](a-plan.md)')
 	assert.equal(back.blocks[0]!.height, STICKY_H.embed)
-	// А обычному листку те же 900 достаются целиком: его потолок вчетверо выше.
-	const plain = doc('# t', '', '> <!-- mm: kind=sticky h=900 -->', '> тело')
+	// And an ordinary sheet gets the same 900 whole: its ceiling is four times higher.
+	const plain = doc('# t', '', '> <!-- mm: kind=sticky h=900 -->', '> body')
 	assert.equal(plain.blocks[0]!.height, 900)
 	assert.ok(STICKY_H.max > STICKY_H.embed)
 })
 
-test('кегль берётся только из шкалы', () => {
+test('the type size is taken only from the scale', () => {
 	for (const { fs } of STICKY_SIZES) {
-		const d = doc('# t', '', `> <!-- mm: kind=sticky size=${fs} -->`, '> тело')
-		assert.equal(d.blocks[0]!.size, fs, `ступень ${fs} не принята`)
+		const d = doc('# t', '', `> <!-- mm: kind=sticky size=${fs} -->`, '> body')
+		assert.equal(d.blocks[0]!.size, fs, `the step ${fs} was not accepted`)
 	}
-	// Между ступенями — не кегль, а опечатка: 20 похоже на 21 и на 18 сразу.
-	const off = doc('# t', '', '> <!-- mm: kind=sticky size=20 -->', '> тело')
+	// Between the steps there is no type size but a typo: 20 looks like 21 and like 18 at once.
+	const off = doc('# t', '', '> <!-- mm: kind=sticky size=20 -->', '> body')
 	assert.equal(off.blocks[0]!.size, undefined)
 	assert.ok(off.warnings.some((w) => w.includes('size=20')), off.warnings.join('; '))
 })
 
-test('size=auto — это отсутствие кегля, но слово из файла не вычёркивается', () => {
-	const src = ['# t', '', '> <!-- mm: kind=sticky size=auto -->', '> тело'].join('\n')
+test('size=auto — that is the absence of a type size, but the word is not struck out of the file', () => {
+	const src = ['# t', '', '> <!-- mm: kind=sticky size=auto -->', '> body'].join('\n')
 	const d = parseDoc(src)
 	assert.equal(d.blocks[0]!.size, undefined)
 	assert.equal(d.warnings.length, 0, d.warnings.join('; '))
-	// Сам блок не трогали — значит, в файл он возвращается строкой из файла,
-	// как и `embed=no`.
+	// The block itself was not touched — so it goes back into the file as the line from the file,
+	// just like `embed=no`.
 	assert.ok(serializeDoc(d).includes('size=auto'))
-	// А собранный заново — без записи: умолчание не нуждается в ней.
+	// And one assembled anew — with no record: a default has no need of it.
 	assert.ok(!serializeBlock(d.blocks[0]!).join('\n').includes('size='))
 })
 
-test('высота и кегль проходят круг', () => {
+test('the height and the type size go round the circle', () => {
 	const src = [
 		'# t',
 		'',
 		'> <!-- mm: kind=sticky color=plum at=10,20 w=240 h=240 size=21 -->',
-		'> ### Смета',
+		'> ### The estimate',
 	].join('\n')
 	assert.equal(norm(serializeDoc(parseDoc(src))), norm(src))
-	// Порядок записи тоже закреплён: размер идёт за местом, кегль — за размером.
+	// The order of the records is fixed too: the size goes after the place, the type size after the size.
 	const b = parseDoc(src).blocks[0]!
 	assert.equal(
 		serializeBlock(b)[0],
@@ -235,112 +235,112 @@ test('высота и кегль проходят круг', () => {
 	)
 })
 
-test('кегль шагает по шкале и за её краями стоит', () => {
+test('the type size steps along the scale and stands still past its brims', () => {
 	assert.equal(stepSize(18, 1), 21)
 	assert.equal(stepSize(18, -1), 15)
-	// Края: шкала кончается, кнопка остаётся — и ничего не портит.
+	// The brims: the scale ends, the button stays — and spoils nothing.
 	assert.equal(stepSize(36, 1), 36)
 	assert.equal(stepSize(13, -1), 13)
-	// Шаг больше одного тоже по шкале, а не арифметикой по пикселям.
+	// A step of more than one goes by the scale too, not by arithmetic on pixels.
 	assert.equal(stepSize(13, 2), 18)
 })
 
-test('шаг считается от ближайшей ступени, даже если кегль не с шкалы', () => {
-	// Кегль приходит с экрана: там мог стоять и подобранный, и, когда-нибудь,
-	// чужой. Ближайшая к 14 — 13 (разница 1 против 1 у 15 — берётся первая
-	// в шкале), и «крупнее» от неё — 15.
+test('the step is counted from the nearest step, even if the type size is not from the scale', () => {
+	// The type size comes from the screen: a chosen one could stand there and, some day, a
+	// foreign one. The nearest to 14 is 13 (a difference of 1 against 1 for 15 — the first
+	// in the scale is taken), and "larger" from it is 15.
 	assert.equal(stepSize(14, 1), 15)
 	assert.equal(stepSize(16, 1), 18)
 	assert.equal(stepSize(16, -1), 13)
-	// Запредельное число не ломает поиск: ближайшая ступень — крайняя.
+	// A number beyond the limits does not break the search: the nearest step is the outermost one.
 	assert.equal(stepSize(900, -1), 27)
 	assert.equal(stepSize(0, 1), 15)
 })
 
-test('ширина шагом ровно приходит на пол, а не упирается в него зажимом', () => {
-	// Главное про шаг 48: от умолчания он ведёт на пол без промаха, и
-	// нажатие «уже» у пола — это настоящее нажатие, а не зажим.
+test('the width by a step comes exactly onto the floor rather than butting into it by a clamp', () => {
+	// The main thing about the step of 48: from the default it leads onto the floor without a miss,
+	// and a press of "narrower" at the floor is a real press, not a clamp.
 	const steps = (STICKY_W.def - STICKY_W.min) / STICKY_W.step
 	assert.equal(steps, 4)
 	assert.equal(Number.isInteger(steps), true)
-	// И вверх шаг тоже ложится на потолок: 240 + 48 × 10 = 720.
+	// And upwards the step lands on the ceiling too: 240 + 48 × 10 = 720.
 	assert.equal((STICKY_W.max - STICKY_W.def) % STICKY_W.step, 0)
-	// Зазор до соседа — тот же шаг, поделённый надвое: 24 и 48 это одна сетка.
+	// The gap to a neighbour is the same step halved: 24 and 48 are one grid.
 	assert.equal(STICKY_W.step, STICKY_GAP * 2)
 })
 
-test('стилевое умолчание кегля совпадает с полом шкалы', () => {
-	// На это умолчание опирается панель: у листка без коробки кегля в DOM
-	// нет, и «на ступень крупнее» считается от пола. Если в style.css
-	// появится другое число, шаг пойдёт не от того, что видно.
+test('the style default of the type size coincides with the floor of the scale', () => {
+	// The panel leans on this default: a sheet with no box has no type size in the
+	// DOM, and "one step larger" is counted from the floor. If another number
+	// appears in style.css, the step will go not from what is seen.
 	const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
 	const m = /--sfs,\s*(\d+)px/.exec(css)
-	assert.ok(m, 'в style.css не найдено умолчание --sfs')
+	assert.ok(m, 'the default of --sfs was not found in style.css')
 	assert.equal(Number(m![1]), FIT_FLOOR.fs)
 })
 
-test('удалённый листок уходит из файла целиком, без пустой цитаты', () => {
-	// Удаляли листок раньше по узлу, а узел у него один и есть весь блок:
-	// в файле оставалась метка с пустым телом, и разбор возвращал пустую
-	// бумагу, которую уже нечем было выделить.
+test('a deleted sheet leaves the file whole, with no empty quote', () => {
+	// A sheet used to be deleted by its node, and it has one node which is the whole
+	// block: a marker with an empty body was left in the file, and the parsing gave
+	// back an empty paper that there was nothing left to select.
 	const src = [
 		'# t',
 		'',
 		'> <!-- mm: kind=sticky at=0,0 -->',
-		'> Первый',
+		'> The first',
 		'',
 		'> <!-- mm: kind=sticky at=300,0 -->',
-		'> Второй',
+		'> The second',
 		'',
 	].join('\n')
 	const d = parseDoc(src)
 	const out = serializeDoc(d, d.blocks[0]!)
-	assert.ok(!out.includes('Первый'), out)
-	assert.ok(out.includes('Второй'), out)
+	assert.ok(!out.includes('The first'), out)
+	assert.ok(out.includes('The second'), out)
 	assert.equal((out.match(/kind=sticky/g) ?? []).length, 1)
-	// Ни метки, ни осиротевшей строки цитаты.
+	// Neither the marker nor an orphaned line of the quote.
 	assert.ok(!/^>\s*$/m.test(out), JSON.stringify(out))
-	// Списком — так уходит выделение из нескольких листков разом.
+	// By a list — that is how the selection of several sheets goes away at once.
 	const both = serializeDoc(d, d.blocks)
 	assert.ok(!both.includes('kind=sticky'), JSON.stringify(both))
 	assert.equal(parseDoc(both).blocks.length, 0)
 })
 
-test('поля листка — доля ширины, с полом и потолком из их кода', () => {
-	// Числа не наши: `Wjt=.06, Gjt=4, Kjt=20` (раздел 10 разбора). Само
-	// правило считает браузер — поле это функция от ширины, а ширина уже
-	// лежит в стилях переменной, — поэтому проверяется запись в style.css
-	// и сразу арифметика на краях, ради которых долю и взяли.
+test('the margins of a sheet are a share of the width, with a floor and a ceiling out of their code', () => {
+	// The numbers are not ours: `Wjt=.06, Gjt=4, Kjt=20` (section 10 of the teardown). The
+	// rule itself is counted by the browser — a margin is a function of the width, and the
+	// width already lies in the styles as a variable — so what is checked is the record in
+	// style.css and at once the arithmetic at the brims, for whose sake the share was taken.
 	const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
 	const m = /--sticky-pad:\s*clamp\(\s*(\d+)px\s*,\s*calc\(\s*var\(--sw[^)]*\)\s*\*\s*([\d.]+)\s*\)\s*,\s*(\d+)px\s*\)/.exec(css)
-	assert.ok(m, 'в style.css не найдено правило полей')
+	assert.ok(m, 'the rule of the margins was not found in style.css')
 	const [lo, k, hi] = [Number(m![1]), Number(m![2]), Number(m![3])]
 	assert.deepEqual([lo, k, hi], [4, 0.06, 20])
 	const pad = (w: number) => Math.min(hi, Math.max(lo, w * k))
-	// Пол ширины — и пол полей: лист в 48 пикселей ими не съедается.
+	// The floor of the width is the floor of the margins too: a sheet of 48 pixels is not eaten by them.
 	assert.equal(pad(STICKY_W.min), lo)
-	// Умолчание — 14,4 пикселя: доля, а не прежние 12 / 14. Сравнение
-	// до десятых: 240 × 0.06 в двоичной дроби даёт 14,399999999999999,
-	// и столько же насчитает браузер — округляет здесь не правило, а запись.
+	// The default is 14.4 pixels: a share, not the former 12 / 14. The comparison
+	// is to tenths: 240 × 0.06 in a binary fraction gives 14.399999999999999,
+	// and the browser counts out just as much — what rounds here is not the rule but the record.
 	assert.equal(pad(STICKY_W.def).toFixed(1), '14.4')
-	// Потолок наступает там же, где у них, — около 333.
+	// The ceiling comes where theirs does — around 333.
 	assert.ok(pad(333) < hi)
 	assert.equal(pad(334), hi)
 	assert.equal(pad(STICKY_W.max), hi)
-	// И поля никогда не съедают лист целиком: даже на полу остаётся место
-	// под слово — ради этого пол ширины и равен 48.
+	// And the margins never eat a sheet whole: even at the floor there is room left
+	// for a word — for the sake of that the floor of the width equals 48.
 	assert.ok(STICKY_W.min - 2 * pad(STICKY_W.min) >= 40)
 })
 
-// ───────────────────────────── сосед по «плюсу» ─────────────────────────────
+// ───────────────────────────── the neighbour from the plus ──────────────────
 
 const SHEET = { x: 0, y: 0, w: 240, h: 240 }
 const sq = (n = 240) => ({ w: n, h: n })
 
-test('сосед встаёт через зазор и по той же оси', () => {
-	// Четыре стороны — четыре разных места, и ни одно не наугад: вбок лист
-	// отходит на свою ширину плюс зазор и держит верхнюю кромку, вверх и вниз —
-	// на свою высоту плюс зазор и держит левую.
+test('a neighbour stands across the gap and along the same axis', () => {
+	// Four sides — four different places, and not one of them at random: sideways a sheet
+	// moves off by its own width plus the gap and holds the top brim, upwards and downwards
+	// by its own height plus the gap, and holds the left one.
 	const spot = (side: 't' | 'r' | 'b' | 'l') => stickySpot(SHEET, sq(), side, [])
 	assert.deepEqual(spot('r'), { x: SHEET.w + STICKY_GAP, y: 0 })
 	assert.deepEqual(spot('l'), { x: -(SHEET.w + STICKY_GAP), y: 0 })
@@ -348,10 +348,10 @@ test('сосед встаёт через зазор и по той же оси',
 	assert.deepEqual(spot('t'), { x: 0, y: -(SHEET.h + STICKY_GAP) })
 })
 
-test('вверх и влево лист кладут за его собственный размер, а не за чужой', () => {
-	// Исходный вытянут текстом до 600, новый будет 240: вниз зазор считается
-	// от видимой кромки исходного, а вверх — от высоты нового, иначе снизу
-	// у него осталась бы дыра в те самые 360 пикселей разницы.
+test('upwards and leftwards a sheet is laid by its own size, not by a foreign one', () => {
+	// The original is stretched by text to 600, the new one will be 240: downwards the gap is
+	// counted from the visible brim of the original, and upwards from the height of the new
+	// one, otherwise below it a hole of those very 360 pixels of difference would be left.
 	const tall = { x: 0, y: 0, w: 600, h: 600 }
 	assert.deepEqual(stickySpot(tall, sq(), 'b', []), { x: 0, y: 624 })
 	const up = stickySpot(tall, sq(), 't', [])
@@ -361,21 +361,21 @@ test('вверх и влево лист кладут за его собстве�
 	assert.equal(tall.x - (left.x + 240), STICKY_GAP)
 })
 
-test('занятое место сосед обходит шагом в зазор и не встаёт вплотную', () => {
-	// Чужой лист стоит там, где сосед появился бы сам. Кандидат ползёт
-	// шагом 24, пока не отойдёт от чужого хотя бы на зазор: 264 → 576.
+test('an occupied place is gone round by a neighbour with a step of the gap and does not stand flush', () => {
+	// A foreign sheet stands where the neighbour would appear by itself. The candidate crawls
+	// with a step of 24 until it moves off the foreign one by at least the gap: 264 → 576.
 	const other = { x: 300, y: 0, w: 240, h: 240 }
 	const got = stickySpot(SHEET, sq(), 'r', [other])
 	assert.deepEqual(got, { x: 576, y: 0 })
 	assert.ok(got.x - (other.x + other.w) >= STICKY_GAP)
-	// Шаг — зазор, поэтому место кратно ему от первого кандидата.
+	// The step is the gap, so the place is a multiple of it from the first candidate.
 	assert.equal((got.x - (SHEET.w + STICKY_GAP)) % STICKY_GAP, 0)
 })
 
-test('ряд остаётся ровным: двое мешают, и третий встаёт за ними через зазор', () => {
-	// Так растёт ряд, если «плюс» нажимать у первого листка. Первый сосед
-	// встал на 264, второй на 528, и третьему остаётся 792 — ровно ещё один
-	// шаг «ширина плюс зазор», а не «вплотную к последнему».
+test('the row stays even: two are in the way, and the third stands behind them across the gap', () => {
+	// That is how a row grows if the "plus" is pressed at the first sheet. The first neighbour
+	// stood at 264, the second at 528, and 792 is left for the third — exactly one more
+	// step of "the width plus the gap", not "flush against the last one".
 	const row = [
 		{ x: 264, y: 0, w: 240, h: 240 },
 		{ x: 528, y: 0, w: 240, h: 240 },
@@ -385,67 +385,67 @@ test('ряд остаётся ровным: двое мешают, и трети
 	assert.equal(got.x - (row[1]!.x + row[1]!.w), STICKY_GAP)
 })
 
-test('забитая ось не отменяет листок: после всех попыток он всё равно встаёт', () => {
-	// Полоса, в которой свободного места нет вовсе. Листок появляется
-	// на последнем проверенном месте: нажатие без ответа было бы хуже.
+test('a jammed axis does not cancel a sheet: after all the attempts it stands all the same', () => {
+	// A band in which there is no free place at all. The sheet appears
+	// at the last place checked: a press with no answer would be worse.
 	const wall = [{ x: 250, y: -2000, w: 4000, h: 4000 }]
 	const got = stickySpot(SHEET, sq(), 'r', wall)
 	assert.equal(STICKY_TRIES, 45)
 	assert.deepEqual(got, { x: SHEET.w + STICKY_GAP + STICKY_GAP * (STICKY_TRIES - 1), y: 0 })
 })
 
-test('шаг сетки держит числа листка, а не наоборот', () => {
-	// Шаг 8 разбора: 24 выбрано не на глаз, а как общий делитель того, что
-	// на холсте уже есть. Число живёт в `view.ts` — он тянет за собой DOM
-	// и в тест не импортируется, поэтому читается текстом, как и поля
-	// в `style.css` выше.
+test('the step of the grid holds the numbers of a sheet, not the other way round', () => {
+	// The step of section 8 of the teardown: 24 was chosen not by eye but as the common
+	// divisor of what is already on the canvas. The number lives in `view.ts` — it drags
+	// the DOM along with it and is not imported into the test, so it is read as text, like
+	// the margins in `style.css` above.
 	const src = readFileSync(new URL('../src/view.ts', import.meta.url), 'utf8')
 	const m = /export const GRID = (\d+)/.exec(src)
-	assert.ok(m, 'в view.ts не найден шаг сетки')
+	assert.ok(m, 'the step of the grid was not found in view.ts')
 	const grid = Number(m![1])
-	// Зазор до соседа и есть шаг сетки: сосед по «плюсу» встаёт на точку сам.
+	// The gap to a neighbour is the step of the grid: the neighbour from the "plus" stands on a point by itself.
 	assert.equal(grid, STICKY_GAP)
-	// И вся ширина листка кратна шагу — от пола до потолка, вместе с шагом
-	// кнопок «уже / шире»: 240 = 10 × 24, 48 = 2 × 24, 720 = 30 × 24.
+	// And the whole width of a sheet is a multiple of the step — from the floor to the ceiling,
+	// together with the step of the buttons "narrower / wider": 240 = 10 × 24, 48 = 2 × 24, 720 = 30 × 24.
 	for (const n of [STICKY_W.min, STICKY_W.def, STICKY_W.max, STICKY_W.step]) {
 		assert.equal(n % grid, 0, String(n))
 	}
-	// Место соседа — «ширина плюс зазор», и оно тоже на сетке.
+	// The place of a neighbour is "the width plus the gap", and it is on the grid too.
 	assert.equal((STICKY_W.def + STICKY_GAP) % grid, 0)
-	// Прежние 26 не держали ничего: прежний размер листка 260 на них ложился,
-	// нынешний 240 — нет. Проверка на то, чтобы число не вернули молча.
+	// The former 26 held nothing: the former size of a sheet, 260, lay on them,
+	// the present 240 does not. A check so that the number is not brought back in silence.
 	assert.notEqual(grid, 26)
 })
 
 /*
- * Размер за угол (разбор, раздел 8): тянут один угол, противоположный стоит,
- * пропорции свободны, пол 48 × 48. Лист взят на сетке: 120, 96 — точки шага 24.
+ * Size by a corner (the teardown, section 8): one corner is pulled, the opposite one
+ * stands, the proportions are free, the floor is 48 × 48. The sheet is taken on the grid: 120, 96 — points of the step of 24.
  */
 const sheet = { x: 120, y: 96, w: 240, h: 240 }
 const lim = { wMin: STICKY_W.min, wMax: STICKY_W.max, hMin: STICKY_H.min, hMax: STICKY_H.max }
 
-test('угол листка ведёт две стороны, противоположный угол стоит', () => {
-	// Правый нижний на +100, +40. Пропорции не держатся: квадрат у листка —
-	// это умолчание, а не правило.
+test('a corner of a sheet leads two sides, the opposite corner stands', () => {
+	// The bottom right by +100, +40. The proportions are not held: a square for a sheet
+	// is a default, not a rule.
 	assert.deepEqual(sizeByCorner(sheet, 'br', { x: 460, y: 376 }, lim), { x: 120, y: 96, w: 340, h: 280 })
-	// Левый верхний: подвижны левая и верхняя кромки, две другие стоят.
+	// The top left: the left and the top brims are movable, the other two stand.
 	const tl = sizeByCorner(sheet, 'tl', { x: 72, y: 120 }, lim)
 	assert.deepEqual(tl, { x: 72, y: 120, w: 288, h: 216 })
 	assert.equal(tl.x + tl.w, sheet.x + sheet.w)
 	assert.equal(tl.y + tl.h, sheet.y + sheet.h)
-	// Правый верхний ведёт верх и право: левая кромка и низ на месте.
+	// The top right leads the top and the right: the left brim and the bottom are in place.
 	const tr = sizeByCorner(sheet, 'tr', { x: 456, y: 48 }, lim)
 	assert.deepEqual(tr, { x: 120, y: 48, w: 336, h: 288 })
-	// Левый нижний — зеркально.
+	// The bottom left — mirrored.
 	const bl = sizeByCorner(sheet, 'bl', { x: 24, y: 408 }, lim)
 	assert.deepEqual(bl, { x: 24, y: 96, w: 336, h: 312 })
 })
 
-test('пол 48 × 48: угол, уведённый за противоположный, не тащит за собой лист', () => {
-	// Тянем правый нижний далеко влево-вверх: коробка встала на пол, а левый
-	// верхний угол не сдвинулся — ровно это и было замерено у них.
+test('the floor of 48 × 48: a corner led past the opposite one does not drag the sheet along', () => {
+	// We pull the bottom right far to the left and up: the box stood on the floor, and the
+	// top left corner did not shift — exactly this was measured at theirs.
 	assert.deepEqual(sizeByCorner(sheet, 'br', { x: -500, y: -500 }, lim), { x: 120, y: 96, w: 48, h: 48 })
-	// И наоборот: пол держит неподвижным правый нижний угол.
+	// And the other way round: the floor holds the bottom right corner still.
 	const tl = sizeByCorner(sheet, 'tl', { x: 1000, y: 1000 }, lim)
 	assert.deepEqual(tl, { x: 312, y: 288, w: 48, h: 48 })
 	assert.equal(tl.x + tl.w, sheet.x + sheet.w)
@@ -454,37 +454,37 @@ test('пол 48 × 48: угол, уведённый за противополо�
 	assert.equal(lim.hMin, 48)
 })
 
-test('потолок у размера тот же, что у формата: лист не растёт мимо пределов', () => {
+test('the ceiling of the size is the same as of the format: a sheet does not grow past the limits', () => {
 	const big = sizeByCorner(sheet, 'br', { x: 9000, y: 9000 }, lim)
 	assert.deepEqual(big, { x: 120, y: 96, w: STICKY_W.max, h: STICKY_H.max })
-	// У листка со встроенным документом высота вчетверо ниже — и ручка знает
-	// про это тот же предел, которым раскладка останавливает рост.
+	// For a sheet with an embedded document the height is four times lower — and the handle
+	// knows about it the same limit by which the layout stops the growth.
 	const embed = sizeByCorner(sheet, 'br', { x: 9000, y: 9000 }, { ...lim, hMax: STICKY_H.embed })
 	assert.equal(embed.h, STICKY_H.embed)
 	assert.equal(embed.h, 400)
 })
 
-test('дробь зума не сдвигает кромку, которой не касались', () => {
-	// Мировая точка на зуме приходит дробной. Сторона округляется, а подвижный
-	// край считается от неподвижного — поэтому правая кромка остаётся ровно
-	// на 360, а не уезжает на десятую пикселя.
+test('a fraction of the zoom does not shift a brim that was not touched', () => {
+	// A world point on a zoom comes out fractional. The side is rounded, and the movable
+	// edge is counted from the still one — so the right brim stays exactly
+	// at 360 rather than driving off by a tenth of a pixel.
 	const tl = sizeByCorner(sheet, 'tl', { x: 71.6, y: 119.4 }, lim)
-	// Округляется сторона, а не точка: 288,4 и 216,6 дают 288 и 217, и от них
-	// подвижный край встаёт на 72 и 119 — там, где сходится с неподвижным.
+	// What is rounded is the side, not the point: 288.4 and 216.6 give 288 and 217, and from
+	// them the movable edge stands at 72 and 119 — where it meets the still one.
 	assert.deepEqual(tl, { x: 72, y: 119, w: 288, h: 217 })
 	assert.equal(tl.x + tl.w, 360)
 	assert.equal(tl.y + tl.h, 336)
 	assert.ok(Number.isInteger(tl.w) && Number.isInteger(tl.h))
 })
 
-test('предпросмотр соседа и само создание берут место одной функцией', () => {
-	// `app.ts` без DOM не импортировать, поэтому читается текстом — тем же
-	// приёмом, которым сверяется шаг сетки.
+test('the preview of a neighbour and the creation itself take the place by one function', () => {
+	// `app.ts` cannot be imported without the DOM, so it is read as text — by the same
+	// trick by which the step of the grid is verified.
 	const src = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8')
-	// Правило места одно на двоих: `stickySpot` зовётся ровно из одного места.
-	// Разойтись показу и нажатию можно только через второй вызов — его и нет.
+	// The rule of the place is one for the two: `stickySpot` is called from exactly one place.
+	// For the showing and the press to diverge there would have to be a second call — and there is none.
 	assert.equal(src.match(/stickySpot\(/g)?.length, 1)
-	// И это место — `nextSheet`: объявление плюс два обращения, показ и создание.
+	// And that place is `nextSheet`: the declaration plus two references, the showing and the creation.
 	assert.match(src, /function nextSheet\(/)
 	assert.equal(src.match(/\bnextSheet\(/g)?.length, 3)
 })

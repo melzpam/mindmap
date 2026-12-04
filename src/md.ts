@@ -1681,7 +1681,7 @@ function parseJourney(lines: string[], title: string, srcStart: number, srcEnd: 
  */
 export const slug = (s: string) =>
 	s
-		.toLocaleLowerCase('ru')
+		.toLowerCase()
 		.trim()
 		.replace(/[^\p{L}\p{N} _-]+/gu, '')
 		// Every space gets its own hyphen, as on GitHub: collapsing them would be

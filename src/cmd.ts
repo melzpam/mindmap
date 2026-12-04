@@ -117,7 +117,7 @@ export interface Rankable {
 	alt?: string
 }
 
-const fold = (s: string) => s.toLocaleLowerCase('ru')
+const fold = (s: string) => s.toLowerCase()
 
 /**
  * How well a string suits the query: 3 — it starts with it, 2 — a word starts

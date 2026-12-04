@@ -4,85 +4,85 @@ import { outlineToMarkdown, parseOutline, toOpml, unxml } from '../src/outline.t
 
 const OPML = `<?xml version="1.0"?>
 <opml version="2.0">
-	<head><title>План</title></head>
+	<head><title>Outline</title></head>
 	<body>
-		<outline text="Продукт">
-			<outline text="Что решаем"/>
-			<outline text="Для кого"/>
+		<outline text="Product">
+			<outline text="What we solve"/>
+			<outline text="For whom"/>
 		</outline>
-		<outline text="Разработка"/>
+		<outline text="Development"/>
 	</body>
 </opml>`
 
 const FREEMIND = `<map version="1.0.1">
-	<node TEXT="Карта">
-		<node TEXT="Первая">
-			<node TEXT="Вложенная"/>
+	<node TEXT="Map">
+		<node TEXT="First">
+			<node TEXT="Nested"/>
 		</node>
-		<node TEXT="Вторая"/>
+		<node TEXT="Second"/>
 	</node>
 </map>`
 
-test('OPML читается деревом', () => {
+test('OPML is read as a tree', () => {
 	const r = parseOutline(OPML)
 	assert.equal(r.length, 2)
-	assert.equal(r[0]!.text, 'Продукт')
-	assert.deepEqual(r[0]!.kids.map((k) => k.text), ['Что решаем', 'Для кого'])
+	assert.equal(r[0]!.text, 'Product')
+	assert.deepEqual(r[0]!.kids.map((k) => k.text), ['What we solve', 'For whom'])
 	assert.equal(r[1]!.kids.length, 0)
 })
 
-test('FreeMind читается тем же проходом', () => {
-	// Разница между форматами — имя тега и регистр атрибута, больше ничего.
+test('FreeMind is read by the same pass', () => {
+	// The difference between the formats is the tag's name and the attribute's case.
 	const r = parseOutline(FREEMIND)
 	assert.equal(r.length, 1)
-	assert.equal(r[0]!.text, 'Карта')
-	assert.deepEqual(r[0]!.kids.map((k) => k.text), ['Первая', 'Вторая'])
-	assert.equal(r[0]!.kids[0]!.kids[0]!.text, 'Вложенная')
+	assert.equal(r[0]!.text, 'Map')
+	assert.deepEqual(r[0]!.kids.map((k) => k.text), ['First', 'Second'])
+	assert.equal(r[0]!.kids[0]!.kids[0]!.text, 'Nested')
 })
 
-test('сущности XML разворачиваются, числовые тоже', () => {
+test('XML entities are expanded, numeric ones too', () => {
 	assert.equal(unxml('a &amp; b &lt;c&gt; &quot;d&quot;'), 'a & b <c> "d"')
-	assert.equal(unxml('перенос&#10;строки'), 'перенос\nстроки')
+	assert.equal(unxml('a line&#10;break'), 'a line\nbreak')
 	assert.equal(unxml('&#x41;'), 'A')
-	// Незнакомую сущность не выдумываем.
-	assert.equal(unxml('&такой;нет'), '&такой;нет')
+	// An unfamiliar entity we do not invent.
+	assert.equal(unxml('&nosuch;here'), '&nosuch;here')
 })
 
-test('план превращается в список markdown', () => {
+test('an outline turns into a markdown list', () => {
 	assert.equal(
-		outlineToMarkdown(parseOutline(OPML), 'План'),
-		['# План', '', '- Продукт', '  - Что решаем', '  - Для кого', '- Разработка', ''].join('\n')
+		outlineToMarkdown(parseOutline(OPML), 'Outline'),
+		['# Outline', '', '- Product', '  - What we solve', '  - For whom', '- Development', ''].join('\n')
 	)
 })
 
-test('перенос строки в подписи не рвёт список', () => {
-	// В FreeMind подпись бывает многострочной, а пункт списка — нет.
-	const md = outlineToMarkdown(parseOutline('<node TEXT="две&#10;строки"/>'))
+test('a line break in a label does not tear the list', () => {
+	// In FreeMind a label is sometimes multi-line, while a list item is not.
+	const md = outlineToMarkdown(parseOutline('<node TEXT="two&#10;lines"/>'))
 	assert.equal(md.split('\n').filter((l) => l.startsWith('-')).length, 1)
-	assert.match(md, /- две строки/)
+	assert.match(md, /- two lines/)
 })
 
-test('узел без подписи пропускается, а дети поднимаются на его место', () => {
-	// Пункт без текста неотличим от пустой строки и рвёт список; но ветвь
-	// под ним — данные, и терять её из-за пустого родителя нельзя.
-	const md = outlineToMarkdown(parseOutline('<outline text=""><outline text="сирота"/></outline>'))
-	assert.match(md, /^- сирота$/m)
+test('a node without a label is skipped, the children rise to its place', () => {
+	// An item without text is indistinguishable from an empty line and tears the
+	// list; but the branch under it is data, and must not be lost to an empty parent.
+	const md = outlineToMarkdown(parseOutline('<outline text=""><outline text="orphan"/></outline>'))
+	assert.match(md, /^- orphan$/m)
 	assert.ok(!md.split('\n').some((l) => l.trim() === '-'), md)
 })
 
-test('OPML собирается обратно и читается собой же', () => {
+test('OPML is assembled back and read by itself', () => {
 	const roots = parseOutline(OPML)
-	const back = parseOutline(toOpml('План', roots))
+	const back = parseOutline(toOpml('Outline', roots))
 	assert.deepEqual(back, roots)
 })
 
-test('в OPML экранируются кавычки и угловые скобки', () => {
+test('in OPML quotes and angle brackets are escaped', () => {
 	const xml = toOpml('t', [{ text: 'a & b <c> "d"', kids: [] }])
 	assert.match(xml, /text="a &amp; b &lt;c&gt; &quot;d&quot;"/)
 	assert.equal(parseOutline(xml)[0]!.text, 'a & b <c> "d"')
 })
 
-test('чужие теги вокруг дерева не мешают', () => {
-	const r = parseOutline('<opml><body><!-- note --><outline text="раз"/></body></opml>')
-	assert.deepEqual(r.map((n) => n.text), ['раз'])
+test('foreign tags around the tree do not hinder', () => {
+	const r = parseOutline('<opml><body><!-- note --><outline text="one"/></body></opml>')
+	assert.deepEqual(r.map((n) => n.text), ['one'])
 })

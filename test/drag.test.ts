@@ -18,88 +18,88 @@ import type { Cell } from '../src/types.ts'
 
 const DAY = 86_400_000
 
-test('порог: пока нажатие не ушло дальше, это ещё клик', () => {
+test('the threshold: until the press has gone further, this is still a click', () => {
 	const from = { x: 100, y: 100 }
 	assert.equal(past(from, { x: 102, y: 102 }, 5), false)
 	assert.equal(past(from, { x: 105, y: 100 }, 5), true)
-	// Сумма отклонений, а не расстояние: по диагонали порог берётся раньше.
+	// The sum of the deviations rather than the distance: diagonally it comes sooner.
 	assert.equal(past(from, { x: 103, y: 103 }, 5), true)
 	assert.equal(past(from, { x: 97, y: 97 }, 5), true)
-	// Пальцу порог больше: он накрывает дюжину пикселей целиком.
+	// For a finger the threshold is larger: it covers a dozen pixels entirely.
 	assert.equal(past(from, { x: 105, y: 100 }, 12), false)
 })
 
-test('у пальца на мелкой кнопке холста порог свой, шире обычного', () => {
+test('a finger on a small canvas button has its own, wider threshold', () => {
 	assert.equal(dragSlop(false), MOUSE_SLOP)
 	assert.equal(dragSlop(true), TOUCH_SLOP)
 	assert.equal(dragSlop(true, true), BUTTON_SLOP)
-	// Мыши кнопка порога не меняет: по ней она не съезжает.
+	// For a mouse the button changes no threshold: it does not slide on one.
 	assert.equal(dragSlop(false, true), MOUSE_SLOP)
-	// Палец, уехавший на «плюсе» на пятнадцать пикселей, — это всё ещё
-	// нажатие: оно добавит узел. На самом узле те же пятнадцать — уже перенос.
+	// A finger that moved fifteen pixels on the "plus" is still a press: it will
+	// add a node. On the node itself the same fifteen are already a drag.
 	const plus = { x: 400, y: 300 }
 	const slid = { x: 415, y: 300 }
 	assert.equal(past(plus, slid, dragSlop(true, true)), false)
 	assert.equal(past(plus, slid, dragSlop(true)), true)
-	// Сумма отклонений: по диагонали порог кнопки берётся на 13 + 13.
+	// The sum of the deviations: diagonally the button's threshold comes at 13 + 13.
 	assert.equal(past(plus, { x: 412, y: 312 }, dragSlop(true, true)), false)
 	assert.equal(past(plus, { x: 413, y: 313 }, dragSlop(true, true)), true)
 })
 
-test('какой жест начинает нажатие на узле', () => {
-	// Стикер двигается целым листом — он единственный, у кого место есть
-	// в файле.
+test('which gesture a press on a node starts', () => {
+	// A sticky moves as a whole sheet — it is the only one whose place is in
+	// the file.
 	assert.equal(grabKind({ kind: 'sticky' }), 'sticky')
-	// У доски есть ячейки: карточка меняет ячейку, а не координату.
+	// A board has cells: a card changes the cell rather than the coordinate.
 	assert.equal(grabKind({ kind: 'board' }), 'card')
-	// Дорожки — это схема, но карточки в ней раскладывает доска.
+	// Lanes are a diagram, but the cards in them are laid out by the board.
 	assert.equal(grabKind({ kind: 'flow', swimlane: true }), 'card')
-	// У Ганта есть время: полоса едет по нему, за правый край — растягивается.
+	// A Gantt has time: a bar travels along it, by the right edge it stretches.
 	assert.equal(grabKind({ kind: 'gantt' }), 'bar')
 	assert.equal(grabKind({ kind: 'gantt', atRightEdge: true }), 'barResize')
-	// У карты есть дерево: узел меняет родителя.
+	// A map has a tree: a node changes its parent.
 	assert.equal(grabKind({ kind: 'mindmap', hasParent: true }), 'reorder')
-	// У схемы есть координаты: узел едет, куда положили.
+	// A diagram has coordinates: a node travels where it was put.
 	assert.equal(grabKind({ kind: 'flow' }), 'move')
 })
 
-test('что не тянут вовсе', () => {
-	// Корень карты один на блок: менять ему нечего.
+test('what is not dragged at all', () => {
+	// A map's root is one per block: it has nothing to change.
 	assert.equal(grabKind({ kind: 'mindmap' }), null)
-	// Порядок участников sequence, строки таблицы и код задаёт файл.
+	// The order of sequence participants, a table's rows and code are set by the file.
 	assert.equal(grabKind({ kind: 'sequence' }), null)
 	assert.equal(grabKind({ kind: 'table' }), null)
 	assert.equal(grabKind({ kind: 'code' }), null)
 })
 
-test('правый край — только у Ганта, дорожки — важнее схемы', () => {
-	// Иначе любой узел схемы, схваченный за правый край, начал бы растягиваться.
+test('the right edge belongs to the Gantt only, and lanes beat a diagram', () => {
+	// Otherwise any diagram node grabbed by the right edge would start stretching.
 	assert.equal(grabKind({ kind: 'flow', atRightEdge: true }), 'move')
 	assert.equal(grabKind({ kind: 'sticky', atRightEdge: true }), 'sticky')
 	assert.equal(grabKind({ kind: 'flow', swimlane: true, atRightEdge: true }), 'card')
 })
 
-test('узел карты: трети по высоте решают, кем он станет', () => {
+test('a map node: the thirds by height decide what it will become', () => {
 	const target = { y: 100, h: 40, hasParent: true }
 	assert.equal(dropMode(target, 105), 'before')
 	assert.equal(dropMode(target, 120), 'child')
 	assert.equal(dropMode(target, 135), 'after')
-	// Выше узла доля отрицательная, ниже — больше единицы: оба случая сами
-	// попадают в «перед» и «после».
+	// Above the node the share is negative, below it more than one: both cases fall
+	// into "before" and "after" by themselves.
 	assert.equal(dropMode(target, 40), 'before')
 	assert.equal(dropMode(target, 400), 'after')
 })
 
-test('у корня соседа быть не может: любая зона — «ребёнком»', () => {
+test('a root cannot have a sibling: any zone means "as a child"', () => {
 	const root = { y: 100, h: 40, hasParent: false }
 	assert.equal(dropMode(root, 101), 'child')
 	assert.equal(dropMode(root, 120), 'child')
 	assert.equal(dropMode(root, 139), 'child')
 })
 
-test('узел нулевой высоты не делит ноль на ноль', () => {
-	// Высота меньше пикселя считается пикселем, и ответ остаётся внятным:
-	// без этого доля была бы NaN, а режим — ни одним из трёх.
+test('a node of zero height does not divide nought by nought', () => {
+	// A height of less than a pixel counts as a pixel, and the answer stays sensible:
+	// without this the share would be NaN, and the mode none of the three.
 	assert.equal(dropMode({ y: 100, h: 0, hasParent: true }, 100), 'before')
 	assert.equal(dropMode({ y: 100, h: 0, hasParent: true }, 101), 'after')
 })
@@ -110,18 +110,18 @@ const cells: Cell[] = [
 	{ lane: 1, col: 0, x: 0, y: 50, w: 100, h: 50 },
 ]
 
-test('ячейка доски под точкой', () => {
+test('the board cell under the point', () => {
 	assert.deepEqual(cellAt(cells, 50, 25), cells[0])
 	assert.deepEqual(cellAt(cells, 150, 25), cells[1])
 	assert.deepEqual(cellAt(cells, 50, 75), cells[2])
-	// Мимо всех — «никуда»: карточка останется там, где была.
+	// Past them all — "nowhere": the card will stay where it was.
 	assert.equal(cellAt(cells, 500, 500), null)
 	assert.equal(cellAt([], 10, 10), null)
 })
 
-test('карточка встаёт туда, куда её отпустили по высоте', () => {
-	// Считается по серединам соседей, иначе карточка вставала бы
-	// на полкарточки выше, чем видно.
+test('a card stands where it was let go by height', () => {
+	// Counted by the neighbours' middles, otherwise a card would stand
+	// half a card higher than it is seen.
 	const peers = [
 		{ y: 0, h: 20 },
 		{ y: 30, h: 20 },
@@ -134,26 +134,26 @@ test('карточка встаёт туда, куда её отпустили �
 	assert.equal(cardSlot([], 50), 0)
 })
 
-test('полоса Ганта ходит сутками, а не пикселями', () => {
+test('a Gantt bar walks by days rather than pixels', () => {
 	assert.equal(barDays(100, 160, 20), 3)
-	// Полшага округляется к ближайшему дню: иначе полоса стояла бы между днями.
+	// Half a step rounds to the nearest day: or a bar would stand between days.
 	assert.equal(barDays(100, 109, 20), 0)
 	assert.equal(barDays(100, 112, 20), 1)
 	assert.equal(barDays(100, 40, 20), -3)
-	// Нерассчитанная шкала не должна давать бесконечность.
+	// An uncomputed scale must not give infinity.
 	assert.equal(barDays(100, 160, 0), 60)
 })
 
-test('короче суток полосы не бывает', () => {
+test('shorter than a day a bar is not', () => {
 	const start = 0
 	assert.equal(barEnd(start, 5 * DAY, -2, DAY), 3 * DAY)
-	// Полоса нулевой длины неотличима от вехи, а веха — это другое дело.
+	// A bar of zero length is indistinguishable from a milestone, and that is another matter.
 	assert.equal(barEnd(start, 5 * DAY, -5, DAY), DAY)
 	assert.equal(barEnd(start, 5 * DAY, -50, DAY), DAY)
 	assert.equal(barEnd(start, 5 * DAY, 2, DAY), 7 * DAY)
 })
 
-test('рамка выделения тянется в любую сторону', () => {
+test('the selection frame drags in any direction', () => {
 	assert.deepEqual(marquee({ x: 10, y: 10 }, { x: 60, y: 40 }), { x: 10, y: 10, w: 50, h: 30 })
 	assert.deepEqual(marquee({ x: 60, y: 40 }, { x: 10, y: 10 }), { x: 10, y: 10, w: 50, h: 30 })
 	assert.deepEqual(marquee({ x: 10, y: 40 }, { x: 60, y: 10 }), { x: 10, y: 10, w: 50, h: 30 })

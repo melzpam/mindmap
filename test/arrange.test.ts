@@ -5,11 +5,11 @@ import type { Rect } from '../src/types.ts'
 
 const r = (x: number, y: number, w = 100, h = 40): Rect => ({ x, y, w, h })
 
-/** Прямоугольники после применения смещений — на них и проверяем инварианты. */
+/** The rectangles after the offsets are applied — the invariants are checked on them. */
 const moved = (rects: Rect[], shifts: { dx: number; dy: number }[]) =>
 	rects.map((q, i) => ({ ...q, x: q.x + shifts[i]!.dx, y: q.y + shifts[i]!.dy }))
 
-test('по левому краю — у всех один левый край, по другой оси никто не поехал', () => {
+test('by the left edge — all share one left edge, nobody moved on the other axis', () => {
 	const rects = [r(100, 0), r(40, 60), r(180, 120, 60)]
 	const out = moved(rects, align(rects, 'l'))
 	assert.deepEqual(
@@ -22,7 +22,7 @@ test('по левому краю — у всех один левый край, �
 	)
 })
 
-test('по правому краю равняются правые края, а не левые', () => {
+test('by the right edge the right edges level, not the left ones', () => {
 	const rects = [r(0, 0, 100), r(0, 60, 40)]
 	const out = moved(rects, align(rects, 'r'))
 	assert.deepEqual(
@@ -31,7 +31,7 @@ test('по правому краю равняются правые края, а 
 	)
 })
 
-test('по центру равняются середины узлов разной ширины', () => {
+test('by the centre the middles of nodes of different widths level', () => {
 	const rects = [r(0, 0, 100), r(0, 60, 40)]
 	const out = moved(rects, align(rects, 'cx'))
 	assert.deepEqual(
@@ -40,7 +40,7 @@ test('по центру равняются середины узлов разн�
 	)
 })
 
-test('верх, низ и середина равняют по вертикали, не трогая горизонталь', () => {
+test('top, bottom and middle level vertically without touching the horizontal', () => {
 	const rects = [r(0, 10, 100, 40), r(200, 100, 100, 80)]
 	for (const [edge, got] of [
 		['t', (q: Rect) => q.y],
@@ -49,32 +49,32 @@ test('верх, низ и середина равняют по вертикал�
 	] as const) {
 		const out = moved(rects, align(rects, edge))
 		const [a, b] = out.map(got)
-		assert.equal(a, b, `край ${edge}`)
+		assert.equal(a, b, `edge ${edge}`)
 		assert.deepEqual(
 			out.map((q) => q.x),
 			[0, 200],
-			`край ${edge} подвинул по горизонтали`
+			`edge ${edge} moved it horizontally`
 		)
 	}
 })
 
-test('выравнивать нечего, пока выделен один', () => {
+test('there is nothing to align while one is selected', () => {
 	assert.deepEqual(align([r(10, 10)], 'l'), [{ dx: 0, dy: 0 }])
 	assert.deepEqual(align([], 'l'), [])
 })
 
-test('распределение делает зазоры равными, а крайних не трогает', () => {
+test('distributing makes the gaps equal and does not touch the outermost', () => {
 	const rects = [r(0, 0, 100), r(120, 0, 60), r(500, 0, 40)]
 	const out = moved(rects, distribute(rects, 'x'))
 	assert.equal(out[0]!.x, 0)
 	assert.equal(out[2]!.x, 500)
 	const g1 = out[1]!.x - (out[0]!.x + out[0]!.w)
 	const g2 = out[2]!.x - (out[1]!.x + out[1]!.w)
-	assert.ok(Math.abs(g1 - g2) < 1e-9, `зазоры ${g1} и ${g2}`)
+	assert.ok(Math.abs(g1 - g2) < 1e-9, `gaps ${g1} and ${g2}`)
 })
 
-test('порядок берётся по координате, а не по порядку выделения', () => {
-	// Те же три узла, выделенные вразнобой: результат обязан совпасть.
+test('the order is taken by coordinate rather than by order of selection', () => {
+	// The same three nodes selected out of order: the result must match.
 	const asc = [r(0, 0, 100), r(120, 0, 60), r(500, 0, 40)]
 	const mix = [asc[2]!, asc[0]!, asc[1]!]
 	const a = moved(asc, distribute(asc, 'x')).map((q) => q.x)
@@ -82,19 +82,19 @@ test('порядок берётся по координате, а не по по
 	assert.deepEqual(b, [a[2], a[0], a[1]])
 })
 
-test('распределение по вертикали считает те же зазоры', () => {
+test('distributing vertically counts the same gaps', () => {
 	const rects = [r(0, 0, 100, 40), r(0, 90, 100, 20), r(0, 400, 100, 60)]
 	const out = moved(rects, distribute(rects, 'y'))
 	const g1 = out[1]!.y - (out[0]!.y + out[0]!.h)
 	const g2 = out[2]!.y - (out[1]!.y + out[1]!.h)
-	assert.ok(Math.abs(g1 - g2) < 1e-9, `зазоры ${g1} и ${g2}`)
+	assert.ok(Math.abs(g1 - g2) < 1e-9, `gaps ${g1} and ${g2}`)
 	assert.deepEqual(
 		out.map((q) => q.x),
 		[0, 0, 0]
 	)
 })
 
-test('двоим распределяться незачем: между ними один зазор', () => {
+test('there is no point in two distributing: there is one gap between them', () => {
 	const rects = [r(0, 0), r(300, 0)]
 	assert.deepEqual(distribute(rects, 'x'), [
 		{ dx: 0, dy: 0 },
@@ -102,16 +102,16 @@ test('двоим распределяться незачем: между ним�
 	])
 })
 
-test('распределение не меняет порядок узлов', () => {
+test('distributing does not change the order of the nodes', () => {
 	const rects = [r(0, 0, 200), r(210, 0, 20), r(260, 0, 300)]
 	const out = moved(rects, distribute(rects, 'x'))
 	const xs = out.map((q) => q.x)
 	assert.deepEqual([...xs].sort((a, b) => a - b), xs)
 })
 
-// ───────────────────────── переход стрелками ─────────────────────────────────
+// ───────────────────────── moving with the arrows ────────────────────────────
 
-test('стрелка ведёт к ближайшему в свою сторону', () => {
+test('an arrow leads to the nearest one in its direction', () => {
 	const from = r(0, 0)
 	const right = r(200, 0)
 	const left = r(-200, 0)
@@ -122,35 +122,35 @@ test('стрелка ведёт к ближайшему в свою сторон
 	assert.equal(nearest(from, [right, left, down], 'u'), -1)
 })
 
-test('позади ничего не находится', () => {
+test('nothing is found behind', () => {
 	assert.equal(nearest(r(0, 0), [r(-300, 0)], 'r'), -1)
 })
 
-test('за конусом не считается своим направлением', () => {
-	// Узел правее на 100 и ниже на 300 — это «вниз», а не «вправо».
+test('past the cone does not count as its direction', () => {
+	// A node 100 to the right and 300 below is "down" rather than "right".
 	assert.equal(nearest(r(0, 0), [r(100, 300)], 'r'), -1)
 	assert.equal(nearest(r(0, 0), [r(100, 300)], 'd'), 0)
 })
 
-test('прямо впереди выигрывает у ближнего наискось', () => {
-	// Отклонение вбок дороже движения вперёд, иначе «направо» уводит
-	// по диагонали мимо того, кто прямо справа.
-	const прямо = r(260, 0)
-	const наискось = r(200, 180)
-	assert.equal(nearest(r(0, 0), [прямо, наискось], 'r'), 0)
+test('straight ahead beats a nearer one on the diagonal', () => {
+	// A sideways deviation costs more than movement forward, otherwise "right" leads
+	// off diagonally past the one straight to the right.
+	const ahead = r(260, 0)
+	const askew = r(200, 180)
+	assert.equal(nearest(r(0, 0), [ahead, askew], 'r'), 0)
 })
 
-test('без соседей возвращается ничто', () => {
+test('with no neighbours nothing is returned', () => {
 	assert.equal(nearest(r(0, 0), [], 'r'), -1)
 })
 
-// ───────────────────────────── убрать пустоты ────────────────────────────────
+// ───────────────────────────── remove the emptiness ──────────────────────────
 
 const packed = (rects: Rect[], axis: 'x' | 'y', gap: number) =>
 	moved(rects, compact(rects, axis, gap))
 
-test('пустоты между слоями становятся штатным зазором', () => {
-	// Три колонки с дырой посередине: 0…100, 400…500, 900…1000.
+test('the emptiness between layers becomes the standard gap', () => {
+	// Three columns with a hole in the middle: 0…100, 400…500, 900…1000.
 	const out = packed([r(0, 0), r(400, 0), r(900, 0)], 'x', 90)
 	assert.deepEqual(
 		out.map((b) => b.x),
@@ -158,19 +158,19 @@ test('пустоты между слоями становятся штатным
 	)
 })
 
-test('первый слой остаётся на месте', () => {
+test('the first layer stays in place', () => {
 	const out = packed([r(300, 0), r(900, 0)], 'x', 90)
 	assert.equal(out[0]!.x, 300)
 })
 
-test('узлы одного слоя едут вместе', () => {
-	// Два узла в одной колонке и разных строках — это один слой.
+test('the nodes of one layer travel together', () => {
+	// Two nodes in one column and different rows are one layer.
 	const out = packed([r(0, 0), r(500, 0), r(500, 200)], 'x', 90)
 	assert.equal(out[1]!.x, out[2]!.x)
 	assert.deepEqual([out[1]!.y, out[2]!.y], [0, 200])
 })
 
-test('поперёк оси ничего не двигается', () => {
+test('across the axis nothing moves', () => {
 	const src = [r(0, 0), r(400, 150)]
 	const out = packed(src, 'x', 90)
 	assert.deepEqual(
@@ -179,7 +179,7 @@ test('поперёк оси ничего не двигается', () => {
 	)
 })
 
-test('уже плотная схема не трогается', () => {
+test('a diagram that is already dense is not touched', () => {
 	const out = packed([r(0, 0), r(190, 0)], 'x', 90)
 	assert.deepEqual(
 		out.map((b) => b.x),
@@ -187,7 +187,7 @@ test('уже плотная схема не трогается', () => {
 	)
 })
 
-test('по вертикали считается так же', () => {
+test('vertically it is counted the same way', () => {
 	const out = packed([r(0, 0), r(0, 400)], 'y', 90)
 	assert.deepEqual(
 		out.map((b) => b.y),
@@ -195,40 +195,40 @@ test('по вертикали считается так же', () => {
 	)
 })
 
-test('уборка пустот не создаёт наложений', () => {
-	// Слои разъезжаются только вдоль оси, а внутри слоя все едут одинаково —
-	// значит, пересечься после уборки может лишь то, что пересекалось и до неё.
+test('removing the emptiness creates no overlaps', () => {
+	// The layers move apart only along the axis, and inside a layer all travel
+	// alike — so only what intersected before can intersect after.
 	const src = [r(0, 0), r(0, 120), r(500, 40), r(500, 300, 60), r(900, 0, 200, 300)]
 	const out = packed(src, 'x', 90)
 	for (let i = 0; i < out.length; i++) {
 		for (let j = i + 1; j < out.length; j++) {
 			const a = out[i]!, b = out[j]!
 			const over = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
-			assert.equal(over, false, `${i} и ${j} налезли после уборки`)
+			assert.equal(over, false, `${i} and ${j} overlapped after the removal`)
 		}
 	}
 })
 
-// ───────────────────────── цель переноса ─────────────────────────────────────
+// ───────────────────────── the target of a drag ──────────────────────────────
 
 const at = (x: number, y: number) => ({ x, y })
 
-test('точка внутри узла — он и есть цель', () => {
+test('a point inside a node — it is the target', () => {
 	assert.equal(dropTarget(at(50, 20), [r(0, 0), r(300, 0)], 30), 0)
 })
 
-test('при перекрытии выигрывает ближний, а не последний', () => {
-	// Та самая ошибка: цель искалась перебором с перезаписью, и побеждал
-	// последний подошедший. Курсор в зазоре между сёстрами, ближе к верхней.
-	const верх = r(0, 0)
-	const низ = r(0, 48)
-	// Тот же курсор, два порядка списка: верхняя ближе, и выбрана должна
-	// быть она — в обоих случаях.
-	assert.equal(dropTarget(at(50, 43), [верх, низ], 30), 0)
-	assert.equal(dropTarget(at(50, 43), [низ, верх], 30), 1)
+test('on an overlap the nearer one wins rather than the last', () => {
+	// That very bug: the target was searched by a sweep with overwriting, and the
+	// last that fitted won. The cursor is in the gap between sisters, nearer the upper.
+	const upper = r(0, 0)
+	const lower = r(0, 48)
+	// The same cursor, two orders of the list: the upper is nearer, and it must be
+	// the one chosen — in both cases.
+	assert.equal(dropTarget(at(50, 43), [upper, lower], 30), 0)
+	assert.equal(dropTarget(at(50, 43), [lower, upper], 30), 1)
 })
 
-test('выбор не зависит от порядка списка', () => {
+test('the choice does not depend on the order of the list', () => {
 	const a = r(0, 0)
 	const b = r(0, 60)
 	const c = r(0, 120)
@@ -238,26 +238,26 @@ test('выбор не зависит от порядка списка', () => {
 	assert.equal(dropTarget(p, [b, a, c], 40), 0)
 })
 
-test('в промежутке между узлами цель всё равно есть', () => {
-	// Раньше курсор между двумя расширенными прямоугольниками не попадал
-	// ни в один, и подсветка гасла на ровном месте.
+test('in the gap between nodes there is a target all the same', () => {
+	// Before, a cursor between two widened rectangles fell into neither,
+	// and the highlight went out for no reason.
 	assert.equal(dropTarget(at(50, 70), [r(0, 0), r(0, 100)], 40), 0)
 })
 
-test('за пределом досягаемости цели нет', () => {
+test('beyond the reach there is no target', () => {
 	assert.equal(dropTarget(at(50, 500), [r(0, 0)], 40), -1)
 	assert.equal(dropTarget(at(50, 20), [], 40), -1)
 })
 
-test('на равном расстоянии выигрывает первый', () => {
-	// Стабильность важнее справедливости: иначе подсветка мигала бы между
-	// двумя соседями, пока курсор стоит ровно посередине.
+test('at an equal distance the first wins', () => {
+	// Stability matters more than fairness: otherwise the highlight would flicker
+	// between two neighbours while the cursor stands exactly in the middle.
 	const out = dropTarget(at(50, 70), [r(0, 0, 100, 40), r(0, 100, 100, 40)], 40)
 	assert.equal(out, 0)
 })
 
-test('досягаемость считается от края, а не от середины', () => {
-	// Широкий узел ловит курсор у своего края, даже если его середина далеко.
+test('the reach is counted from the edge rather than from the middle', () => {
+	// A wide node catches the cursor by its edge, even if its middle is far away.
 	assert.equal(dropTarget(at(390, 20), [r(0, 0, 400, 40)], 20), 0)
 	assert.equal(dropTarget(at(415, 20), [r(0, 0, 400, 40)], 20), 0)
 	assert.equal(dropTarget(at(460, 20), [r(0, 0, 400, 40)], 20), -1)

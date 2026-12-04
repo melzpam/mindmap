@@ -1,59 +1,59 @@
 # tldraw probe
 
-Прототип, на котором проверялось, годится ли tldraw под канвас в духе Whimsical.
-Выводы и цифры — в [`docs/tldraw-evaluation.md`](../../docs/tldraw-evaluation.md).
+The prototype on which it was checked whether tldraw is fit for a canvas in the spirit of Whimsical.
+The conclusions and the figures are in [`docs/tldraw-evaluation.md`](../../docs/tldraw-evaluation.md).
 
-Это не заготовка продукта, а измерительный стенд. Трогать его дальше смысла нет,
-кроме как перепроверить замеры.
+This is not the beginning of a product but a measuring bench. There is no sense in
+touching it further, other than to recheck the measurements.
 
-## Запуск
+## Running it
 
 ```bash
 npm install
 ```
 
-Разработка:
+Development:
 
 ```bash
 npm run dev
 ```
 
-Замеры — только в production-сборке, иначе цифры занижены:
+Measurements only in a production build, otherwise the figures come out too low:
 
 ```bash
 npm run build && npx vite preview --port 5182
 ```
 
-## Что внутри
+## What is inside
 
-| Файл | Что делает |
+| File | What it does |
 |---|---|
-| `src/TopicShape.tsx` | собственный шейп узла mind map: `ShapeUtil`, геометрия, ресайз, индикатор |
-| `src/mindmap.ts` | создание узлов и рёбер, клавиатура Tab/Enter, авто-раскладка через ELK mrtree |
-| `src/main.tsx` | панель со стресс-генератором и бенчем камеры |
+| `src/TopicShape.tsx` | a shape of its own for a mind map node: `ShapeUtil`, geometry, resizing, the indicator |
+| `src/mindmap.ts` | creating nodes and edges, the Tab/Enter keyboard, auto-layout through ELK mrtree |
+| `src/main.tsx` | the panel with the stress generator and the camera bench |
 
-## Панель
+## The panel
 
-- **~85 / ~780 / ~2800 / ~5460 узлов** — сгенерировать дерево (пакетно)
-- **ELK раскладка** — mrtree, показывает время раскладки и применения
-- **Бенч камеры 4с** — круговая панорама с замером кадров
-- **Сброс** — один корневой узел
+- **~85 / ~780 / ~2800 / ~5460 nodes** — generate a tree (in one batch)
+- **ELK layout** — mrtree, shows the time of the layout and of applying it
+- **Camera bench, 4s** — a circular pan with frames measured
+- **Reset** — a single root node
 
-На канвасе: `Tab` — дочерний узел, `Enter` — соседний.
+On the canvas: `Tab` — a child node, `Enter` — a neighbouring one.
 
-## Две грабли, ради которых всё и затевалось
+## The two traps for whose sake all of this was started
 
-1. **Создавать только пакетом.** `createShapes([...])` одним вызовом — 4000 шейпов за 73 мс.
-   Те же 4000 поштучно в цикле — 9 100 мс. Разница в 125 раз, рост сверхлинейный.
+1. **Create only in a batch.** `createShapes([...])` in one call — 4000 shapes in 73 ms.
+   The same 4000 one by one in a loop — 9,100 ms. A difference of 125 times, the growth is superlinear.
 
-2. **Встроенные `arrow` дороги.** На равном числе объектов: 2000 обычных шейпов — 0.7 мс/кадр,
-   1000 шейпов + 999 стрелок — 4.7 мс/кадр. Для mind map рёбра дешевле рисовать своим
-   слоем (один `<svg>`, N `<path>`, общий transform): 2.0 мс/кадр и вдвое меньше объектов в сторе.
+2. **The built-in `arrow`s are expensive.** At an equal number of objects: 2000 ordinary shapes — 0.7 ms/frame,
+   1000 shapes + 999 arrows — 4.7 ms/frame. For a mind map the edges are cheaper to draw in a layer
+   of your own (one `<svg>`, N `<path>`, a common transform): 2.0 ms/frame and half as many objects in the store.
 
-Третья, помельче: `maxShapesPerPage` (дефолт 4000) обрезает молча — ни исключения, ни признака.
+A third one, smaller: `maxShapesPerPage` (4000 by default) cuts things off in silence — no exception, no sign.
 
-## Как мерить честно
+## How to measure honestly
 
-Кадры в превью-панели упёрты в 30 Гц даже на пустом документе, поэтому fps бессмысленны.
-Мерить надо синхронную работу JS на кадр (`setCamera` + форсированный layout), бюджет 16.7 мс.
-Вкладка должна быть видимой: в фоне rAF throttled и всё врёт.
+The frames in the preview panel are pinned to 30 Hz even on an empty document, so fps are meaningless.
+What has to be measured is the synchronous work of JS per frame (`setCamera` + a forced layout), the budget is 16.7 ms.
+The tab must be visible: in the background rAF is throttled and everything lies.

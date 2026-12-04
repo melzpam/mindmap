@@ -5,49 +5,49 @@ import { BLOCKS, LIMIT, addKind, railSlots, type RailSel } from '../src/rail.ts'
 const sel = (p: Partial<RailSel> = {}): RailSel => ({ kind: 'mindmap', hasParent: true, ...p })
 
 const buttons = (s: RailSel | null) => railSlots(s).filter((x) => x !== '|')
-/** Нижняя группа: всё после разделителя. */
+/** The lower group: everything after the separator. */
 const elements = (s: RailSel | null) => railSlots(s).slice(railSlots(s).indexOf('|') + 1)
 
-test('типы блоков стоят всегда, даже когда ничего не выделено', () => {
+test('the block types always stand, even when nothing is selected', () => {
 	const s = railSlots(null)
 	assert.deepEqual(s, BLOCKS.map((b) => `new:${b}`))
-	// Ни разделителя, ни элементов: добавлять внутрь нечего.
+	// Neither a separator nor elements: there is nothing to add inside.
 	assert.ok(!s.includes('|'))
 })
 
-test('типы блоков не двигаются от выделения', () => {
-	// Кнопка типа обязана стоять на одном месте: в неё целятся не глядя.
+test('the block types do not move with the selection', () => {
+	// A type's button must stand in one place: it is aimed at without looking.
 	const head = BLOCKS.map((b) => `new:${b}`)
 	for (const s of [sel(), sel({ kind: 'flow' }), sel({ kind: 'gantt' }), null]) {
 		assert.deepEqual(railSlots(s).slice(0, head.length), head)
 	}
 })
 
-test('у карты на виду ребёнок, остальное в свёртке', () => {
-	// Сосед и родитель ушли под свёртку, когда типов блока стало десять:
-	// у обоих есть клавиша, а предел рельса — не предмет переговоров.
+test('a map has the child in view, the rest in the fold', () => {
+	// The sibling and the parent went under the fold when there came to be ten block
+	// types: both have a key, and the rail's limit is not for negotiation.
 	assert.deepEqual(elements(sel()), ['add-child', 'add-more'])
 })
 
-test('у корня карты есть только ребёнок', () => {
-	// Соседа корню не из чего сделать, и уровня над ним нет: он один в блоке.
+test('the root of a map has only the child', () => {
+	// There is nothing to make a sibling from for a root, and no level above it.
 	assert.deepEqual(elements(sel({ hasParent: false })), ['add-child'])
 })
 
-test('у схемы шаг и ветка, и никакого родителя', () => {
+test('a diagram has the step and the branch, and no parent at all', () => {
 	const e = elements(sel({ kind: 'flow' }))
 	assert.deepEqual(e, ['flow-next', 'flow-branch'])
 	assert.ok(!e.includes('add-parent'))
 })
 
-test('дорожки добавляют карточку, хоть и записаны схемой', () => {
-	// board: 'swimlane' стоит на блоке kind: 'flow' — это тот самый случай,
-	// на котором ошибается проверка по одному лишь kind.
+test('lanes add a card, though they are written as a diagram', () => {
+	// board: 'swimlane' stands on a block of kind: 'flow' — that is the very case
+	// a check by kind alone gets wrong.
 	assert.deepEqual(elements(sel({ kind: 'flow', board: 'swimlane' })), ['board-card'])
 	assert.equal(addKind({ kind: 'flow', board: 'swimlane' }), 'card')
 })
 
-test('каждый род блока добавляет своё', () => {
+test('every kind of block adds its own', () => {
 	assert.equal(addKind({ kind: 'mindmap' }), 'child')
 	assert.equal(addKind({ kind: 'flow' }), 'step')
 	assert.equal(addKind({ kind: 'board' }), 'card')
@@ -56,15 +56,15 @@ test('каждый род блока добавляет своё', () => {
 	assert.equal(addKind({ kind: 'sequence' }), 'actor')
 })
 
-test('у доски, Ганта и sequence ровно по одной кнопке элемента', () => {
+test('a board, a Gantt and a sequence have one element button each', () => {
 	assert.deepEqual(elements(sel({ kind: 'board', board: 'kanban' })), ['board-card'])
 	assert.deepEqual(elements(sel({ kind: 'gantt' })), ['gantt-task'])
 	assert.deepEqual(elements(sel({ kind: 'sequence' })), ['seq-actor'])
 })
 
-test('ни при каком выделении рельс не перерастает предел', () => {
-	// Перебор всех сочетаний: рельс вертикальный, и лишняя кнопка упирается
-	// не в край окна, а в нижний край экрана, где её уже не видно.
+test('under no selection does the rail outgrow the limit', () => {
+	// A sweep of all the combinations: the rail is vertical, and an extra button
+	// butts not into the window's edge but into the screen's bottom, out of sight.
 	const kinds: RailSel['kind'][] = ['mindmap', 'flow', 'board', 'gantt', 'sequence']
 	const boards: RailSel['board'][] = [undefined, 'kanban', 'swimlane', 'journey', 'story']
 	for (const kind of kinds) {
@@ -72,8 +72,8 @@ test('ни при каком выделении рельс не перераст
 			for (const hasParent of [true, false]) {
 				const s = { kind, board, hasParent }
 				const b = buttons(s)
-				assert.ok(b.length <= LIMIT, `${kind}/${board}/${hasParent}: ${b.length} кнопок`)
-				assert.equal(new Set(b).size, b.length, `${kind}/${board}: кнопка повторяется`)
+				assert.ok(b.length <= LIMIT, `${kind}/${board}/${hasParent}: ${b.length} buttons`)
+				assert.equal(new Set(b).size, b.length, `${kind}/${board}: a button repeats`)
 			}
 		}
 	}

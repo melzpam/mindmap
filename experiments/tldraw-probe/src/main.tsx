@@ -9,7 +9,7 @@ const shapeUtils = [TopicShapeUtil]
 
 const overrides: TLUiOverrides = {}
 
-/** Прогон камеры на N секунд с замером кадров. */
+/** A run of the camera for N seconds with the frames measured. */
 function runCameraBenchmark(editor: Editor, seconds = 4) {
 	return new Promise<{ fps: number; p95: number; frames: number }>((resolve) => {
 		const frames: number[] = []
@@ -33,7 +33,7 @@ function runCameraBenchmark(editor: Editor, seconds = 4) {
 				})
 				return
 			}
-			// по кругу: панорама + лёгкий зум
+			// round in a circle: a pan plus a light zoom
 			const r = 900
 			editor.setCamera(
 				{
@@ -65,14 +65,14 @@ function Panel({ editor }: { editor: Editor }) {
 		await new Promise((r) => setTimeout(r, 10))
 		const ms = generateTree(editor, breadth, depth)
 		const c = counts()
-		say(`сгенерировано ${c.topics} узлов + ${c.arrows} стрелок = ${c.all} шейпов за ${ms.toFixed(0)} мс`)
+		say(`generated ${c.topics} nodes + ${c.arrows} arrows = ${c.all} shapes in ${ms.toFixed(0)} ms`)
 		setBusy(false)
 	}
 
 	const doLayout = async () => {
 		setBusy(true)
 		const r = await layoutMindmap(editor)
-		say(`ELK mrtree: ${r.nodes} узлов, раскладка ${r.ms.toFixed(0)} мс, применение ${(r.applyMs ?? 0).toFixed(0)} мс`)
+		say(`ELK mrtree: ${r.nodes} nodes, layout ${r.ms.toFixed(0)} ms, applying ${(r.applyMs ?? 0).toFixed(0)} ms`)
 		editor.zoomToFit({ animation: { duration: 200 } })
 		setBusy(false)
 	}
@@ -85,7 +85,7 @@ function Panel({ editor }: { editor: Editor }) {
 		const r = await runCameraBenchmark(editor, 4)
 		const culled = editor.getCulledShapes().size
 		say(
-			`бенч @ ${c.all} шейпов: ${r.fps.toFixed(1)} fps, p95 кадра ${r.p95.toFixed(1)} мс, в кадре ~${c.all - culled}`
+			`bench @ ${c.all} shapes: ${r.fps.toFixed(1)} fps, frame p95 ${r.p95.toFixed(1)} ms, in frame ~${c.all - culled}`
 		)
 		setBusy(false)
 	}
@@ -96,7 +96,7 @@ function Panel({ editor }: { editor: Editor }) {
 		const id = createRoot(editor, 'Root')
 		editor.select(id)
 		editor.zoomToFit()
-		say('сброшено')
+		say('reset')
 	}
 
 	const btn: React.CSSProperties = {
@@ -127,34 +127,34 @@ function Panel({ editor }: { editor: Editor }) {
 			onPointerDown={(e) => e.stopPropagation()}
 			onWheel={(e) => e.stopPropagation()}
 		>
-			<div style={{ fontWeight: 600, marginBottom: 8 }}>tldraw probe {busy ? '· работает…' : ''}</div>
+			<div style={{ fontWeight: 600, marginBottom: 8 }}>tldraw probe {busy ? '· working…' : ''}</div>
 			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
 				<button style={btn} onClick={() => gen(4, 3)}>
-					~85 узлов
+					~85 nodes
 				</button>
 				<button style={btn} onClick={() => gen(5, 4)}>
-					~780 узлов
+					~780 nodes
 				</button>
 				<button style={btn} onClick={() => gen(7, 4)}>
-					~2800 узлов
+					~2800 nodes
 				</button>
 				<button style={btn} onClick={() => gen(4, 6)}>
-					~5460 узлов
+					~5460 nodes
 				</button>
 			</div>
 			<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
 				<button style={btn} onClick={doLayout}>
-					ELK раскладка
+					ELK layout
 				</button>
 				<button style={btn} onClick={bench}>
-					Бенч камеры 4с
+					Camera bench, 4s
 				</button>
 				<button style={btn} onClick={reset}>
-					Сброс
+					Reset
 				</button>
 			</div>
 			<div style={{ color: '#666', marginBottom: 6 }}>
-				Tab — дочерний узел · Enter — соседний
+				Tab — a child node · Enter — a neighbouring one
 			</div>
 			<div style={{ maxHeight: 220, overflow: 'auto', borderTop: '1px solid #eee', paddingTop: 6 }}>
 				{log.map((l, i) => (
@@ -180,7 +180,7 @@ export default function App() {
 		ed.select(id)
 		ed.zoomToFit()
 
-		// клавиатура mind map
+		// the mind map keyboard
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key !== 'Tab' && e.key !== 'Enter') return
 			const sel = ed.getOnlySelectedShape()

@@ -3,41 +3,41 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { comboName, matchKeys, parseCombo, parseKeys } from '../src/keys.ts'
 
-test('сочетание разбирается на клавишу и модификаторы', () => {
+test('a combination is parsed into a key and modifiers', () => {
 	assert.deepEqual(parseCombo('⌘⇧Z'), { key: 'z', mod: true, shift: true, alt: false })
 	assert.deepEqual(parseCombo('⌥Enter'), { key: 'enter', mod: false, shift: false, alt: true })
 	assert.deepEqual(parseCombo('F2'), { key: 'f2', mod: false, shift: false, alt: false })
 })
 
-test('пробел пишется словом, а зовётся пробелом', () => {
+test('the space is written as a word and called a space', () => {
 	assert.equal(parseCombo('Space')?.key, ' ')
 	assert.equal(parseCombo('⇧Space')?.key, ' ')
 	assert.deepEqual(parseCombo('⇧Space'), { key: ' ', mod: false, shift: true, alt: false })
-	// Сверять надо и в обратную сторону: в событии имя этой клавиши — сам
-	// пробел, и первая `normKey` обрезала его в пустую строку. Пробел работал
-	// в одну сторону — запись разбиралась, нажатие не находилось.
+	// It has to be checked the other way round too: in an event this key's name is
+	// the space itself, and the first `normKey` trimmed it into an empty string. The
+	// space worked one way — the record was parsed, the press was not found.
 	assert.equal(matchKeys('Space', { key: ' ' }), true)
 	assert.equal(matchKeys('⇧Space', { key: ' ', shiftKey: true }), true)
 	assert.equal(matchKeys('Space', { key: ' ', shiftKey: true }), false)
 })
 
-test('Delete и Backspace — одна клавиша: на ноутбуке она одна', () => {
+test('Delete and Backspace are one key: on a laptop there is one', () => {
 	assert.equal(parseCombo('⌫')?.key, 'backspace')
 	assert.equal(parseCombo('Delete')?.key, 'backspace')
 	assert.equal(matchKeys('⌫', { key: 'Delete' }), true)
 	assert.equal(matchKeys('⌫', { key: 'Backspace' }), true)
 })
 
-test('строка без клавиши — не привязка: её показывают, но не слушают', () => {
-	// Так подпись вроде «⌘» или пустая строка не начнёт ловить все нажатия
-	// с ⌘ подряд.
+test('a line without a key is not a binding: it is shown but not listened for', () => {
+	// That way a label like "⌘" or an empty line will not start catching every
+	// press with ⌘ in a row.
 	assert.equal(parseCombo('⌘'), null)
 	assert.equal(parseCombo(''), null)
 	assert.deepEqual(parseKeys('⌘'), [])
 	assert.equal(matchKeys('⌘', { key: 'd', metaKey: true }), false)
 })
 
-test('две клавиши через « / » дают две привязки', () => {
+test('two keys through " / " give two bindings', () => {
 	assert.deepEqual(
 		parseKeys('Tab / Enter').map((c) => c.key),
 		['tab', 'enter']
@@ -47,10 +47,10 @@ test('две клавиши через « / » дают две привязки'
 	assert.equal(matchKeys('Tab / Enter', { key: 'Escape' }), false)
 })
 
-test('модификаторы сверяются точно, а ⌘ и Ctrl — одна роль', () => {
+test('the modifiers are checked exactly, while ⌘ and Ctrl are one role', () => {
 	assert.equal(matchKeys('⌘Z', { key: 'z', metaKey: true }), true)
 	assert.equal(matchKeys('⌘Z', { key: 'z', ctrlKey: true }), true)
-	// ⌘⇧Z — это «вернуть», и «отменить» на него отзываться не должна.
+	// ⌘⇧Z is "redo", and "undo" must not answer to it.
 	assert.equal(matchKeys('⌘Z', { key: 'z', metaKey: true, shiftKey: true }), false)
 	assert.equal(matchKeys('⌘⇧Z', { key: 'z', metaKey: true, shiftKey: true }), true)
 	assert.equal(matchKeys('⌘Z', { key: 'z' }), false)
@@ -58,16 +58,16 @@ test('модификаторы сверяются точно, а ⌘ и Ctrl —
 	assert.equal(matchKeys('⇧F', { key: 'F', shiftKey: true }), true)
 })
 
-test('имя сочетания не зависит от того, как его записали', () => {
+test('the name of a combination does not depend on how it was written', () => {
 	assert.equal(comboName(parseCombo('⌘⇧Z')!), comboName(parseCombo('⇧⌘z')!))
 	assert.equal(comboName(parseCombo('⌫')!), comboName(parseCombo('Delete')!))
 	assert.notEqual(comboName(parseCombo('⌘Z')!), comboName(parseCombo('⌘⇧Z')!))
 })
 
 /*
- * Клавиши с именем длиннее одной буквы наперечёт, и в этом вся проверка:
- * `keys: 'Cmd+D'` или `'Ctrl-D'` разберётся в клавишу с несуществующим
- * именем — подпись в ⌘K появится, а нажатие её не найдёт никогда.
+ * Keys with a name longer than one letter are few, and that is the whole check:
+ * `keys: 'Cmd+D'` or `'Ctrl-D'` will parse into a key with a non-existent name —
+ * the label will appear in ⌘K, but a press will never find it.
  */
 const NAMED = new Set([
 	' ',
@@ -86,15 +86,15 @@ const NAMED = new Set([
 	...Array.from({ length: 12 }, (_, i) => `f${i + 1}`),
 ])
 
-test('каждая подпись шортката в приложении — живая привязка', () => {
+test('every shortcut label in the application is a live binding', () => {
 	const src = readFileSync(new URL('../src/app.ts', import.meta.url), 'utf8')
 	const found = [...src.matchAll(/\bkeys: '([^']*)'/g)].map((m) => JSON.parse(`"${m[1]}"`) as string)
-	assert.ok(found.length > 20, `подписей нашлось ${found.length} — проверять нечего`)
+	assert.ok(found.length > 20, `found ${found.length} labels — nothing to check`)
 	for (const keys of found) {
 		const combos = parseKeys(keys)
-		assert.ok(combos.length > 0, `«${keys}» не разбирается в привязку`)
+		assert.ok(combos.length > 0, `“${keys}” does not parse into a binding`)
 		for (const c of combos) {
-			assert.ok(c.key.length === 1 || NAMED.has(c.key), `клавиши «${c.key}» (из «${keys}») не бывает`)
+			assert.ok(c.key.length === 1 || NAMED.has(c.key), `there is no key “${c.key}” (from “${keys}”)`)
 		}
 	}
 })
