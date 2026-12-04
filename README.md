@@ -507,7 +507,8 @@ from there too the rules "there are no shadows", "one accent" and "the paper is 
 white".
 
 `npm run check` runs the check of the types, the contrast and the tests; `npm run build`
-calls it before the build.
+calls it before the build. The types and the tests go through bun, so the workflow of the
+demo installs it at a pinned version, the same way the dependencies come out of the lockfile.
 
 ## Stickies
 
@@ -678,12 +679,15 @@ of them, and to invent a nesting for them would be to lie.
 npm test
 ```
 
-363 tests on `node --test`, with no test runner in the dependencies: the imports in the
-source are written with the `.ts` extension, so node runs it directly, and Vite understands
-the same thing.
+414 tests written against `node:test`, with no test runner in the dependencies: the imports
+in the source are written with the `.ts` extension, so a runtime reads it directly, and Vite
+understands the same thing. `npm test` hands the files to bun, which implements the same
+`node:test` API and runs the whole suite in 0.1 s where `node --test` takes 0.7 s. Not a line
+of the tests is written for bun, so the very same files still run on node —
+`npm run test:node` — and that is the way out if bun ever disagrees.
 
 The types in the tests are checked together with the source: the `test` stands in the
-`include` of the tsconfig. By itself that is not free — `node --test` only strips the types
+`include` of the tsconfig. By itself that is not free — a runner only strips the types
 without looking into them, and a test could call a function with the wrong arguments, doing
 something other than what is written in its name. The built-in modules of node are described
 in `test/node.d.ts` in exactly the volume the tests call them in: the project does not keep a
@@ -714,6 +718,19 @@ give only a crooked picture the code itself would not notice.
 A pinch is checked by the same means: the parsing of a gesture is taken out of the handlers of
 the events into a pure function, and two fingers are simply four numbers before and four
 after. No browser is needed for that.
+
+### The types
+
+The types are checked by `bun check` — the type checker built into bun. It reads the same
+`tsconfig.json`, follows the same `include` and reports the same errors as `tsc`, on all the
+cores at once: 0.07 s against the 1.2 s of `tsc`, and that difference is most of what the
+whole check used to cost. A reimplementation can diverge from the compiler, so the compiler
+stays in the project and stays one command away — `npm run check:tsc`. If the two ever
+disagree, `tsc` is right by definition: it is the compiler the types are written for.
+
+Inside a script of the project `bun check` needs `--no-script`. Without it bun sees the
+`check` script in `package.json` and runs that instead of checking, and the script would be
+calling itself.
 
 ### The contrast
 

@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run check && vite build",
+    "build": "bun run check && vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit && node scripts/check-contrast.mjs && npm test",
-    "test": "node --test --experimental-strip-types test/*.test.ts"
+    "check": "bun check --no-script && node scripts/check-contrast.mjs && bun run test",
+    "test": "bun test test/",
+    "check:tsc": "tsc --noEmit",
+    "test:node": "node --test --experimental-strip-types test/*.test.ts"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
