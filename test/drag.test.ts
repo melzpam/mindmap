@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { barDays, barEnd, cardSlot, cellAt, dropMode, grabKind, marquee, past } from '../src/drag.ts'
+import {
+	barDays,
+	barEnd,
+	BUTTON_SLOP,
+	cardSlot,
+	cellAt,
+	dragSlop,
+	dropMode,
+	grabKind,
+	marquee,
+	MOUSE_SLOP,
+	past,
+} from '../src/drag.ts'
+import { TOUCH_SLOP } from '../src/gesture.ts'
 import type { Cell } from '../src/types.ts'
 
 const DAY = 86_400_000
@@ -14,6 +27,23 @@ test('порог: пока нажатие не ушло дальше, это е�
 	assert.equal(past(from, { x: 97, y: 97 }, 5), true)
 	// Пальцу порог больше: он накрывает дюжину пикселей целиком.
 	assert.equal(past(from, { x: 105, y: 100 }, 12), false)
+})
+
+test('у пальца на мелкой кнопке холста порог свой, шире обычного', () => {
+	assert.equal(dragSlop(false), MOUSE_SLOP)
+	assert.equal(dragSlop(true), TOUCH_SLOP)
+	assert.equal(dragSlop(true, true), BUTTON_SLOP)
+	// Мыши кнопка порога не меняет: по ней она не съезжает.
+	assert.equal(dragSlop(false, true), MOUSE_SLOP)
+	// Палец, уехавший на «плюсе» на пятнадцать пикселей, — это всё ещё
+	// нажатие: оно добавит узел. На самом узле те же пятнадцать — уже перенос.
+	const plus = { x: 400, y: 300 }
+	const slid = { x: 415, y: 300 }
+	assert.equal(past(plus, slid, dragSlop(true, true)), false)
+	assert.equal(past(plus, slid, dragSlop(true)), true)
+	// Сумма отклонений: по диагонали порог кнопки берётся на 13 + 13.
+	assert.equal(past(plus, { x: 412, y: 312 }, dragSlop(true, true)), false)
+	assert.equal(past(plus, { x: 413, y: 313 }, dragSlop(true, true)), true)
 })
 
 test('какой жест начинает нажатие на узле', () => {

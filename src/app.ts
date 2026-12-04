@@ -24,6 +24,7 @@ import {
 	barEnd,
 	cardSlot,
 	cellAt,
+	dragSlop,
 	dropMode,
 	grabKind,
 	marquee,
@@ -1283,7 +1284,6 @@ type Drag =
 	| { kind: 'marquee'; id: number; sx: number; sy: number; add: Node[] }
 
 let drag: Drag | null = null
-const DRAG_THRESHOLD = 5
 /**
  * Зона у правого края полосы Ганта, за которую её растягивают, — в пикселях
  * ЭКРАНА. В мировых единицах она сжималась бы вместе с масштабом и на
@@ -1468,12 +1468,16 @@ let tapEditAt = 0
 
 const ptOf = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY })
 
-/** Порог, за которым нажатие считается протяжкой. */
-const slop = (e: PointerEvent) => (e.pointerType === 'touch' ? TOUCH_SLOP : DRAG_THRESHOLD)
+/**
+ * Мелкие кнопки на холсте: «плюс» на кромке узла, точка изгиба связи,
+ * хваталка сообщения. Все три — круги в полтора десятка пикселей, и палец
+ * на них гуляет; порог протяжки у них свой, шире обычного пальцевого.
+ */
+const BUTTON_DRAG = new Set(['maybeLink', 'maybeBend', 'maybeMsg'])
 
 /** Нажатие ушло дальше порога — значит, это уже перенос, а не клик. */
-const moved = (e: PointerEvent, d: { sx: number; sy: number }) =>
-	past({ x: d.sx, y: d.sy }, { x: e.clientX, y: e.clientY }, slop(e))
+const moved = (e: PointerEvent, d: { sx: number; sy: number; kind: string }) =>
+	past({ x: d.sx, y: d.sy }, ptOf(e), dragSlop(e.pointerType === 'touch', BUTTON_DRAG.has(d.kind)))
 
 /**
  * Жест, который ещё ничего не изменил в документе, можно бросить на полпути:
