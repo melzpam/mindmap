@@ -13,7 +13,7 @@
  */
 
 import { openMenu, type MenuItem } from './menu.ts'
-import type { Store } from './store.ts'
+import { FAVOURITES, type Store } from './store.ts'
 
 export interface LibraryHooks {
 	/** The current markdown — take it before leaving the document. */
@@ -28,6 +28,22 @@ export interface LibraryHooks {
 	 * documents' text, and even that through `Store`.
 	 */
 	remember(open: boolean): void
+	/**
+	 * The library has changed something the canvas's chrome shows as well — the
+	 * name, the project, the star. The panel knows nothing of that chrome and must
+	 * not: it simply says that there is something to redraw.
+	 */
+	changed?(): void
+}
+
+/** When a document was last written, in words: the row at the foot of its menu. */
+function whenTouched(at: number): string {
+	const min = Math.round((Date.now() - at) / 60000)
+	if (min < 1) return 'changed just now'
+	if (min < 60) return `changed ${min} min ago`
+	const h = Math.round(min / 60)
+	if (h < 24) return `changed ${h} h ago`
+	return `changed on ${new Date(at).toISOString().slice(0, 10)}`
 }
 
 const esc = (s: string) =>
@@ -116,13 +132,22 @@ export class Library {
 	}
 
 	refresh() {
+		// The chrome around the canvas shows the same things — the name of the
+		// document, its project, its star — and learns of a change from here. Before
+		// the early return below: the panel may be shut while the name in the upper
+		// panel is in plain sight.
+		this.hooks.changed?.()
 		// While a name is edited, a redraw would take the field away with what was typed.
 		if (!this.open || this.editing) return
 		const cur = this.store.lib.current
 		const rows = this.store
 			.groups()
 			.map(({ project, docs }) => {
-				const head = project
+				// The starred ones are a group without a menu and without a fold: there is
+				// nothing to rename there, nothing to delete and nothing to move into it.
+				const head = project?.id === FAVOURITES.id
+					? `<div class="libgroup plain">${esc(project.name)}<span class="libcount">${docs.length}</span></div>`
+					: project
 					? `<button class="libgroup ${project.collapsed ? 'closed' : ''}" data-p="${project.id}">
 							${ICON.fold}<span class="libname" data-name="p:${project.id}">${esc(project.name)}</span>
 							<span class="libcount">${docs.length}</span>
@@ -258,11 +283,25 @@ export class Library {
 	 * primitive: a place at the screen edge, closing on Esc and outside,
 	 * confirmation of deletion by the same line.
 	 */
-	private openMenu(dots: HTMLElement) {
-		const key = dots.dataset.menu!
+	/**
+	 * The menu of the open document, asked for from outside — by the name in the
+	 * upper panel. The rows are the same as the row's own in the panel, and that is
+	 * the point: two lists of what can be done to a document would diverge by the
+	 * third change. `renameHere` is given when there is a better place to edit the
+	 * name than the panel's row — in the panel the row may simply not exist, the
+	 * panel being closed.
+	 */
+	menuFor(anchor: HTMLElement, id: string, renameHere?: () => void) {
+		this.openMenu(anchor, `d:${id}`, renameHere)
+	}
+
+	private openMenu(dots: HTMLElement, at = dots.dataset.menu!, renameHere?: () => void) {
+		const key = at
 		const isDoc = key.startsWith('d:')
 		const items: MenuItem[] = [{ kind: 'cmd', id: 'rename', title: 'Rename' }]
 		if (isDoc) {
+			const m = this.store.lib.docs.find((d) => d.id === key.slice(2))
+			items.push({ kind: 'cmd', id: 'fav', title: m?.fav ? 'Remove the star' : 'Star', on: !!m?.fav })
 			items.push({ kind: 'cmd', id: 'dup', title: 'Duplicate' })
 			items.push({ kind: 'head', title: 'Move' })
 			for (const p of this.store.lib.projects) {
@@ -277,10 +316,17 @@ export class Library {
 			danger: true,
 			confirm: 'Delete for good',
 		})
-		openMenu(dots, items, (p) => this.onMenu(key, p.id))
+		// When it was last written. The only thing the library knows about a document
+		// that the document itself does not say; without it the index holds a date
+		// nobody has ever seen.
+		if (isDoc) {
+			const m = this.store.lib.docs.find((d) => d.id === key.slice(2))
+			if (m) items.push({ kind: 'rule' }, { kind: 'head', title: whenTouched(m.updated) })
+		}
+		openMenu(dots, items, (p) => this.onMenu(key, p.id, renameHere))
 	}
 
-	private onMenu(key: string, act: string) {
+	private onMenu(key: string, act: string, renameHere?: () => void) {
 		const isDoc = key.startsWith('d:')
 		const id = key.slice(2)
 
@@ -296,8 +342,18 @@ export class Library {
 		}
 
 		if (act === 'rename') {
+			if (renameHere) {
+				renameHere()
+				return
+			}
 			const span = this.list.querySelector(`[data-name="${key}"]`) as HTMLElement | null
 			if (span) this.renameAt(span)
+			return
+		}
+		if (act === 'fav') {
+			const m = this.store.lib.docs.find((d) => d.id === id)
+			this.store.setFav(id, !m?.fav)
+			this.refresh()
 			return
 		}
 		if (act === 'dup') {

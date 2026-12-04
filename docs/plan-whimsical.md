@@ -278,6 +278,25 @@ menu brought back.
 (the breadcrumb, the menu, the `docs` command), `library.ts` (the favourites
 group, the star in the row), `store.ts` (one field). **A day.**
 
+**Done.** The `docs` command is gone entirely rather than rewired: it and `lib`
+would have been two names for one deed. The hamburger is now `lib` itself, with
+the hamburger's mark and `⌘B`, and it lights up while the panel is open.
+
+Measured: the breadcrumb is 140 pixels at a document with no project and shows
+`Work / Project launch ▾ ☆` at one with a project; the star lights, a group
+"Favourites" appears at the top of the panel and the document stays in its own
+project as well; the name's menu reads Rename · Star · Duplicate · Move ·
+Delete · "changed 59 min ago".
+
+The star was not put into the panel's rows, though the plan allowed for it: two
+stars on a row — one in the panel, one in the upper panel — are two places to
+look, and the row already carries a name, a mark of "open" and a `⋯`. In the
+panel the star is a row of the `⋯` menu; its place on screen is the upper panel.
+
+The "changed ..." row is the library's, not the breadcrumb's: it is the one
+thing the library knows about a document that the document itself does not say,
+and it is as useful in the panel's row menu as in the name's.
+
 ---
 
 ## 3. A link between any two objects

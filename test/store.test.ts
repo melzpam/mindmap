@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { retitle, Store, titleOf, type StorageLike } from '../src/store.ts'
+import { FAVOURITES, retitle, Store, titleOf, type StorageLike } from '../src/store.ts'
 
 /**
  * The store is checked against a stand-in localStorage: an ordinary map of strings.
@@ -88,6 +88,42 @@ test('groups: inside a project the one edited last is on top', () => {
 	s.lib.docs.find((d) => d.id === fresh)!.updated = 2
 
 	assert.deepEqual(s.groups()[0]!.docs.map((d) => d.id), [fresh, old])
+})
+
+test('the starred ones stand in their own group and stay in their project too', () => {
+	// A star is a second way to a document, not a move: a document that vanished
+	// from its project the moment it was starred would make the panel lie about
+	// where it lies.
+	const s = new Store(fake())
+	const p = s.addProject('Launch')
+	const id = s.create('# Map\n', p)
+	s.setFav(id, true)
+
+	const g = s.groups()
+	assert.equal(g[0]!.project!.id, FAVOURITES.id)
+	assert.deepEqual(g[0]!.docs.map((d) => d.id), [id])
+	assert.equal(g[1]!.project!.name, 'Launch')
+	assert.deepEqual(g[1]!.docs.map((d) => d.id), [id])
+})
+
+test('without stars there is no group of them', () => {
+	const s = new Store(fake())
+	const id = s.create('# Map\n')
+	s.setFav(id, true)
+	s.setFav(id, false)
+
+	assert.equal(s.groups().every((g) => g.project?.id !== FAVOURITES.id), true)
+	// The key is not merely false: it is not in the index at all.
+	assert.equal('fav' in s.lib.docs[0]!, false)
+})
+
+test('a star survives a reload: it lies in the index', () => {
+	const io = fake()
+	const first = new Store(io)
+	const id = first.create('# Map\n')
+	first.setFav(id, true)
+
+	assert.equal(new Store(io).lib.docs[0]!.fav, true)
 })
 
 test('a document from a vanished project is not lost from the list', () => {

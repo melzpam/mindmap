@@ -343,10 +343,19 @@ instead of the keys and is put away with a tap.
 
 ## The library of documents
 
-The sandwich in the top panel opens the list of documents right in a menu: changing the
-document is the most frequent thing done with the library, and for the sake of that it
-is not worth unfolding a panel across a quarter of the screen. There too are "A new
-document" and the panel itself (<kbd>⌘B</kbd>).
+The sandwich in the top panel opens the panel of documents (<kbd>⌘B</kbd>) — a button
+that looks like a store opens the store. Beside it stands where one is in that store:
+**the project / the name of the document ▾** and a star. The project is a button and
+leads to the panel; the name is a button and under it lie all the deeds — rename (a
+double click on the name does the same), the star, duplicate, move to a project,
+delete, and at the foot the row "changed ...". Those are the very rows of the panel's
+own row menu, asked of the library, so that two lists of what can be done to a document
+do not diverge by the third change.
+
+The star is the shortest road back: in a library laid out by projects the two or three
+documents one returns to daily are scattered among them, and the starred ones stand in
+a group of their own at the top of the panel. A starred document stays in its project
+as well — a star is a second way to it, not a move.
 
 The panel on the left is the same list, but laid out into projects, and there documents
 are created, renamed, moved, duplicated and deleted. All of it lies in the browser, in
@@ -361,6 +370,10 @@ document would begin with another.
 The projects are not written into the markdown — they have nowhere to live there. That
 is the same boundary already drawn for the skin and the folded branches: the state of
 the application lives apart from the contents of the file.
+
+The star is not written into the markdown either, and for the same reason: it is the
+application's state. It lies in the index beside the project, and an index without it
+needs no migration — the key is simply not there.
 
 On that side of the boundary there are eleven settings: the skin, the styling, the
 direction of the tree, the form of the links, the minimap, the skin of the export, the

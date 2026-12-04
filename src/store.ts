@@ -19,6 +19,14 @@ export interface DocMeta {
 	/** The project the document lies in; null — "No project". */
 	project: string | null
 	updated: number
+	/**
+	 * Marked with a star. A document lies in exactly one project, and that is right
+	 * — a file lies in one folder; but the two or three one returns to daily are
+	 * scattered among the projects, and walking to them past everything else is the
+	 * work the star takes away. It is not written into the markdown for the same
+	 * reason the project is not: this is the application's state, not the file's.
+	 */
+	fav?: boolean
 }
 
 export interface Project {
@@ -44,6 +52,14 @@ export interface Group {
 	project: Project | null
 	docs: DocMeta[]
 }
+
+/**
+ * The group of the starred ones. A project that is not in `lib.projects`: it is
+ * not renamed, not deleted and nothing is moved into it — so it has an
+ * identifier no `freshId` can give out, and every place that looks a project up
+ * by identifier simply does not find it.
+ */
+export const FAVOURITES: Project = { id: '*fav', name: 'Favourites' }
 
 const INDEX = 'mm-lib'
 const docKey = (id: string) => `mm-doc-${id}`
@@ -159,14 +175,22 @@ export class Store {
 	}
 
 	/** Documents by project: projects in order first, outside projects at the end. */
+	/**
+	 * The list laid out for the panel. The starred ones come first, in a group of
+	 * their own, and they stay in their project as well: a star is a second way to
+	 * the document, not a move. Without that a starred document would vanish from
+	 * the project it lies in, and the panel would lie about where it is.
+	 */
 	groups(): Group[] {
 		const recent = (a: DocMeta, b: DocMeta) => b.updated - a.updated
-		const out: Group[] = this.lib.projects.map((project) => ({
+		const byProject: Group[] = this.lib.projects.map((project) => ({
 			project,
 			docs: this.lib.docs.filter((d) => d.project === project.id).sort(recent),
 		}))
+		const fav = this.lib.docs.filter((d) => d.fav).sort(recent)
+		const out: Group[] = fav.length ? [{ project: FAVOURITES, docs: fav }, ...byProject] : byProject
 		const loose = this.lib.docs.filter((d) => !this.has(d.project)).sort(recent)
-		if (loose.length || !out.length) out.push({ project: null, docs: loose })
+		if (loose.length || !byProject.length) out.push({ project: null, docs: loose })
 		return out
 	}
 
@@ -214,6 +238,16 @@ export class Store {
 		} catch {
 			/* nothing to delete */
 		}
+		this.flush()
+	}
+
+	/** The star on a document. `undefined` rather than `false` — the key then does
+	 * not lie in the index at all, and an old index needs no migration. */
+	setFav(id: string, on: boolean) {
+		const m = this.meta(id)
+		if (!m) return
+		if (on) m.fav = true
+		else delete m.fav
 		this.flush()
 	}
 

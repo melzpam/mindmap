@@ -3,7 +3,7 @@ import exampleMd from './example.md?raw'
 import { copyMarkdown, pasteMarkdown, type Pasted } from './clip.ts'
 import { cmds, rank, type Rankable } from './cmd.ts'
 import { edgePull, edgeStep } from './edge.ts'
-import { openMenu, place as placeBox, type MenuItem, type MenuPick } from './menu.ts'
+import { closeMenu, openMenu, place as placeBox, type MenuItem, type MenuPick } from './menu.ts'
 import { panelSlots, type Sel } from './panel.ts'
 import { addKind, railSlots, type RailSel } from './rail.ts'
 import { buildSvg, inlineImages, PNG_SCALE, toPng } from './export.ts'
@@ -4369,6 +4369,7 @@ const library = new Library(host, store, {
 	open: (md) => load(md),
 	shift: (dx) => view.panBy(-dx, 0),
 	remember: (open) => prefs.setOn('libOpen', open),
+	changed: () => syncCrumb(),
 })
 if (prefs.on('libOpen')) library.toggle(true)
 
@@ -5091,43 +5092,89 @@ function viewMenu() {
 }
 
 /**
- * The documents menu under the hamburger.
+ * The path and the name of the open document, in the upper panel.
  *
- * Changing the document is the most frequent thing done with the library, and for
- * that one used to have to unfold a panel over a quarter of the screen. Here the
- * list is at once, while the panel stayed what it was: the place where documents are
- * renamed, laid out by project and deleted.
+ * The hamburger used to open a menu of the recent ones, and that menu was the
+ * whole answer to "where am I": the name of the document was nowhere on screen
+ * at all — it was on the canvas, as the first heading, and scrolled away with
+ * it. Now the hamburger opens the store itself, and the name stands beside it
+ * with the project it lies in, as in Whimsical, as in any editor.
+ *
+ * The project is a button: it opens the panel, where that project is. The name is
+ * a button too, and under it is everything one can do to a document — the very
+ * rows of the panel's own row menu, asked of the library so that two lists of
+ * them do not diverge. The star is the third button and the shortest road back
+ * to a document: in a library laid out by projects the two or three one returns
+ * to daily are scattered, and walking to them past everything else is work.
  */
-const DOCS_IN_MENU = 8
+function syncCrumb() {
+	const el = host.querySelector('.crumb')
+	if (!el) return
+	const id = store.lib.current
+	const m = store.lib.docs.find((d) => d.id === id)
+	const project = store.lib.projects.find((p) => p.id === m?.project)
+	el.innerHTML = `${
+		project ? `<button class="crumb-proj" data-a="crumb-proj" title="In the documents panel">${escapeHtml(project.name)}</button><span class="crumb-sep">/</span>` : ''
+	}<button class="crumb-name" data-a="crumb-menu" title="The document’s actions · double click renames">${escapeHtml(
+		m?.title ?? 'Untitled'
+	)} <span class="caret">▾</span></button><button class="crumb-star${m?.fav ? ' on' : ''}" data-a="crumb-fav" title="${
+		m?.fav ? 'Remove the star' : 'Star'
+	}">${m?.fav ? '★' : '☆'}</button>`
+}
 
-function docsMenu() {
-	const cur = store.lib.current
-	const recent = [...store.lib.docs].sort((a, b) => b.updated - a.updated)
-	const items: MenuItem[] = recent.slice(0, DOCS_IN_MENU).map((d) => ({
-		kind: 'cmd',
-		id: `doc:${d.id}`,
-		title: d.title,
-		on: d.id === cur,
-	}))
-	// Longer than eight rows the list stops being read by eye; the rest is looked
-	// for in the panel or in ⌘K, and the row honestly says how many are there.
-	if (recent.length > DOCS_IN_MENU) {
-		items.push({ kind: 'head', title: `and ${recent.length - DOCS_IN_MENU} more in the panel` })
+function crumbMenu() {
+	const id = store.lib.current
+	if (!id) return
+	library.menuFor(host.querySelector('.crumb-name')!, id, renameCrumb)
+}
+
+/**
+ * The name is edited in its own place in the panel, not in a browser window and
+ * not in the row of the library: the row may not exist at all — the panel is
+ * shut — and `prompt` tears the selection on the canvas and cannot be cancelled
+ * on a phone. The same decision as for a diagram's heading and a document's row.
+ */
+function renameCrumb() {
+	const id = store.lib.current
+	const btn = host.querySelector('.crumb-name') as HTMLElement | null
+	if (!id || !btn) return
+	const input = document.createElement('input')
+	input.className = 'crumb-edit'
+	input.value = store.lib.docs.find((d) => d.id === id)?.title ?? ''
+	input.spellcheck = false
+	btn.replaceWith(input)
+	input.focus()
+	input.select()
+	let closed = false
+	const done = (commit: boolean) => {
+		if (closed) return
+		closed = true
+		const value = input.value.trim()
+		if (commit && value) {
+			// Renaming rewrites the heading in the text itself, so the open document
+			// has to be read again — exactly as the library's own row does it.
+			load(store.rename(id, value))
+		}
+		library.refresh()
+		syncCrumb()
 	}
-	items.push({ kind: 'rule' }, itemOf('new-doc'), itemOf('lib'))
-	openMenu(anchorOf('docs'), items, (p) => {
-		if (p.id.startsWith('doc:')) library.openDoc(p.id.slice(4))
-		else onPick(p)
+	input.addEventListener('keydown', (e) => {
+		e.stopPropagation()
+		if (e.key === 'Enter') done(true)
+		else if (e.key === 'Escape') done(false)
 	})
+	input.addEventListener('blur', () => done(true))
 }
 
 cmds.add(
-	{ id: 'docs', title: 'Documents', alt: 'files library hamburger', fold: true, run: docsMenu },
+	// The hamburger is the panel itself and nothing else. It used to open a menu
+	// about the panel — a list of the recent ones with a row "the panel" at the
+	// bottom — and a button that looks like a store should open the store.
 	{
 		id: 'lib',
-		title: 'The documents panel',
+		title: 'Documents',
 		keys: '⌘B',
-		alt: 'library projects',
+		alt: 'library projects files hamburger',
 		on: () => library.shown,
 		run: () => library.toggle(),
 	},
@@ -5419,7 +5466,7 @@ cmds.add(
 )
 
 /** The order of the panel's buttons; "|" is a group separator. */
-const BAR = ['docs', '|', 'file', '|', 'undo', 'redo', '|', 'view', '|', 'md', 'cmdk']
+const BAR = ['lib', '~crumb', '|', 'file', '|', 'undo', 'redo', '|', 'view', '|', 'md', 'cmdk']
 
 /**
  * The lower panel: what the hand reaches for dozens of times an hour.
@@ -5439,7 +5486,7 @@ const BAR_LOW = ['undo', 'redo', '|', 'steps', '|', 'zoom-out', 'zoom', 'zoom-in
 
 /** The panel's buttons with a mark instead of a label: the label goes into the hint. */
 const BAR_ICON: Record<string, string> = {
-	docs: '<svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg>',
+	lib: '<svg viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg>',
 	undo: '<svg viewBox="0 0 20 20"><path d="M7.5 6.5h4.5a4 4 0 0 1 0 8H8M7.5 6.5l3-3M7.5 6.5l3 3"/></svg>',
 	redo: '<svg viewBox="0 0 20 20"><path d="M12.5 6.5H8a4 4 0 0 0 0 8h4M12.5 6.5l-3-3M12.5 6.5l-3 3"/></svg>',
 	steps: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.8"/><path d="M10 5.8V10l3 1.8"/></svg>',
@@ -5459,6 +5506,9 @@ function barHtml(ids: string[]): string {
 	return ids
 		.map((id) => {
 			if (id === '|') return '<span class="sep"></span>'
+			// The path and the name of the document: not a command and never was one —
+			// it is the state of the library rather than a deed it can do.
+			if (id === '~crumb') return '<span class="crumb"></span>'
 			const c = cmds.get(id)!
 			const icon = BAR_ICON[c.id]
 			// For a mark the hint is obliged to name the button: it has no label.
@@ -5475,6 +5525,29 @@ const bar = document.createElement('div')
 bar.className = 'bar top'
 bar.innerHTML = `${barHtml(BAR)}<span class="sep"></span><span class="stat" id="stat"></span>`
 host.appendChild(bar)
+syncCrumb()
+
+bar.addEventListener('click', (e) => {
+	const a = (e.target as HTMLElement).closest('[data-a]') as HTMLElement | null
+	if (a?.dataset.a === 'crumb-menu') crumbMenu()
+	else if (a?.dataset.a === 'crumb-proj') library.toggle(true)
+	else if (a?.dataset.a === 'crumb-fav') {
+		const id = store.lib.current
+		if (!id) return
+		store.setFav(id, !store.lib.docs.find((d) => d.id === id)?.fav)
+		library.refresh()
+		syncCrumb()
+	}
+})
+
+// A double click on the name renames it, as in the library's row and as in
+// Whimsical, whose menu says so in the row itself. The menu the first click
+// opened is shut: a window hanging over the field being edited helps nobody.
+bar.addEventListener('dblclick', (e) => {
+	if (!(e.target as HTMLElement).closest('[data-a="crumb-menu"]')) return
+	closeMenu()
+	renameCrumb()
+})
 
 const barLow = document.createElement('div')
 barLow.className = 'bar low'

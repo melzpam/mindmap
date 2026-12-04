@@ -974,6 +974,68 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
+/* ── the path and the name of the document ─────────────────────────────── */
+
+/* It stands right after the hamburger, and that is not decoration: the button
+   opens the store, and beside it is where one is in it. */
+.crumb {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+}
+
+.bar .crumb-proj,
+.bar .crumb-name {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* The project is the road to the document, not the document: it is paler, and the
+   name beside it is the ink itself. */
+.bar .crumb-proj {
+	max-width: 140px;
+	color: var(--soft);
+}
+
+.crumb-sep {
+	color: var(--soft);
+	font-size: 11px;
+}
+
+.bar .crumb-name {
+	max-width: 240px;
+	font-weight: 500;
+}
+
+/* The star is of the size of the mark beside it, and lit only when it is set:
+   an empty outline is an offer, a filled one is an answer. */
+.bar .crumb-star {
+	padding: 4px 6px;
+	color: var(--soft);
+	font-size: 13px;
+	line-height: 1;
+}
+
+.bar .crumb-star.on {
+	color: var(--accent);
+}
+
+/* The field of the rename takes the name's own place, so the row does not jump
+   while it is being typed in. */
+.crumb-edit {
+	width: 180px;
+	padding: 3px 7px;
+	border: var(--stroke-default) solid var(--accent);
+	border-radius: var(--radius-sm);
+	background: var(--paper);
+	color: var(--ink);
+	font: 500 12px inherit;
+	outline: none;
+}
+
 /* The readout of the scale is a button whose label is its own state. The width is
    fixed and the digits are of one width: otherwise the row would jump sideways
    between "70%" and "100%", and the plus would slide out from under the finger
