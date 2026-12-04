@@ -1,81 +1,81 @@
-# Whimsical: что осталось взять — ВЗЯТО
+# Whimsical: what was left to take — TAKEN
 
-> **Все шестнадцать пунктов из «что из этого делать» сделаны**, сверено
-> с кодом 2026-12-03. Таблица и блок кода — виды в `BlockKind`, их предлагает
-> рельс; «вставить родителя» — `addParent` на ⌥Enter; обратный ход по ссылке
-> есть — `findAnchor` понимает и `#блок`, и `#блок--узел`, а ⌘L кладёт
-> в буфер ссылку на блок (до узла копирование не доведено, только переход);
-> изгибы связей руками — в модели и в разметке. Из состояния
-> вида: презентация, миникарта, «вписать выделенное», ⌘K, сетка с
-> выравниванием и распределением (`arrange.ts`), равные зазоры и замер
-> (`snap.ts`), сворачивание веток всеми четырьмя способами, отклик при
-> прилипании. Экспорт: выбор шкуры, PNG в буфер, внешние картинки строкой
-> `data:` — и сверх списка OPML. Документ остаётся как разбор: что у них
-> есть, чего мы намеренно не берём и где мы впереди.
+> **All sixteen items of "what of this to do" are done**, verified against the code on
+> 2026-12-03. A table and a code block are kinds in `BlockKind`, and the rail offers
+> them; "insert a parent" is `addParent` on ⌥Enter; the way back along a link is
+> there — `findAnchor` understands both `#block` and `#block--node`, and ⌘L puts a link
+> to a block into the clipboard (copying is not taken as far as a node, only the jump);
+> the bends of an edge by hand are in the model and in the markup. Out of the state of
+> the view: the presentation, the minimap, "fit the selection", ⌘K, the grid with
+> alignment and distribution (`arrange.ts`), equal gaps and the measurement (`snap.ts`),
+> folding branches in all four ways, a response on snapping. The export: a choice of
+> skin, a PNG into the clipboard, external pictures as a `data:` string — and OPML over
+> and above the list. The document stays as a teardown: what they have, what we
+> deliberately do not take and where we are ahead.
 
-Разобрано 2026-12-02 по текущим бандлам приложения. Первый разбор —
-[как устроен канвас](whimsical-teardown.md) — отвечал на вопрос «из чего он
-сделан»; этот отвечает на другой: **какие возможности холста у них есть,
-а у нас нет, и что из них стоит делать**.
+Taken apart on 2026-12-02 from the current bundles of the application. The first
+teardown — [how the canvas is built](whimsical-teardown.md) — answered the question
+"what is it made of"; this one answers another: **which capabilities of the canvas they
+have and we do not, and which of them are worth doing**.
 
-## Как добыто
+## How it was obtained
 
-`GET /dashboard` отдаёт HTML приложения без входа в аккаунт, вместе со всеми
-`modulepreload`. Девять чанков из `/s/app/assets/`, 21 МБ несжатого JS:
+`GET /dashboard` hands back the HTML of the application with no sign-in, together with
+all the `modulepreload`s. Nine chunks from `/s/app/assets/`, 21 MB of uncompressed JS:
 
-| Чанк | Размер |
+| Chunk | Size |
 |---|---:|
-| `app.main` | 5,5 МБ |
-| `menu` | 5,4 МБ |
-| `objects` | 2,7 МБ |
-| `defineProperty` | 2,5 МБ |
-| `highlight` | 2,4 МБ |
-| `notifications` | 1,4 МБ |
-| `pages` | 762 КБ |
-| `views` | 257 КБ |
-| `guests` | 151 КБ |
+| `app.main` | 5.5 MB |
+| `menu` | 5.4 MB |
+| `objects` | 2.7 MB |
+| `defineProperty` | 2.5 MB |
+| `highlight` | 2.4 MB |
+| `notifications` | 1.4 MB |
+| `pages` | 762 KB |
+| `views` | 257 KB |
+| `guests` | 151 KB |
 
-Исходников нет: `sourceMappingURL` ведёт на `mapmaker.whimsical.net`, который
-снаружи не отвечает. Зато имена неймспейсов ClojureScript в бандле не
-минифицированы — из них вытащено **372 модуля `board.*`** и **7 270 именованных
-ключей** вида `board.present.state/slide-ids`. Это точнее, чем щёлкать по
-интерфейсу: видны функции, у которых нет своей кнопки, и видно, из каких частей
-собрана каждая.
+There are no sources: `sourceMappingURL` leads to `mapmaker.whimsical.net`, which does
+not answer from the outside. On the other hand the names of the ClojureScript namespaces
+in the bundle are not minified — out of them **372 `board.*` modules** and **7,270 named
+keys** of the form `board.present.state/slide-ids` were pulled. That is more precise than
+clicking around the interface: functions that have no button of their own are visible, and
+so are the parts each one is assembled from.
 
-Крупнейшие группы модулей: `object` (37), `plan` (22), `editor` (20),
-`connector` (18), `wireframe` (17), `canvas` (17), `mindmap` (13),
-`clipboard` (12), `contextbar` (10).
+The largest groups of modules: `object` (37), `plan` (22), `editor` (20), `connector`
+(18), `wireframe` (17), `canvas` (17), `mindmap` (13), `clipboard` (12), `contextbar`
+(10).
 
 ---
 
-## Находки
+## The findings
 
-### Направляющие — не одна фича, а пять
+### The guides are not one feature but five
 
 ```
-board.guides.state.alignment      выравнивание по краям и центрам
-board.guides.state.snap           собственно прилипание
-board.guides.state.spacing        равные интервалы
-board.guides.state.measure        замер расстояний между объектами
-board.guides.state.toggle         тумблеры: hide-guides?, no-snap?,
+board.guides.state.alignment      alignment by the edges and the centres
+board.guides.state.snap           the snapping itself
+board.guides.state.spacing        equal intervals
+board.guides.state.measure        measuring the distances between objects
+board.guides.state.toggle         the switches: hide-guides?, no-snap?,
                                   snap-to-objects?, haptics?
 ```
 
-Параметры: `snap-distance` и отдельный `focused-pane-snap-distance`. Слой
-отрисовки зовётся `measurement-guides`; в отладке есть два тумблера —
-на подсветку кандидатов выравнивания и кандидатов интервала, плюс
-типизированная ошибка `Error in spacing-candidate-objects`.
+The parameters: `snap-distance` and a separate `focused-pane-snap-distance`. The drawing
+layer is called `measurement-guides`; in the debugging there are two switches — for
+highlighting the candidates of alignment and the candidates of an interval — plus a typed
+error `Error in spacing-candidate-objects`.
 
-У нас из этих пяти есть две: прилипание и линии выравнивания
-([snap.ts](../src/layout/snap.ts), допуск 7 px экрана). Нет равных интервалов
-и нет замера.
+Of these five we have two: the snapping and the lines of alignment
+([snap.ts](../src/layout/snap.ts), a tolerance of 7 px of screen). There are no equal
+intervals and there is no measurement.
 
-Отдельная деталь: `board.guides.state.toggle/haptics?` и мост `sendHaptic`
-в десктопное приложение — тумблер в настройках обещает тап по трекпаду в момент
-прилипания. В браузере трекпадной отдачи нет, но на телефоне есть
-`navigator.vibrate`, а палец как раз менее точен, чем мышь.
+A detail of its own: `board.guides.state.toggle/haptics?` and the `sendHaptic` bridge into
+the desktop application — a switch in the settings promises a tap on the trackpad at the
+moment of snapping. In a browser there is no trackpad feedback, but on a phone there is
+`navigator.vibrate`, and a finger is precisely less precise than a mouse.
 
-### Сетка
+### The grid
 
 ```
 board.grid.state/grid-size · hide-grid? · force-hide-grid? · snap-distance
@@ -84,17 +84,17 @@ board.grid.state.snap-objects
 board.canvas.facets.grid/grid-opacity
 ```
 
-В интерфейсе — три независимых тумблера: `snap to grid`, `snap to objects`,
-`sticky objects`. Плюс крупный шаг сдвига стрелками отдельно от мелкого.
-У нас сетки нет совсем.
+In the interface there are three independent switches: `snap to grid`, `snap to objects`,
+`sticky objects`. Plus a large step of nudging by the arrows, separate from the small one.
+We have no grid at all.
 
-### Миникарта
+### The minimap
 
-`board.minimap.state/minimap-setting` (настройка показа, не просто
-вкл/выкл), `board.minimap.views/minimap-border`, `viewport-rect-bg`.
-В движке за это отвечает `createMinimapLayer`. У нас нет.
+`board.minimap.state/minimap-setting` (a setting of how it is shown, not just on/off),
+`board.minimap.views/minimap-border`, `viewport-rect-bg`. In the engine
+`createMinimapLayer` is responsible for this. We have none.
 
-### Режим презентации — 30 ключей
+### The presentation mode — 30 keys
 
 ```
 board.present.state/slides · slide-ids · slide-count · slide-object-ids
@@ -107,12 +107,12 @@ board.canvas.facets.present
 board.present.sidebar.state · board.present.primary.state
 ```
 
-Слайд — это фрейм; `shift-,` и `shift-.` ходят по шагам, есть панель слайдов,
-«Embed as presentation» и честное состояние «No slides», когда фреймов нет.
-Отдельный признак `hide-in-presentation-mode` у объекта — заметки, которые
-не показывают зрителю.
+A slide is a frame; `shift-,` and `shift-.` walk through the steps, there is a panel of
+slides, an "Embed as presentation" and an honest state "No slides" when there are no
+frames. A separate mark `hide-in-presentation-mode` on an object — notes that are not
+shown to the audience.
 
-### Фреймы и секции
+### Frames and sections
 
 ```
 board.frame.section.state/create-section-from-selection · select-section-tool
@@ -121,22 +121,22 @@ board.frame.state.object/object-frame
 board.frame.state/press-passes-to-background? · frame-hover-outline-visible?
 ```
 
-Секция создаётся из выделения, сворачивается (`set-fold`), забирает попавшие
-в неё объекты («Capture frame children»), и клик по её фону проходит насквозь,
-а не выделяет саму секцию.
+A section is created out of a selection, folds up (`set-fold`), takes in the objects that
+fell into it ("Capture frame children"), and a click on its background passes through
+rather than selecting the section itself.
 
-У нас `kind: 'frame'` в [types.ts:128](../src/types.ts:128) — это только
-декорация для `subgraph` и дорожек: рамка с подписью, не контейнер.
+We have `kind: 'frame'` in [types.ts:128](../src/types.ts:128) — and that is only a
+decoration for a `subgraph` and for lanes: a frame with a caption, not a container.
 
-### Командное меню
+### The command menu
 
-`command.state/*`, около шестидесяти ключей: категории, стек маршрутов
-(`push-route`, `pop-route`, `show-back?`), недавние команды
-(`recent-command-ids`, `store-recent-and-close`), поиск по ключевым словам
-команды (`search-keywords`), поиск по документам воркспейса
-(`command.state.files/*`). То есть ⌘K у них — не список кнопок, а навигация.
+`command.state/*`, about sixty keys: the categories, a stack of routes (`push-route`,
+`pop-route`, `show-back?`), the recent commands (`recent-command-ids`,
+`store-recent-and-close`), a search by the keywords of a command (`search-keywords`), a
+search across the documents of the workspace (`command.state.files/*`). That is, their ⌘K
+is not a list of buttons but navigation.
 
-### Связи
+### The edges
 
 ```
 board.connector.state/add-label · add-label-at-pos · edit-first-label
@@ -145,16 +145,15 @@ board.connector.state/add-label · add-label-at-pos · edit-first-label
 board.connector.state.add/preadd-connector-move · user-connector-mode
 ```
 
-Подписей на связи может быть несколько, ставятся в произвольной точке, и в
-подписи бывает галочка. `remove-connector-segment` — ручная ломаная с точками,
-которые можно убирать.
+An edge may have several labels, they are placed at an arbitrary point, and a label
+sometimes has a checkbox. `remove-connector-segment` is a broken line by hand with points
+that can be removed.
 
-У нас `bend: {x,y}[]` в [types.ts:113](../src/types.ts:113) уже есть, но
-заполняет его только Сугияма через фиктивные узлы
-([layered.ts](../src/layout/layered.ts)); руками точку не потянуть, в файл она
-не пишется. Подпись у ребра одна.
+We have `bend: {x,y}[]` in [types.ts:113](../src/types.ts:113) already, but only Sugiyama
+fills it through dummy nodes ([layered.ts](../src/layout/layered.ts)); a point cannot be
+pulled by hand, and it is not written into the file. An edge has one label.
 
-### Карта
+### The map
 
 ```
 board.mindmap.state/add-parent-node · add-child-node · add-sibling
@@ -167,15 +166,15 @@ board.mindmap.state/drop-image-on-node · rotate-image · flip-image
 board.mindmap.ai.state/generate-nodes
 ```
 
-Из этого у нас нет: вставки родителя над узлом, «ещё такой же»,
-закрытия пустот после удаления, перехода к ближайшему узлу (у нас навигация
-строго по дереву), а также `Collapse all / level / siblings` и авто-раскрытия —
-у нас на <kbd>Space</kbd> сворачивается одна ветка.
+Of this we do not have: inserting a parent above a node, "one more like this", closing the
+gaps after a deletion, a jump to the nearest node (our navigation goes strictly along the
+tree), and also `Collapse all / level / siblings` and auto-expanding — for us
+<kbd>Space</kbd> folds one branch.
 
-Картинки в узлах у них — подпродукт: бросить на узел, повернуть, отразить,
-обрезать, вернуть исходный размер. У нас картинка — `![](url)` в тексте узла.
+Pictures in nodes are a sub-product for them: drop one on a node, turn it, flip it, crop
+it, bring back its original size. For us a picture is `![](url)` in the text of a node.
 
-### Выделение
+### The selection
 
 ```
 board.selection.state/zoom-to-selection · select-objects-in-path
@@ -184,110 +183,111 @@ board.selection.state/zoom-to-selection · select-objects-in-path
 board.contextbar.views.filter-selection
 ```
 
-«Вписать выделенное» у нас почти готово: `zoomToFit(padding, only?)` в
-[view.ts:686](../src/view.ts:686) уже принимает прямоугольник, а границы
-выделения считаются. Лассо (`select-objects-in-path`) и фильтр выделения
-по типу объекта — нет.
+"Fit the selection" is almost ready for us: `zoomToFit(padding, only?)` in
+[view.ts:686](../src/view.ts:686) already takes a rectangle, and the bounds of the
+selection are counted. A lasso (`select-objects-in-path`) and a filter of the selection by
+the type of object are not.
 
-### Выравнивание и порядок
+### Alignment and order
 
-Шесть команд выравнивания (`alt-a/d/w/s`, `alt-h`, `alt-v`), распределение по
-горизонтали, по вертикали и сеткой. Порядок слоёв: `Bring to front` / `forward`,
-`Send backward` / `to back`, плюс `Lock`. У нас ничего из этого.
+Six commands of alignment (`alt-a/d/w/s`, `alt-h`, `alt-v`), distribution horizontally,
+vertically and by a grid. The order of the layers: `Bring to front` / `forward`,
+`Send backward` / `to back`, plus `Lock`. We have none of this.
 
-### Экспорт
+### The export
 
-`Copy as PNG` в трёх вариантах — в светлой теме, в тёмной и с фоном, —
-`Copy as SVG`, `Copy as Markdown`, `Copy as Mermaid`, `Copy link to object`,
-`Copy link to block`, `Download as CSV` у таблиц, печать доски.
+`Copy as PNG` in three variants — in the light theme, in the dark one and with a
+background — `Copy as SVG`, `Copy as Markdown`, `Copy as Mermaid`, `Copy link to object`,
+`Copy link to block`, `Download as CSV` for tables, printing a board.
 
-Наш экспорт берёт цвета из `getComputedStyle`, то есть всегда текущую шкуру.
+Our export takes the colours from `getComputedStyle`, that is, always the current skin.
 
-### Таблицы и код
+### Tables and code
 
-`common.table.dims.state` — 55 ключей на одни размеры строк и колонок; вставка
-и удаление строк и столбцов, сортировка по колонке, выгрузка в CSV.
+`common.table.dims.state` — 55 keys for the sizes of rows and columns alone; inserting
+and deleting rows and columns, sorting by a column, an export to CSV.
 
-Подсветка синтаксиса в блоках кода — это и есть чанк `highlight` на 2,4 МБ.
+The syntax highlighting in the code blocks is exactly the `highlight` chunk of 2.4 MB.
 
-У нас `FENCE` в [md.ts:328](../src/md.ts:328) узнаёт только
-`mermaid|flow|flowchart|graph`; markdown-таблица и блок кода на другом языке
-остаются текстом мимо холста.
-
----
-
-## Что из этого делать
-
-Критерий тот же, что в [разборе панели узла](node-toolbar.md): выражается ли
-это в markdown — или это честное состояние вида, которому место рядом с темой
-и свёрнутыми ветками.
-
-### Ложится на формат
-
-| Что | Почему ложится | Оценка |
-|---|---|---|
-| **Таблица как тип блока** | markdown-таблица обратима без своего синтаксиса, а раскладчик «строки × колонки» уже есть в [board.ts](../src/layout/board.ts) | 1–2 дня |
-| **Блок кода на холсте** | ``` ``` ``` — обычный markdown; подсветку на 3–4 языка писать свою, 2,4 МБ в проект на 44 КБ не влезают | 2 ч + подсветка отдельно |
-| **Вставить родителя** | вдвинуть поддерево на уровень — одна операция над текстом | 30 мин |
-| **Ссылка на узел** | внутренние якоря в [inline.ts](../src/inline.ts) уже рисуются, не хватает обратного хода: скопировать ссылку и перелететь по ней | 1 ч |
-| **Точки изгиба связи руками** | `bend` в модели есть, координаты писать как `%% pos`, который уже придуман | день |
-
-### Состояние вида, в файл не пишется
-
-| Что | Почему выгодно | Оценка |
-|---|---|---|
-| **Режим презентации** | слайды у нас уже есть — это блоки документа; `zoomToFit` умеет рект, границы блоков известны. Нужны стрелки, fullscreen и прятание интерфейса | полдня |
-| **Миникарта** | камера — один transform, габариты узлов известны: прямоугольники 1:N и рамка экрана | 2–3 ч |
-| **Вписать выделенное** | готовый параметр `only` у `zoomToFit` | 15 мин |
-| **⌘K** | сейчас команды панели достаются только мышью; на телефоне клавиш нет вовсе | день |
-| **Сетка, выравнивание, распределение** | нужно ровно там, куда схема уходит после первого переноса руками | день на всё |
-| **Равные интервалы и замер** | продолжение [snap.ts](../src/layout/snap.ts): те же кандидаты, другая подсказка | полдня |
-| **Сворачивание веток целиком** | `Collapse all / level / siblings` — к уже имеющемуся состоянию свёрнутых ветвей | 40 мин |
-| **Вибрация при прилипании** | `navigator.vibrate` на телефоне вместо их трекпада | 15 мин |
-
-### Экспорт
-
-| Что | Оценка |
-|---|---|
-| PNG и SVG в выбранной шкуре, а не в текущей | 2 ч |
-| PNG в буфер обмена, а не только файлом | 1 ч |
-| внешние картинки в PNG — через dataURL до растеризации (закрывает известное ограничение) | 2 ч |
-
-### Не делать
-
-| Что | Почему |
-|---|---|
-| Вайрфреймы, иконки, эмодзи, фрихенд | другой продукт; решено ещё в первом разборе |
-| Комментарии, голосование, таймер, мультиплеер, воркспейс | нужен сервер и люди в модели |
-| AI-генерация узлов | отдельный продукт, не кнопка панели |
-| Импорт из Miro, FigJam, Lucidchart, Excalidraw | у нас импорт — это markdown и mermaid, которые пишут руками |
-| **Порядок слоёв, блокировка, группы** | выглядят дешёвыми, но порядок отрисовки у нас — порядок в файле, а блокировке и группе в markdown негде жить. Либо врать файлу, либо держать невидимое в тексте состояние; ни то ни другое не стоит четырёх кнопок |
-| Фреймы как контейнеры | у нас контейнер уже есть и он лучше: блок документа. Секция markdown и есть фрейм, только с именем, которое видно в тексте |
+Our `FENCE` in [md.ts:328](../src/md.ts:328) recognises only
+`mermaid|flow|flowchart|graph`; a markdown table and a code block in another language stay
+text that goes past the canvas.
 
 ---
 
-## Порядок работ
+## What of this to do
 
-Пройден целиком, в этом самом порядке; большая часть — заходом
+The criterion is the same as in the [teardown of the node panel](node-toolbar.md): can
+this be expressed in markdown — or is it an honest state of the view, whose place is next
+to the theme and the folded branches.
+
+### It fits the format
+
+| What | Why it fits | Estimate |
+|---|---|---|
+| **A table as a kind of block** | a markdown table is reversible with no syntax of our own, and the "rows × columns" layouter is already in [board.ts](../src/layout/board.ts) | 1–2 days |
+| **A code block on the canvas** | ``` ``` ``` is ordinary markdown; the highlighting for 3–4 languages has to be written ourselves, 2.4 MB does not fit into a project of 44 KB | 2 h + the highlighting separately |
+| **Insert a parent** | indenting a subtree by one level is a single operation over the text | 30 min |
+| **A link to a node** | the internal anchors in [inline.ts](../src/inline.ts) are drawn already, what is missing is the way back: copy the link and fly along it | 1 h |
+| **The bend points of an edge by hand** | `bend` is in the model, and the coordinates can be written like the `%% pos` that is already thought up | a day |
+
+### A state of the view, not written into the file
+
+| What | Why it pays off | Estimate |
+|---|---|---|
+| **The presentation mode** | we already have the slides — they are the blocks of the document; `zoomToFit` can take a rect, the bounds of the blocks are known. What is needed is the arrows, fullscreen and hiding the interface | half a day |
+| **The minimap** | the camera is one transform, the extents of the nodes are known: rectangles at 1:N and a frame of the screen | 2–3 h |
+| **Fit the selection** | the ready `only` parameter of `zoomToFit` | 15 min |
+| **⌘K** | at the moment the commands of the panel can only be got at with a mouse; on a phone there are no keys at all | a day |
+| **The grid, alignment, distribution** | needed exactly where a diagram ends up after the first move by hand | a day for all of it |
+| **Equal intervals and the measurement** | a continuation of [snap.ts](../src/layout/snap.ts): the same candidates, a different hint | half a day |
+| **Folding branches wholesale** | `Collapse all / level / siblings` — on top of the state of folded branches that is already there | 40 min |
+| **Vibration on snapping** | `navigator.vibrate` on a phone instead of their trackpad | 15 min |
+
+### The export
+
+| What | Estimate |
+|---|---|
+| A PNG and an SVG in a chosen skin rather than in the current one | 2 h |
+| A PNG into the clipboard rather than only as a file | 1 h |
+| External pictures in a PNG — through a dataURL before rasterising (closes a known limitation) | 2 h |
+
+### Not to do
+
+| What | Why |
+|---|---|
+| Wireframes, icons, emoji, freehand | a different product; decided back in the first teardown |
+| Comments, voting, a timer, multiplayer, a workspace | a server and people in the model are needed |
+| AI generation of nodes | a separate product, not a button of a panel |
+| An import from Miro, FigJam, Lucidchart, Excalidraw | for us an import is markdown and mermaid, which people write by hand |
+| **The order of the layers, locking, groups** | they look cheap, but our drawing order is the order in the file, and locking and a group have nowhere to live in markdown. Either lie to the file or keep an invisible state in the text; neither is worth four buttons |
+| Frames as containers | we already have a container and it is better: a block of the document. A markdown section *is* a frame, only with a name that is visible in the text |
+
+---
+
+## The order of the work
+
+Gone through whole, in this very order; most of it in the pass of
 [plan-canvas.md](plan-canvas.md).
 
-1. **Презентация по блокам** — дешевле всех заметных: половина уже написана
-   ради «вписать в экран».
-2. **Миникарта и «вписать выделенное»** — то же самое знание о габаритах,
-   два разных применения.
-3. **Таблица и блок кода** — расширение формата, а не интерфейса: холст
-   начинает показывать то, что в файле уже есть и сейчас просто пролетает мимо.
-4. **⌘K** — когда команд станет больше, чем влезает в панель.
-5. **Геометрия ручного режима** — сетка, выравнивание, распределение,
-   интервалы, замер: один заход по [snap.ts](../src/layout/snap.ts).
-6. **Экспорт и мелочи карты** — по случаю.
+1. **A presentation by blocks** — the cheapest of the noticeable ones: half of it is
+   written already for the sake of "fit to the screen".
+2. **The minimap and "fit the selection"** — the same knowledge of the extents, two
+   different uses.
+3. **A table and a code block** — an extension of the format rather than of the
+   interface: the canvas starts to show what is in the file already and now simply flies
+   past.
+4. **⌘K** — when the commands become more numerous than fit into a panel.
+5. **The geometry of the manual mode** — the grid, alignment, distribution, intervals, the
+   measurement: one pass over [snap.ts](../src/layout/snap.ts).
+6. **The export and the small things of the map** — as the occasion arises.
 
-## Где мы впереди
+## Where we are ahead
 
-`Copy as Markdown` и `Copy as Mermaid` у них — формат выгрузки; у нас это
-источник, и терять это не стоит ни ради одной фичи из списка выше.
+`Copy as Markdown` and `Copy as Mermaid` are an export format for them; for us that is the
+source, and it is not worth losing for any one feature from the list above.
 
-Их свежие релизы — картинки в картах, разрывы связей на пересечениях,
-вставка откуда угодно, многостраничные файлы, боковой поиск, блоки кода,
-тёмная тема. Три из семи у нас уже есть, причём разрывы на пересечениях
-сделаны тем же приёмом — штрихом бумагой под линией.
+Their recent releases are pictures in maps, breaks in the edges at the crossings, pasting
+from anywhere, multi-page files, a side search, code blocks, a dark theme. Three out of
+seven we already have, and the breaks at the crossings are done by the same device — a
+stroke of paper under the line.

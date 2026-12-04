@@ -1,151 +1,152 @@
-# Типы диаграмм и оформление: что брать из diagram-design — ЧАСТИЧНО
+# The types of diagrams and the styling: what to take from diagram-design — PARTLY
 
-> **Сверено с кодом 2026-12-03.** Пункт 1 сделан: цвета названы по роли,
-> в `style.css` живут `--paper`, `--paper-2`, `--ink`, `--muted`, `--soft`,
-> `--rule`, `--rule-solid`, `--accent`, `--accent-tint`, `--link` — вся
-> таблица ниже, кроме `ink-strong`, который у нас зовётся `--sticky-ink`
-> по месту, где понадобился; контрастный контракт проверяется
-> `scripts/check-contrast.mjs` внутри `npm run check`. Пункт 2 сделан:
-> сетка строк и столбцов — [board.ts](../src/layout/board.ts), на ней стоят
-> `board`, `kanban`, `swimlane` и `table`.
+> **Verified against the code on 2026-12-03.** Item 1 is done: the colours are named by
+> role, `style.css` holds `--paper`, `--paper-2`, `--ink`, `--muted`, `--soft`, `--rule`,
+> `--rule-solid`, `--accent`, `--accent-tint`, `--link` — the whole table below except
+> `ink-strong`, which for us is called `--sticky-ink` after the place where it was
+> needed; the contrast contract is checked by `scripts/check-contrast.mjs` inside
+> `npm run check`. Item 2 is done: the grid of rows and columns is
+> [board.ts](../src/layout/board.ts), and `board`, `kanban`, `swimlane` and `table`
+> stand on it.
 >
-> **Открыт пункт 3** — единственное незакрытое место во всех планах проекта:
-> разбор mermaid знает `sequenceDiagram` и flowchart (`LR`/`TB`/`TD`),
-> а `stateDiagram-v2`, `erDiagram` и `classDiagram` — нет. Пункт 4 (графики
-> и изометрия) так и остаётся «по запросу».
+> **Item 3 is open** — the only place left unclosed in all the plans of the project: the
+> mermaid parsing knows `sequenceDiagram` and flowchart (`LR`/`TB`/`TD`), while
+> `stateDiagram-v2`, `erDiagram` and `classDiagram` are not known. Item 4 (charts and
+> isometry) stays "on request" as it was.
 
-Извлечено из [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design)
-(77k звёзд, 50 типов, «self-contained HTML + SVG, no shadows, no Mermaid slop»).
-Скилл уже стоит локально: `~/.claude/skills/diagram-design/`, типы лежат в
-`references/type-*.md`, оформление — в `references/style-guide.md`.
+Extracted from [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design)
+(77k stars, 50 types, "self-contained HTML + SVG, no shadows, no Mermaid slop").
+The skill is already installed locally: `~/.claude/skills/diagram-design/`, the types lie
+in `references/type-*.md`, the styling in `references/style-guide.md`.
 
-Важная оговорка: репозиторий генерирует **статичный HTML+SVG** по описанию.
-У нас интерактивный холст с markdown как источником. Поэтому напрямую
-переиспользовать его код нельзя — берём оттуда две вещи: систему оформления
-и спецификации раскладок, по одной на тип.
+An important caveat: the repository generates **static HTML+SVG** from a description. We
+have an interactive canvas with markdown as the source. So its code cannot be reused
+directly — we take two things from it: the system of styling and the specifications of
+the layouts, one per type.
 
 ---
 
-## Оформление: семантические токены
+## The styling: semantic tokens
 
-Цвета названы по роли, а не по значению. Это то, что стоит перенести к нам
-целиком — у нас сейчас цвета разбросаны по CSS и по `palette.ts`.
+The colours are named by role, not by value. This is what is worth carrying over to us
+whole — our colours are now scattered across the CSS and `palette.ts`.
 
-| Роль | Назначение | Светлая | Тёмная |
+| Role | Purpose | Light | Dark |
 |---|---|---|---|
-| `paper` | фон страницы, заливка узла по умолчанию | `#f5f5f5` | `#2d3142` |
-| `paper-2` | фон контейнера, вторичная заливка | `#ececec` | `#393e53` |
-| `ink` | основной текст и обводка | `#2d3142` | `#f5f5f5` |
-| `ink-strong` | текст на тёплой акцентной заливке | `#111111` | `#111111` |
-| `muted` | вторичный текст, обводка стрелок | `#4f5d75` | `#bfc0c0` |
-| `soft` | подписи, границы | `#5a6580` | `#949eb2` |
-| `rule` | волосяные линии | `rgba(45,49,66,.12)` | `rgba(245,245,245,.12)` |
-| `rule-solid` | линии посильнее, базовые | `#bfc0c0` | `rgba(191,192,192,.25)` |
-| `accent` | фокус, 1–2 на диаграмму | `#bf4520` | `#f08a59` |
-| `accent-tint` | заливка акцентных блоков | `rgba(191,69,32,.08)` | `rgba(240,138,89,.10)` |
-| `link` | вызовы API, внешние стрелки | `#2e5aa8` | `#739fdf` |
+| `paper` | the background of the page, the fill of a node by default | `#f5f5f5` | `#2d3142` |
+| `paper-2` | the background of a container, a secondary fill | `#ececec` | `#393e53` |
+| `ink` | the main text and the outline | `#2d3142` | `#f5f5f5` |
+| `ink-strong` | text on a warm accent fill | `#111111` | `#111111` |
+| `muted` | secondary text, the outline of arrows | `#4f5d75` | `#bfc0c0` |
+| `soft` | captions, borders | `#5a6580` | `#949eb2` |
+| `rule` | hairlines | `rgba(45,49,66,.12)` | `rgba(245,245,245,.12)` |
+| `rule-solid` | stronger lines, the basic ones | `#bfc0c0` | `rgba(191,192,192,.25)` |
+| `accent` | the focus, 1–2 per diagram | `#bf4520` | `#f08a59` |
+| `accent-tint` | the fill of accented blocks | `rgba(191,69,32,.08)` | `rgba(240,138,89,.10)` |
+| `link` | API calls, outward arrows | `#2e5aa8` | `#739fdf` |
 
-Правило инверсии: любое `rgba(45,49,66, X)` в светлой теме становится
-`rgba(245,245,245, X)` в тёмной — те же прозрачности, RGB наоборот.
+The rule of inversion: any `rgba(45,49,66, X)` in the light theme becomes
+`rgba(245,245,245, X)` in the dark one — the same transparencies, the RGB the other way
+round.
 
-### Контрастный контракт
+### The contrast contract
 
-У них это проверяется скриптом и роняет CI. Порог считается против того фона,
-на котором знак реально лежит:
+For them it is checked by a script and drops the CI. The threshold is counted against
+the background on which the sign actually lies:
 
-| Что | Минимум |
+| What | Minimum |
 |---|---|
-| обычный текст, в том числе `soft`, `link`, `accent` в роли текста | 4.5:1 |
-| крупный текст (24px+, или 18.7px+ при весе 600+) | 3:1 |
-| значащие не-текстовые знаки: линии, стрелки, рамки, точки данных | 3:1 к соседнему цвету |
-| декоративные линии и полупрозрачные подложки | без минимума, но не единственный носитель смысла |
+| ordinary text, `soft`, `link` and `accent` in the role of text included | 4.5:1 |
+| large text (24px+, or 18.7px+ at a weight of 600+) | 3:1 |
+| meaningful non-text signs: lines, arrows, frames, data points | 3:1 to the neighbouring colour |
+| decorative lines and semi-transparent underlays | no minimum, but not the only carrier of meaning |
 
-Две ловушки, которые стоит запомнить: токен, работающий и обводкой, и подписью,
-держат по строгому порогу подписи; полупрозрачный цвет сначала смешивают с фоном,
-и только потом меряют.
+Two traps worth remembering: a token that works both as an outline and as a caption is
+held to the strict threshold of a caption; a semi-transparent colour is first mixed with
+the background, and only then measured.
 
-### Типографика
+### Typography
 
-| Роль | Шрифт | Размер | Вес |
+| Role | Font | Size | Weight |
 |---|---|---|---|
-| заголовок | Instrument Serif | 1.75rem | 400 |
-| имя узла | Geist | 12px | 600 |
-| подпись-уточнение | Geist Mono | 9px | 400 |
-| надстрочник (теги, оси) | Geist Mono | 7–8px | 500, трекинг .18em, капс |
-| подпись стрелки | Geist Mono | 8px | 400, трекинг .06em |
-| выноска | Instrument Serif *курсив* | 14px | 400 |
+| the heading | Instrument Serif | 1.75rem | 400 |
+| the name of a node | Geist | 12px | 600 |
+| a clarifying caption | Geist Mono | 9px | 400 |
+| a superscript (tags, axes) | Geist Mono | 7–8px | 500, tracking .18em, caps |
+| the caption of an arrow | Geist Mono | 8px | 400, tracking .06em |
+| a callout | Instrument Serif *italic* | 14px | 400 |
 
-Несущее правило: **моноширинный — только для технического** (порты, команды,
-URL, типы полей). Имена — гротеском. Заголовок — антиквой.
+The load-bearing rule: **monospace is only for the technical** (ports, commands, URLs,
+the types of fields). Names in a sans. The heading in a serif.
 
-### Прочие правила
+### The remaining rules
 
-- **Теней нет.** Глубина передаётся линиями и подложками, не размытием.
-- **Один акцент**, максимум два на диаграмму.
-- Отдельная палитра серий (`series-1..5`) только для типов, где надо различать
-  несколько перекрывающихся сущностей, — не повод красить всё подряд.
+- **There are no shadows.** Depth is conveyed by lines and underlays, not by blur.
+- **One accent**, two per diagram at most.
+- A separate palette of series (`series-1..5`) only for the types where several
+  overlapping entities have to be told apart — not a reason to paint everything in sight.
 
 ---
 
-## Каталог: 50 типов и чего они стоят у нас
+## The catalogue: 50 types and what they cost us
 
-Сгруппировано по тому, как тип ложится на нашу модель.
+Grouped by how a type fits our model.
 
-### Уже есть
+### Already there
 
-`flowchart` · `sequence` · `gantt` · `tree` (как mindmap)
+`flowchart` · `sequence` · `gantt` · `tree` (as a mindmap)
 
-### Граф из узлов и связей — ложится на готовое
+### A graph of nodes and edges — fits what is ready
 
-Нужна только своя схема разбора и мелкие правила отрисовки; раскладка —
-существующая слоёная или древесная.
+Only a parsing scheme of its own and small drawing rules are needed; the layout is the
+existing layered or tree one.
 
 `architecture` · `state` · `er` · `uml-class` · `db-schema` · `dependency` ·
 `data-flow` · `deployment` · `event-modeling` · `dp-integration` · `high-level` ·
 `medallion` · `process` · `requirement-traceability` · `org-chart` · `sbgn` ·
 `fishbone` · `loop`
 
-Дороже прочих: `er` и `uml-class` (нотация кардинальности и отсеки класса),
-`fishbone` и `loop` (своя геометрия).
+Dearer than the rest: `er` and `uml-class` (the notation of cardinality and the
+compartments of a class), `fishbone` and `loop` (a geometry of their own).
 
-### Сетка строк и столбцов — нужен один новый движок раскладки
+### A grid of rows and columns — one new layout engine is needed
 
-Один раскладчик «строки × колонки» закрывает сразу всю группу.
+One "rows × columns" layouter closes the whole group at once.
 
 `swimlane` · `kanban` · `story-map` · `journey` · `service-blueprint` ·
 `heatmap` · `dp-security-matrix` · `quadrant` · `unit-grid`
 
-### Временная ось — есть, расширяется
+### A time axis — there, and extensible
 
-`timeline` · `it-state` · `architecture-delta` (две синхронные панели)
+`timeline` · `it-state` · `architecture-delta` (two panels in sync)
 
-### Графики по данным — отдельная ветка
+### Charts over data — a branch of their own
 
-Данные здесь не узлы, а ряды; нужен разбор чисел, шкалы и оси.
+The data here are not nodes but series; a parsing of numbers, scales and axes is needed.
 
 `bar` · `line` · `scatter` · `radar` · `polar` · `treemap` · `waterfall` ·
 `sankey` · `pyramid` · `venn`
 
-### Своя геометрия, по одному движку на тип
+### A geometry of its own, one engine per type
 
-Самое дорогое и наименее переиспользуемое.
+The dearest and the least reusable.
 
 `axonometric-plan` · `exploded` · `nested` · `layers` · `steps` · `wardley`
 
 ---
 
-## Что я бы сделал дальше
+## What I would do next
 
-1. **Перевести оформление на семантические токены** — переписать `style.css`
-   и `palette.ts` под таблицу выше, светлую и тёмную. Это полдня и сразу
-   поднимает вид всего, что уже есть.
-2. **Сетка строк и столбцов** — один раскладчик открывает девять типов,
-   включая `swimlane` и `kanban`, которые просят чаще остальных.
-3. **Разбор mermaid для `stateDiagram-v2`, `erDiagram`, `classDiagram`** —
-   это готовый синтаксис, который люди уже пишут, и он ложится на наш граф.
-4. Графики и изометрию — по запросу, они дороги и нужны реже.
+1. **Move the styling onto semantic tokens** — rewrite `style.css` and `palette.ts` to
+   the table above, the light one and the dark one. That is half a day and it lifts the
+   look of everything that is already there at once.
+2. **The grid of rows and columns** — one layouter opens nine types, `swimlane` and
+   `kanban` among them, which are asked for more often than the rest.
+3. **The mermaid parsing for `stateDiagram-v2`, `erDiagram`, `classDiagram`** — this is
+   a ready syntax that people already write, and it fits our graph.
+4. Charts and isometry — on request, they are dear and needed more rarely.
 
-Сводить все 50 типов в интерактивный редактор целиком смысла нет: половина из
-них — иллюстрации, которые рисуют один раз и больше не трогают. Для них
-логичнее вызывать сам скилл `diagram-design` и получать готовый SVG, а на нашем
-холсте держать то, что реально правят руками.
+There is no sense in bringing all 50 types into an interactive editor whole: half of them
+are illustrations that are drawn once and never touched again. For those it is more
+logical to call the `diagram-design` skill itself and get a ready SVG, and to keep on our
+canvas what really gets edited by hand.

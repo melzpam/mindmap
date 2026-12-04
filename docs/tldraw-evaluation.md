@@ -1,208 +1,227 @@
-# tldraw 5.6: оценка под задачу «канвас как у Whimsical»
+# tldraw 5.6: an evaluation for the task "a canvas like Whimsical's"
 
-Проверено 2026-12-01. Не по документации, а замерами на работающем прототипе —
-[`experiments/tldraw-probe`](../experiments/tldraw-probe).
+Checked on 2026-12-01. Not from the documentation but by measurements on a working
+prototype — [`experiments/tldraw-probe`](../experiments/tldraw-probe).
 
-Стенд: Apple M2, 8 ядер, 24 ГБ, macOS 27.2.1, Chrome, **production-сборка** (`vite build` + `vite preview`).
-Версии: `tldraw@5.6.2`, `react@19.3.1`, `elkjs@0.12.2`.
-
----
-
-## 0. Как читать цифры
-
-Кадры в панели предпросмотра упёрты в 30 Гц: **пустой** документ в том же цикле
-даёт ровно 33.3 мс на кадр при 0.5 мс реальной работы JS. Поэтому «fps» здесь ничего не значит.
-
-Везде ниже измеряется **синхронная работа JS на кадр** — `editor.setCamera()` плюс
-принудительный layout, во время непрерывной панорамы. Бюджет для 60 fps — **16.7 мс**.
+The bench: Apple M2, 8 cores, 24 GB, macOS 27.2.1, Chrome, a **production build**
+(`vite build` + `vite preview`).
+The versions: `tldraw@5.6.2`, `react@19.3.1`, `elkjs@0.12.2`.
 
 ---
 
-## 1. Архитектура: чем отличается от Whimsical
+## 0. How to read the figures
+
+The frames in the preview panel are pinned to 30 Hz: an **empty** document in the same
+loop gives exactly 33.3 ms per frame at 0.5 ms of real JS work. So "fps" means nothing
+here.
+
+Everywhere below what is measured is the **synchronous work of JS per frame** —
+`editor.setCamera()` plus a forced layout, during a continuous pan. The budget for
+60 fps is **16.7 ms**.
+
+---
+
+## 1. The architecture: how it differs from Whimsical
 
 | | Whimsical | tldraw 5.6 |
 |---|---|---|
-| Контент | один `<canvas>`, тайлы 512×512 в `OffscreenCanvas` | **по DOM-элементу на объект** (React-компонент на шейп) |
-| Невидимое | тайл не рендерится | culling: `display: none` на шейпе |
-| Отсечение | тайловая сетка + «тёплый» нимб | пространственный индекс по viewport |
-| Зависимость кадра | от числа **тайлов** на экране | от числа **видимых шейпов** |
-| Детализация | оценка стоимости draw-ops, калибровка под устройство | LOD по `getEfficientZoomLevel`, debounce зума выше 500 шейпов |
-| Потолок | мягкий | **жёсткий: `maxShapesPerPage` = 4000** |
+| The content | one `<canvas>`, 512×512 tiles in an `OffscreenCanvas` | **a DOM element per object** (a React component per shape) |
+| The invisible | a tile is not rendered | culling: `display: none` on the shape |
+| The cut-off | a grid of tiles plus a "warm" halo | a spatial index by the viewport |
+| What a frame depends on | the number of **tiles** on the screen | the number of **visible shapes** |
+| The level of detail | an estimate of the cost of draw-ops, calibrated to the device | LOD by `getEfficientZoomLevel`, the zoom debounced above 500 shapes |
+| The ceiling | soft | **hard: `maxShapesPerPage` = 4000** |
 
-Главное следствие: у Whimsical стоимость кадра растёт от площади экрана, у tldraw — от
-количества объектов в кадре. На плотной доске, открытой целиком, это разные режимы.
+The main consequence: for Whimsical the cost of a frame grows with the area of the
+screen, for tldraw with the number of objects in the frame. On a dense board opened
+whole those are different regimes.
 
 ---
 
-## 2. Производительность: замеры
+## 2. Performance: the measurements
 
-### 2.1. Панорама, работа JS на кадр
+### 2.1. A pan, the JS work per frame
 
-| Сценарий | Шейпов | Видимо | Медиана | p95 |
+| The scenario | Shapes | Visible | Median | p95 |
 |---|---:|---:|---:|---:|
-| пусто (контроль) | 0 | 0 | **0.5 мс** | 0.8 |
-| 500 узлов + 499 стрелок, зум 100% | 999 | 73 | 4.0 | 6.4 |
-| 500 узлов + 499 стрелок, вся доска в кадре | 999 | 823 | 2.1 | 4.3 |
-| 1000 узлов + 999 стрелок, вся доска в кадре | 1999 | 1679 | 4.7 | 9.2 |
-| **2000 узлов, без стрелок**, вся доска в кадре | 2000 | 1820 | **0.7** | 1.2 |
-| 2000 узлов + 1999 стрелок, зум 100% | 3999 | 158 | 8.9 | 12.7 |
-| 2000 узлов + 1999 стрелок, вся доска в кадре | 3999 | 3909 | 9.1 | **20.1** |
-| **4000 узлов, без стрелок**, зум 100% | 4000 | 108 | 2.1 | 2.8 |
-| **4000 узлов, без стрелок**, вся доска в кадре | 4000 | 3874 | **1.6** | 2.6 |
+| empty (the control) | 0 | 0 | **0.5 ms** | 0.8 |
+| 500 nodes + 499 arrows, zoom 100% | 999 | 73 | 4.0 | 6.4 |
+| 500 nodes + 499 arrows, the whole board in frame | 999 | 823 | 2.1 | 4.3 |
+| 1000 nodes + 999 arrows, the whole board in frame | 1999 | 1679 | 4.7 | 9.2 |
+| **2000 nodes, no arrows**, the whole board in frame | 2000 | 1820 | **0.7** | 1.2 |
+| 2000 nodes + 1999 arrows, zoom 100% | 3999 | 158 | 8.9 | 12.7 |
+| 2000 nodes + 1999 arrows, the whole board in frame | 3999 | 3909 | 9.1 | **20.1** |
+| **4000 nodes, no arrows**, zoom 100% | 4000 | 108 | 2.1 | 2.8 |
+| **4000 nodes, no arrows**, the whole board in frame | 4000 | 3874 | **1.6** | 2.6 |
 
-### 2.2. Главное открытие: стрелки дороже узлов в ~7 раз
+### 2.2. The main discovery: the arrows are ~7 times dearer than the nodes
 
-Сравнение при **одинаковом** числе объектов:
+A comparison at an **equal** number of objects:
 
-| | Шейпов | Медиана | p95 |
+| | Shapes | Median | p95 |
 |---|---:|---:|---:|
-| 2000 собственных шейпов, рёбер нет | 2000 | **0.7 мс** | 1.2 |
-| 1000 шейпов + 999 встроенных `arrow` | 1999 | **4.7 мс** | 9.2 |
+| 2000 shapes of our own, no edges | 2000 | **0.7 ms** | 1.2 |
+| 1000 shapes + 999 built-in `arrow`s | 1999 | **4.7 ms** | 9.2 |
 
-Встроенная стрелка — это шейп со сложной геометрией плюс два биндинга, которые
-пересчитываются при движении камеры. В mind map ребро есть у каждого узла, поэтому
-стрелки съедают почти весь бюджет кадра.
+A built-in arrow is a shape with a complex geometry plus two bindings that are
+recomputed when the camera moves. In a mind map every node has an edge, so the arrows
+eat up almost the whole budget of a frame.
 
-**Проверка альтернативы.** Те же 999 рёбер, отрисованных одним `<svg>` с 999 `<path>`
-и единым `transform` на кадр (как делает оверлей Whimsical):
+**A check of the alternative.** The same 999 edges drawn in one `<svg>` with 999 `<path>`
+and a single `transform` per frame (the way the Whimsical overlay does it):
 
-| | Шейпов в сторе | Медиана | p95 |
+| | Shapes in the store | Median | p95 |
 |---|---:|---:|---:|
-| 1000 узлов + 999 рёбер своим слоем | 1000 | **2.0 мс** | 3.0 |
-| 1000 узлов + 999 arrow-шейпов | 1999 | 4.7 мс | 9.2 |
+| 1000 nodes + 999 edges in a layer of our own | 1000 | **2.0 ms** | 3.0 |
+| 1000 nodes + 999 arrow shapes | 1999 | 4.7 ms | 9.2 |
 
-Свой слой рёбер **вдвое дешевле по медиане, втрое по p95** и вдобавок не тратит
-бюджет `maxShapesPerPage`.
+A layer of edges of our own is **twice as cheap by the median, three times by the p95**
+and on top of that does not spend the budget of `maxShapesPerPage`.
 
-### 2.3. Создание объектов: разница в 125 раз
+### 2.3. Creating objects: a difference of 125 times
 
-Поштучные `createShape` в цикле ведут себя **сверхлинейно**:
+One-by-one `createShape` calls in a loop behave **superlinearly**:
 
-| Узлов | Способ | Время | На шейп |
+| Nodes | The way | Time | Per shape |
 |---:|---|---:|---:|
-| 500 | по одному | 80 мс | 0.16 мс |
-| 1000 | по одному | 287 мс | 0.29 мс |
-| 2000 | по одному | 1 058 мс | 0.53 мс |
-| 1000 + стрелки | по одному | 2 283 мс | 1.14 мс |
-| 2000 + стрелки | по одному | **9 144 мс** | 2.29 мс |
-| 1000 | **пакетом** | **23 мс** | 0.023 мс |
-| 2000 | **пакетом** | **34 мс** | 0.017 мс |
-| 4000 | **пакетом** | **73 мс** | 0.018 мс |
+| 500 | one at a time | 80 ms | 0.16 ms |
+| 1000 | one at a time | 287 ms | 0.29 ms |
+| 2000 | one at a time | 1,058 ms | 0.53 ms |
+| 1000 + the arrows | one at a time | 2,283 ms | 1.14 ms |
+| 2000 + the arrows | one at a time | **9,144 ms** | 2.29 ms |
+| 1000 | **in a batch** | **23 ms** | 0.023 ms |
+| 2000 | **in a batch** | **34 ms** | 0.017 ms |
+| 4000 | **in a batch** | **73 ms** | 0.018 ms |
 
-Пакетный `createShapes([...])` линеен и быстр. Поштучный — нет. Это грабли, на которые
-наступаешь ровно один раз, но больно: импорт, вставка, генерация из LLM идут именно так.
+A batched `createShapes([...])` is linear and fast. One at a time is not. This is a trap
+you step into exactly once, but painfully: an import, a paste, a generation from an LLM
+all go exactly that way.
 
-`updateShapes` на 1000 объектов — **12 мс**, то есть применение авто-раскладки дёшево.
+`updateShapes` on 1000 objects is **12 ms**, that is, applying an auto-layout is cheap.
 
-### 2.4. Жёсткий потолок 4000
+### 2.4. The hard ceiling of 4000
 
-При попытке создать объекты сверх `maxShapesPerPage` (дефолт 4000) они **молча не создаются**:
-исключения нет, возвращаемого признака нет, в сторе остаётся 4000. Поднимается опцией, но
-про молчаливость стоит помнить.
+On an attempt to create objects beyond `maxShapesPerPage` (4000 by default) they **are
+silently not created**: there is no exception, there is no returned sign, 4000 are left in
+the store. It is raised by an option, but the silence is worth remembering.
 
-Для mind map на встроенных стрелках это означает потолок ~**2000 узлов**.
-Со своим слоем рёбер — ~4000 узлов и выше.
+For a mind map on the built-in arrows that means a ceiling of ~**2000 nodes**. With a
+layer of edges of our own — ~4000 nodes and above.
 
 ---
 
-## 3. Что проверено руками
+## 3. What was checked by hand
 
-* **Собственный шейп** (`ShapeUtil` + `TLGlobalShapePropsMap`) — узел mind map с текстом,
-  цветом по глубине, ресайзом, индикатором выделения. Работает, API понятный.
-* **Клавиатура mind map** — `Tab` создаёт дочерний узел, `Enter` соседний. Работает.
-* **Встроенные стрелки с биндингами** между узлами — держатся за узлы при перемещении,
-  корректно удаляются вместе с узлом.
-* **ELK mrtree** — раскладка применяется через `updateShapes`:
+* **A shape of our own** (`ShapeUtil` + `TLGlobalShapePropsMap`) — a mind map node with
+  text, a colour by depth, resizing, an indicator of selection. It works, the API is
+  understandable.
+* **The mind map keyboard** — `Tab` creates a child node, `Enter` a neighbouring one.
+  It works.
+* **The built-in arrows with bindings** between nodes — they hold on to the nodes when
+  one is moved, and are deleted correctly together with a node.
+* **ELK mrtree** — the layout is applied through `updateShapes`:
 
-  | Узлов | ELK | Применение |
+  | Nodes | ELK | Applying |
   |---:|---:|---:|
-  | 5 | 20 мс | 1 мс |
-  | 85 | 62 мс | 7 мс |
-  | 781 | 197 мс | 65 мс |
+  | 5 | 20 ms | 1 ms |
+  | 85 | 62 ms | 7 ms |
+  | 781 | 197 ms | 65 ms |
 
-  На главном потоке 197 мс — это заметный фриз, нужен Web Worker. Сам ELK заводится с tldraw без трения.
+  On the main thread 197 ms is a noticeable freeze, a Web Worker is needed. ELK itself
+  starts up with tldraw with no friction.
 
-* **Размер бандла**: 3.49 МБ без сжатия, **1.06 МБ gzip** (tldraw + elkjs + React).
-  У Whimsical ~4.2 МБ gzip, но там на порядок больше функциональности.
-
----
-
-## 4. Что есть в коробке, а чего нет
-
-### Есть и сразу работает
-Выделение, трансформы, группы, фреймы, привязки (bindings), стрелки, снэппинг, undo/redo,
-страницы, камера, culling, экспорт в PNG/SVG, буфер обмена, rich text, комментарии,
-мультиплеер (tldraw sync), присутствие и курсоры, i18n, доступность, темы,
-импорт Mermaid, готовая панель инструментов и меню.
-
-### Нет — придётся писать
-* **Mind map** как сущность: узлы, родитель/ребёнок, сворачивание веток, навигация с клавиатуры.
-* **Авто-раскладка**: ELK не входит, интеграция и воркер на тебе.
-* **Семейства диаграмм** Whimsical: sequence, ER с «вороньей лапкой», state, class.
-* **Wireframe-кит** (~30 виджетов).
-* **Свой слой рёбер**, если нужна производительность выше встроенных стрелок.
-* **Тайловый рендер** — архитектурно не предусмотрен, это не «дописать», а «заменить».
+* **The size of the bundle**: 3.49 MB uncompressed, **1.06 MB gzip** (tldraw + elkjs +
+  React). Whimsical has ~4.2 MB gzip, but there is an order of magnitude more
+  functionality there.
 
 ---
 
-## 5. Лицензия
+## 4. What is in the box and what is not
 
-* SDK **требует ключ для продакшена**. Без ключа работает только в dev-режиме.
-* Ключ клиентский, публичный, проверяется локально; кодирует домены, тип и срок.
-* Типы: **Trial** — 100 дней, без вотермарка; **Commercial** — годовая, без вотермарка;
-  **Hobby** — **с вотермарком**, только некоммерческое, по заявке.
-* Цена не публичная: «value-based pricing», через отдел продаж. Есть скидка для ранних стартапов.
+### There, and works straight away
+Selection, transforms, groups, frames, bindings, arrows, snapping, undo/redo, pages, the
+camera, culling, export to PNG/SVG, the clipboard, rich text, comments, multiplayer
+(tldraw sync), presence and cursors, i18n, accessibility, themes, a Mermaid import, a
+ready toolbar and menus.
 
-То есть на коммерческом продукте это переговорный ежегодный платёж неизвестного размера.
-Для личного проекта — вотермарк или 100 дней без него.
-
----
-
-## 6. Вывод
-
-**tldraw подходит, если:**
-* доски до ~2000–4000 объектов;
-* рёбра рисуются своим слоем, а не встроенными стрелками;
-* всё массовое создание идёт пакетами;
-* ELK вынесен в воркер;
-* вопрос с лицензией решён.
-
-За это получаешь фазы 3–5 и 8–9 из [плана](plan.md) — ввод, выделение, трансформы, undo,
-текст, мультиплеер, экспорт — практически бесплатно. Это 8–10 недель работы из 12–14.
-Остаётся написать mind map, раскладку и нужные типы диаграмм: ~3–4 недели вместо ~14.
-
-**tldraw не подходит, если:**
-* нужны доски на десятки тысяч объектов (DOM-на-объект туда не масштабируется,
-  а тайлы в tldraw не вкрутить);
-* нужен полный контроль над рендером (свой текстовый лейаут, свои шрифты, draw-ops);
-* ежегодный платёж неизвестного размера неприемлем.
-
-### Рекомендация
-
-Если это продукт, который надо довести до пользователей — **брать tldraw** и потратить
-сэкономленные 10 недель на mind map, раскладку и UX, а не на тайловый композитор.
-Потолок в 4000 объектов для mind map и диаграмм — это очень много; Whimsical-доска
-такого размера уже нечитаема человеком.
-
-Если канвас **и есть** продукт, и цель — конкурировать с Whimsical по размеру доски
-и качеству рендера, то tldraw упрётся ровно в то, ради чего Whimsical написал Unicanvas.
-Тогда свой движок по [плану](plan.md).
-
-**Промежуточный вариант, который я бы и предложил:** начать на tldraw, но держать модель
-документа (Yjs + своя схема) **отдельно** от tldraw-стора, а tldraw использовать как
-слой представления. Тогда замена рендера на свой — это замена одного пакета, а не переписывание
-продукта. Цена — мост между двумя сторами и отказ от части готовых UI-кусков.
+### Not there — will have to be written
+* **A mind map** as an entity: the nodes, parent/child, folding branches, navigation from
+  the keyboard.
+* **An auto-layout**: ELK is not included, the integration and the worker are on you.
+* **The families of diagrams** of Whimsical: sequence, ER with a crow's foot, state,
+  class.
+* **A wireframe kit** (~30 widgets).
+* **A layer of edges of our own**, if performance above the built-in arrows is needed.
+* **A tiled renderer** — not provided for architecturally, this is not "write on top of"
+  but "replace".
 
 ---
 
-## 7. Как воспроизвести
+## 5. The licence
+
+* The SDK **requires a key for production**. With no key it works only in dev mode.
+* The key is a client one, public, checked locally; it encodes the domains, the type and
+  the term.
+* The types: **Trial** — 100 days, with no watermark; **Commercial** — yearly, with no
+  watermark; **Hobby** — **with a watermark**, non-commercial only, on application.
+* The price is not public: "value-based pricing", through the sales department. There is a
+  discount for early startups.
+
+That is, on a commercial product this is a negotiated yearly payment of an unknown size.
+For a personal project — a watermark, or 100 days without one.
+
+---
+
+## 6. The conclusion
+
+**tldraw is fit if:**
+* the boards go up to ~2000–4000 objects;
+* the edges are drawn in a layer of your own rather than with the built-in arrows;
+* all mass creation goes in batches;
+* ELK is moved into a worker;
+* the question of the licence is settled.
+
+For that you get phases 3–5 and 8–9 of the [plan](plan.md) — input, selection,
+transforms, undo, text, multiplayer, export — practically for free. That is 8–10 weeks of
+work out of 12–14. What is left is to write the mind map, the layout and the needed types
+of diagrams: ~3–4 weeks instead of ~14.
+
+**tldraw is not fit if:**
+* boards of tens of thousands of objects are needed (a DOM-per-object does not scale
+  there, and tiles cannot be screwed into tldraw);
+* full control over the rendering is needed (a text layout of your own, fonts of your
+  own, draw-ops);
+* a yearly payment of an unknown size is unacceptable.
+
+### The recommendation
+
+If this is a product that has to be brought to users — **take tldraw** and spend the 10
+weeks saved on the mind map, the layout and the UX rather than on a tile compositor. A
+ceiling of 4000 objects for mind maps and diagrams is a great deal; a Whimsical board of
+that size is already unreadable by a person.
+
+If the canvas **is** the product, and the goal is to compete with Whimsical on the size of
+a board and the quality of the rendering, then tldraw will run up against exactly what
+Whimsical wrote Unicanvas for. Then an engine of our own, by the [plan](plan.md).
+
+**The intermediate option, which is the one I would propose:** start on tldraw, but keep
+the model of the document (Yjs plus a scheme of our own) **apart** from the tldraw store,
+and use tldraw as a layer of presentation. Then replacing the renderer with one of our own
+is the replacement of one package rather than a rewrite of the product. The price is a
+bridge between two stores and giving up part of the ready UI pieces.
+
+---
+
+## 7. How to reproduce it
 
 ```bash
 cd experiments/tldraw-probe && npm install && npm run build && npx vite preview --port 5182
 ```
 
-Кнопки в панели: генерация дерева, ELK-раскладка, бенч камеры. `Tab` — дочерний узел,
-`Enter` — соседний. Замеры работы JS на кадр делались из консоли; харнесс в
+The buttons in the panel: generating a tree, the ELK layout, the camera bench. `Tab` — a
+child node, `Enter` — a neighbouring one. The measurements of the JS work per frame were
+made from the console; the harness is in
 [`src/main.tsx`](../experiments/tldraw-probe/src/main.tsx) (`runCameraBenchmark`).
 
-Измерять в **production**-сборке и при **видимой** вкладке — иначе цифры врут в обе стороны.
+Measure in a **production** build and with the tab **visible** — otherwise the figures lie
+in both directions.

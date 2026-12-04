@@ -1,10 +1,10 @@
-# Панель узла Whimsical: что делает каждая кнопка и что из этого делать нам
+# The node panel of Whimsical: what every button does and what of it we should do
 
-Разобрано по коду, а не по иконкам: подписи вытащены из бандла
-(`rK(\`…\`)` — строки интерфейса, `tooltip: Z.$bh(\`…\`)` — всплывающие),
-порядок и группировка — из самого определения панели.
+Taken apart from the code rather than from the icons: the captions were pulled out of
+the bundle (`rK(\`…\`)` — the strings of the interface, `tooltip: Z.$bh(\`…\`)` — the
+tooltips), the order and the grouping come from the definition of the panel itself.
 
-Ключевой кусок нашёлся рядом с подписью `Curvy`:
+The key piece was found next to the caption `Curvy`:
 
 ```
 `object-layout-` [ {M: rK(`Horizontal`)}, {M: rK(`Vertical`)} ]
@@ -12,110 +12,110 @@
                  { M: rK(d ? `Expand` : `Collapse`), Ri: `defmod-/` }
 ```
 
-Он снимает всю неоднозначность средних групп: это не «стиль узла», а
-**направление роста дерева** и **форма связей**.
+It removes all the ambiguity of the middle groups: this is not "the style of a node"
+but **the direction in which the tree grows** and **the shape of the edges**.
 
 ---
 
-## Разбор панели слева направо
+## The panel taken apart from left to right
 
-| № | Кнопка | Что делает |
+| № | Button | What it does |
 |---:|---|---|
-| 1 | **B** | жирный |
-| 2 | *I* | курсив |
-| 3 | ⋮ | ещё текст: зачёркивание, код, заголовки 1–3, размер больше/меньше |
-| 4 | ☰ | маркированный список внутри узла |
-| 5 | ⋮ | ещё списки: нумерованный, чеклист, сворачиваемый |
-| 6 | 🔗▸ | ссылка; в выпадающем — внешняя, ссылка на объект, на блок |
-| 7 | **@** | упоминание человека |
-| 8 | ▮ (подсвечена) | **Horizontal** — дерево растёт вбок |
-| 9 | ⤵ | **Vertical** — дерево растёт вниз |
-| 10 | ∿ (подсвечена) | **Curvy** — связи кривыми |
-| 11 | ⌐ | **Angular** — связи ломаными (в подсказках зовётся `Elbow`) |
-| 12 | ♥♪▸ | **Multicolor**; рядом в той же группе `Fill` и `Outline`, в выпадающем — палитра |
-| 13 | 🖼 | вставить изображение |
+| 1 | **B** | bold |
+| 2 | *I* | italic |
+| 3 | ⋮ | more text: strikethrough, code, headings 1–3, a larger / smaller size |
+| 4 | ☰ | a bulleted list inside the node |
+| 5 | ⋮ | more lists: numbered, a checklist, a foldable one |
+| 6 | 🔗▸ | a link; in the dropdown — an external one, a link to an object, to a block |
+| 7 | **@** | a mention of a person |
+| 8 | ▮ (highlighted) | **Horizontal** — the tree grows sideways |
+| 9 | ⤵ | **Vertical** — the tree grows downwards |
+| 10 | ∿ (highlighted) | **Curvy** — the edges as curves |
+| 11 | ⌐ | **Angular** — the edges as broken lines (in the tooltips it is called `Elbow`) |
+| 12 | ♥♪▸ | **Multicolor**; beside it in the same group `Fill` and `Outline`, in the dropdown — the palette |
+| 13 | 🖼 | insert an image |
 | 14 | ✨ | AI |
-| 15 | ⧉ | дублировать |
-| 16 | 💬 | комментарий |
-| 17 | … | остальное: блокировка, группировка, `Copy as PNG / SVG / Markdown / Mermaid`, удаление |
+| 15 | ⧉ | duplicate |
+| 16 | 💬 | a comment |
+| 17 | … | the rest: locking, grouping, `Copy as PNG / SVG / Markdown / Mermaid`, deleting |
 
-Отдельно: в том же куске кода есть **Expand / Collapse** на `⌘/` — у нас это
-<kbd>Space</kbd>.
+Separately: in the same piece of code there is **Expand / Collapse** on `⌘/` — for us
+that is <kbd>Space</kbd>.
 
-Любопытное из найденного: у Whimsical есть `Copy as Markdown` и
-`Copy as Mermaid`. То есть то, что у нас источник, у них — формат выгрузки.
+A curiosity among the findings: Whimsical has `Copy as Markdown` and `Copy as Mermaid`.
+That is, what is a source for us is an export format for them.
 
 ---
 
-## Что из этого ложится на нашу модель
+## What of this fits our model
 
-Критерий один: **выражается ли это в markdown**. Что не выражается — либо
-не делаем, либо делаем состоянием интерфейса без записи в файл, и тогда это
-надо честно называть.
+There is one criterion: **can it be expressed in markdown**. What cannot be expressed
+we either do not do, or do as a state of the interface with no record in the file — and
+then it has to be called that honestly.
 
-### Делать: дёшево и ложится прямо
+### To do: cheap and fits straight away
 
-| Кнопка | Как | Оценка |
+| Button | How | Estimate |
 |---|---|---|
-| Зачёркивание | `~~текст~~`, разметка уже отрисовывается | 15 мин |
-| Ссылка | `[текст](url)` уже отрисовывается, нужна кнопка и поле ввода | 1 ч |
-| **Angular** | вторая форма ребра карты: ломаная вместо Безье, рядом с `treePath` | 1 ч |
-| **Horizontal / Vertical** | второе направление роста дерева в `tidy.ts`; сейчас только вбок | 2 ч |
-| Изображение | `![](url)` в тексте узла, рендер как `<img>` с ограничением высоты | 2 ч |
+| Strikethrough | `~~text~~`, the markup is drawn already | 15 min |
+| A link | `[text](url)` is drawn already, a button and an input field are needed | 1 h |
+| **Angular** | a second shape for the edge of a map: a broken line instead of a Bézier, next to `treePath` | 1 h |
+| **Horizontal / Vertical** | a second direction of growth for the tree in `tidy.ts`; now only sideways | 2 h |
+| An image | `![](url)` in the text of a node, drawn as an `<img>` with a limit on the height | 2 h |
 
-Направление и форма связей — состояние вида, а не содержания. Хранить их
-в localStorage рядом с темой и шкурой, а не в файле: это то же решение,
-что уже принято для свёрнутых веток.
+The direction and the shape of the edges are a state of the view, not of the content.
+Keep them in localStorage next to the theme and the skin rather than in the file: that is
+the same decision as the one already taken for folded branches.
 
-### Сделано
+### Done
 
-Зачёркивание, ссылка, `Angular`, `Horizontal / Vertical`, многострочный текст
-и галочки. Подробности в [README](../README.md).
+Strikethrough, a link, `Angular`, `Horizontal / Vertical`, multi-line text and
+checkboxes. The details are in the [README](../README.md).
 
-**Про списки внутри узла — вывод изменился.** В плане стояло «сделать»,
-но при реализации выяснилось, что в markdown вложенный список и есть
-дочерние узлы: «список внутри узла» и «дети узла» — одна и та же запись.
-У Whimsical они различаются потому, что узел там блок форматированного текста,
-а у нас узел и пункт списка это одно и то же. Поэтому вместо списка внутри
-сделаны многострочный текст (продолжение вдвинутой строкой) и галочки
-`- [ ]` / `- [x]` на самих узлах — то, что формат выражает честно.
+**About lists inside a node — the conclusion has changed.** The plan said "to do", but
+during the work it turned out that in markdown a nested list *is* the child nodes:
+"a list inside a node" and "the children of a node" are one and the same record. For
+Whimsical they differ because a node there is a block of formatted text, while for us a
+node and an item of a list are the same thing. So instead of a list inside, multi-line
+text (a continuation on an indented line) and the checkboxes `- [ ]` / `- [x]` on the
+nodes themselves were made — the things the format expresses honestly.
 
-### Делать: требует работы с моделью
+### To do: needs work on the model
 
-| Кнопка | Что мешает | Оценка |
+| Button | What is in the way | Estimate |
 |---|---|---|
-| Заголовки и размер текста | в markdown внутри пункта списка их нет; можно только своим признаком | — |
-| Fill / Outline | разделить «заливка» и «контур» как два режима; для схем пишется в `style` mermaid, для карты негде | 2 ч на схемы |
-| Комментарий | markdown-сноска `[^1]` или HTML-комментарий; второе не видно в других читалках | 3 ч |
+| Headings and the size of the text | in markdown there are none inside an item of a list; only a mark of our own would do | — |
+| Fill / Outline | separate "the fill" and "the outline" as two modes; for diagrams it is written into the mermaid `style`, for a map there is nowhere | 2 h for the diagrams |
+| A comment | a markdown footnote `[^1]` or an HTML comment; the second is not visible in other readers | 3 h |
 
-### Не делать
+### Not to do
 
-| Кнопка | Почему |
+| Button | Why |
 |---|---|
-| Упоминание `@` | в модели нет людей и нет рабочего пространства |
-| AI | отдельный продукт, не кнопка панели |
-| Multicolor | это про иконки в узле, которых у нас нет |
-| Блокировка, группировка | состояние холста без следа в файле; смысла мало, пока нет совместной работы |
+| The mention `@` | there are no people and no workspace in the model |
+| AI | a separate product, not a button of a panel |
+| Multicolor | this is about the icons in a node, which we do not have |
+| Locking, grouping | a state of the canvas with no trace in the file; little sense while there is no shared work |
 
-### Отдельная задача
+### A task of its own
 
-`Copy as PNG / SVG` — экспорт. Он нужен, но это не кнопка панели, а функция
-приложения: отрисовать блок в SVG без интерфейса и отдать файлом. Там своя
-возня с внедрением шрифтов и с тем, что узлы у нас DOM, а не SVG.
-Оценка: день.
+`Copy as PNG / SVG` — the export. It is needed, but it is not a button of the panel, it
+is a function of the application: draw a block into SVG with no interface and hand it
+over as a file. There is a fuss of its own there with embedding the fonts and with the
+fact that our nodes are DOM, not SVG. The estimate: a day.
 
 ---
 
-## Порядок работ
+## The order of the work
 
-1. **Зачёркивание и ссылка** — дописываются к уже существующей панели текста,
-   полдня на оба.
-2. **Angular и направление дерева** — четыре кнопки, две новые ветки
-   в раскладке и в построении рёбер. Это самое заметное из оставшегося:
-   вертикальное дерево просят чаще всего.
-3. **Многострочный текст и списки** — самый крупный кусок; он же откроет
-   заголовки внутри узла, если они понадобятся.
-4. **Экспорт** — когда понадобится делиться картинкой, а не файлом.
+1. **Strikethrough and a link** — they are written on top of the text panel that already
+   exists, half a day for both.
+2. **Angular and the direction of the tree** — four buttons, two new branches in the
+   layout and in the building of the edges. This is the most noticeable of what is left:
+   a vertical tree is asked for most often.
+3. **Multi-line text and lists** — the largest piece; it will also open the way to
+   headings inside a node, should they be needed.
+4. **The export** — when sharing a picture rather than a file becomes necessary.
 
-Пункты 1 и 2 вместе дают панель, по составу близкую к Whimsical, за вычетом
-того, что осмысленно только у них.
+Items 1 and 2 together give a panel close to Whimsical in composition, minus what makes
+sense only for them.
