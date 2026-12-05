@@ -1008,13 +1008,25 @@ body {
 /* ── the path and the name of the document ─────────────────────────────── */
 
 /* It stands right after the hamburger, and that is not decoration: the button
-   opens the store, and beside it is where one is in it. */
+   opens the store, and beside it is where one is in it.
+
+   There is no `min-width: 0` here, and that is the whole rule. It used to stand,
+   and it said to the row: this one may be nothing. A flex item squeezed to
+   nothing does not take its children down with it — they stop at their own size
+   and are drawn outside the box. Measured on a phone of 375: the crumb stood 0
+   wide, the name was cut to one letter, and the star went on being painted at
+   69…96 — straight across the "File" button at 52…107.
+
+   Without the line the floor is the crumb's own content, and it costs nothing: a
+   short name gives a short crumb (70 px for one letter, no empty space before the
+   separator), and a long one is cut where it was always meant to be cut — at the
+   name's own `max-width` of 240, by the ellipsis below. What gives way instead is
+   the row: it scrolls sideways, which is what it was written to do. */
 .crumb {
 	display: flex;
 	flex: 0 1 auto;
 	align-items: center;
 	gap: 2px;
-	min-width: 0;
 }
 
 .bar .crumb-proj,
