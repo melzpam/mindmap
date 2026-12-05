@@ -2266,6 +2266,15 @@ export class View {
 		return Number.isFinite(v) ? v : null
 	}
 
+	/**
+	 * Where a shown "plus" stands on the screen — asked by whoever must not cover
+	 * it. `null` when there is no such point or it is hidden.
+	 */
+	handleRect(side: string): DOMRect | null {
+		const h = this.handles.find((x) => x.dataset.side === side)
+		return h && h.style.display !== 'none' ? h.getBoundingClientRect() : null
+	}
+
 	elementOf(id: string) {
 		return this.els.get(id)
 	}

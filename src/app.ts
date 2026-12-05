@@ -4270,7 +4270,10 @@ function refreshCtx() {
 		top = Math.min(top, m.ay)
 	}
 	const p = view.worldToScreen((left + right) / 2, top)
-	place(p.x, p.y, view.titleOf(doc.blocks.indexOf(b))?.getBoundingClientRect())
+	place(p.x, p.y, [
+		view.titleOf(doc.blocks.indexOf(b))?.getBoundingClientRect(),
+		view.handleRect('t'),
+	])
 }
 
 /**
@@ -4615,8 +4618,8 @@ canvas.addEventListener('contextmenu', (e) => {
 })
 
 /**
- * The panel over the selection. `clear` is a rectangle it must not cover — the
- * caption of the block the selection lies in.
+ * The panel over the selection. `clear` are the rectangles it must not cover — the
+ * caption of the block the selection lies in and the "plus" above a node.
  *
  * The panel stands above the topmost chosen node, and a block's caption stands
  * above its topmost node too: on the first node of any diagram the two want one and
@@ -4625,7 +4628,7 @@ canvas.addEventListener('contextmenu', (e) => {
  * the caption at y 237…258 under the panel at y 218…252, and `elementFromPoint` in
  * the middle of the caption answered with the panel.
  */
-function place(cxPx: number, cyPx: number, clear?: DOMRect | null) {
+function place(cxPx: number, cyPx: number, clear: (DOMRect | null | undefined)[] = []) {
 	ctx.classList.add('on')
 	const r = ctx.getBoundingClientRect()
 	// The panel keeps within the canvas rather than the window: the open markdown
@@ -4633,8 +4636,18 @@ function place(cxPx: number, cyPx: number, clear?: DOMRect | null) {
 	const area = canvas.getBoundingClientRect()
 	const x = Math.max(area.left + 8, Math.min(area.right - r.width - 8, cxPx - r.width / 2))
 	let y = Math.max(8, cyPx - r.height - 14)
-	const over = clear && y < clear.bottom && y + r.height > clear.top && x < clear.right && x + r.width > clear.left
-	if (over) y = Math.max(8, clear.top - r.height - 6)
+	// Whatever the panel would cover, it steps over — and after each step it looks
+	// again, because the step may have put it over the next thing. Measured on a
+	// sheet: the panel stood at y 192…226 while the upper "plus" was 209…223, and
+	// `elementFromPoint` at its middle returned a button of the panel. A point one
+	// cannot press is worse than one that is not drawn.
+	for (let step = 0; step < clear.length; step++) {
+		const hit = clear.find(
+			(c) => c && y < c.bottom && y + r.height > c.top && x < c.right && x + r.width > c.left
+		)
+		if (!hit) break
+		y = Math.max(8, hit.top - r.height - 6)
+	}
 	ctx.style.left = `${x}px`
 	ctx.style.top = `${y}px`
 }
