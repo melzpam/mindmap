@@ -758,8 +758,9 @@ sheet: under the cursor goes its file — the service markers included, which th
 out — and the end of the edit writes that file back into the library. Into the canvas's file
 nothing of it goes: there lies a link, and the contents live in one place. Every other sheet
 looking into the same document is repainted by the same round. The keys are the ones every
-node lives by: <kbd>Esc</kbd> drops the edit, <kbd>Enter</kbd> and a loss of the focus write
-it, <kbd>⇧Enter</kbd> is a line break.
+sheet lives by: <kbd>Esc</kbd> drops the edit, a press outside it and <kbd>⌘Enter</kbd> write
+it, and <kbd>Enter</kbd> breaks the line — what is under the cursor is a piece of a document,
+not a label.
 
 Three things follow, and every one of them is a price. **A renamed document takes its links
 along**: a document is named by its first heading, so an edit of the first line renames it,
@@ -1215,7 +1216,9 @@ they are looked for.
 
 **A multi-line node and ticks**
 
-A node may take several lines: <kbd>⇧Enter</kbd> in an edit adds a break. In the file the
+A node may take several lines: <kbd>⇧Enter</kbd> in an edit adds a break. In a sheet and in a
+code block, where the text is many lines by its very nature, a plain <kbd>Enter</kbd> adds it
+and <kbd>⌘Enter</kbd> ends the edit. In the file the
 continuation is written as an indented line — that is an ordinary multi-line item of a list, and it
 is read the same way everywhere:
 

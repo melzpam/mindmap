@@ -3358,7 +3358,22 @@ window.addEventListener('keydown', (e) => {
 	}
 
 	if (editing) {
-		if (e.key === 'Enter' && !e.shiftKey) {
+		/*
+		 * In a sheet and in a code block Enter breaks the line.
+		 *
+		 * Everywhere else a node is a label — a word or a line — and Enter is the
+		 * natural end of writing it. A sheet is not a label but a piece of a
+		 * document, with paragraphs and lists in it, and a code block is lines by its
+		 * very nature: there Enter ending the edit is the one thing it cannot mean,
+		 * and ⇧Enter for an ordinary line break is a rule one has to be told.
+		 *
+		 * So in those two the edit is ended as it is ended in any such field: by a
+		 * press outside it, or by ⌘Enter when the hands are on the keyboard. Escape
+		 * still throws the typing away, there as everywhere.
+		 */
+		const kind = editing.node ? blockOf(editing.node)?.kind : undefined
+		const lines = kind === 'sticky' || kind === 'code'
+		if (e.key === 'Enter' && !e.shiftKey && (!lines || e.metaKey || e.ctrlKey)) {
 			e.preventDefault()
 			const n = editing.node
 			endEdit(true)
@@ -5728,7 +5743,8 @@ const HINT_HTML = `
   <kbd>⌘A</kbd> — everything<br>
   <b>Common:</b> right click — the menu · a click on a diagram’s heading — its menu ·
   double click — editing ·
-  <kbd>⇧Enter</kbd> a line break ·
+  <kbd>⇧Enter</kbd> a line break, in a sheet and in code an ordinary <kbd>Enter</kbd>
+  and <kbd>⌘Enter</kbd> ends the edit ·
   <kbd>Tab</kbd> add · <kbd>⌫</kbd> delete ·
   <kbd>N</kbd> a sheet under the cursor ·
   <kbd>F</kbd> fit · <kbd>⌘</kbd>+wheel — zoom ·
