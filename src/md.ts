@@ -2074,6 +2074,25 @@ export function findAnchor(doc: Doc, href: string): { block: Block; node: Node |
  */
 const nodeWords = (n: Node) => stripLink(n.text)?.text ?? n.text
 
+/**
+ * A sheet's name follows its text.
+ *
+ * A sheet writes no heading of its own, so the name is derived at the parse from
+ * the first line of the body. An edit on the canvas changed the body and left the
+ * name as it was — and everything that reads a name went on reading the old one:
+ * the caption, the outline, and worst of all a link's address, which is the name's
+ * slug. Measured: a sheet typed over to "wwwww" kept the name "New sticky", and a
+ * link drawn to it landed on the other sheet still called that. A block the file
+ * names by a heading of its own (`srcTitle`) is not touched: there the name is the
+ * person's, not a derivative of the body.
+ */
+export function refreshTitles(doc: Doc) {
+	for (const b of doc.blocks) {
+		if (b.kind !== 'sticky' || b.srcTitle >= 0) continue
+		b.title = stickyTitle((b.nodes[0]?.text ?? '').split('\n'))
+	}
+}
+
 export function anchorOf(block: Block, node: Node | null): string {
 	const head = slug(block.title)
 	if (!head) return ''

@@ -7,6 +7,7 @@ import {
 	linkLine,
 	linkToken,
 	parseDoc,
+	refreshTitles,
 	resolveLinks,
 	serializeDoc,
 } from '../src/md.ts'
@@ -191,6 +192,28 @@ test('an address is written the way the search for it reads it', () => {
 	// The words of an end: the node's text, a block's name, and no brackets in them.
 	assert.equal(anchorText(ideas, ideas.nodes.find((n) => n.text === 'Growth')!), 'Growth')
 	assert.equal(anchorText(plan, null), 'Plan')
+})
+
+test("a sheet's name follows its text", () => {
+	// The name is derived at the parse, and an edit on the canvas changes the text
+	// alone. Without the refresh the name stayed as it was until a reload, and a
+	// link's address — the slug of the name — pointed at the sheet's former self.
+	const d = parseDoc(['# t', '', '> <!-- mm: kind=sticky -->', '> New sticky', ''].join('\n'))
+	const b = d.blocks[0]!
+	b.nodes[0]!.text = 'wwwww'
+	refreshTitles(d)
+	assert.equal(b.title, 'wwwww')
+	assert.equal(anchorOf(b, null), '#wwwww')
+})
+
+test('a block the file names by a heading keeps that name', () => {
+	const d = parseDoc(
+		['# t', '', '## The budget', '', '> <!-- mm: kind=sticky -->', '> Numbers', ''].join('\n')
+	)
+	const b = d.blocks[0]!
+	b.nodes[0]!.text = 'Other numbers'
+	refreshTitles(d)
+	assert.equal(b.title, 'The budget')
 })
 
 test('a nameless block cannot be addressed, and says so with an empty address', () => {

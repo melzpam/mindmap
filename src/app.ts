@@ -42,6 +42,7 @@ import {
 	makeNode,
 	parseDoc,
 	rebuildTree,
+	refreshTitles,
 	removeFlowNode,
 	serializeBlock,
 	serializeDoc,
@@ -286,6 +287,9 @@ function selectEdge(e: Edge | Link | null) {
 function mutate(fn: () => void, mergeKey?: string) {
 	history.push(doc, mergeKey)
 	fn()
+	// A sheet's name is derived from its text, and the text has just been edited.
+	// Without this the name stayed as the parse had made it until a reload.
+	refreshTitles(doc)
 	reindex()
 	// An edit may have changed a window sheet's link, and what is shown is taken by
 	// that link. Forgetting `resolveEmbeds` here has already cost a sheet its
@@ -1821,6 +1825,13 @@ function endEdit(commit: boolean) {
 			// row stay one step, otherwise undo would roll back letter by letter.
 			history.push(doc, `text:${node.uid}`)
 			node.text = text
+			// A sheet's name is the first line of its text, so it follows the text
+			// here and not at a reload. This edit does not go through `mutate` (see
+			// the tail of this function), and the refresh standing there alone left
+			// the name as the parse had made it: a sheet typed over to "wwwww" was
+			// still called "New sticky", and a link drawn to it went by that name to
+			// another sheet of the same one.
+			refreshTitles(doc)
 			changed = true
 		}
 		// First put the display back, then measure. The order used to be the other
