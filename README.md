@@ -1427,7 +1427,7 @@ would mean several different answers to the question "where".
 | | |
 |---|---|
 | a click on a node | an edit of the text, the caret into the very word one clicked |
-| <kbd>⌫</kbd> | delete a node or a link |
+| <kbd>⌫</kbd> | delete a node or a link; on a map's root — the whole map, as on a sheet |
 | <kbd>⌘</kbd>+<kbd>Z</kbd> / <kbd>⌘</kbd>+<kbd>⇧</kbd>+<kbd>Z</kbd> | undo / redo |
 | <kbd>F</kbd> | fit to the screen |
 | <kbd>P</kbd> | a presentation: the blocks of the document as slides |

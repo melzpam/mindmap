@@ -1564,7 +1564,17 @@ function deleteSelection() {
 		return
 	}
 
-	if (!n.parent) return // we do not delete a map's root
+	// A map's root is the map itself, exactly as a sheet is its own block: under the
+	// root lies the whole tree and nothing else, so "delete this" on it can mean
+	// nothing but the block. It used to mean nothing at all — the line here simply
+	// returned, so neither ⌫ nor the basket in the panel did anything, and the one
+	// road left, "Delete the diagram" in the caption's menu, was shut as well: the
+	// panel stood over the caption. Undo brings the diagram back, as it does any
+	// other deletion.
+	if (!n.parent) {
+		dropBlocks([b])
+		return
+	}
 	const doomed: Node[] = []
 	const collect = (x: Node) => {
 		doomed.push(x)
