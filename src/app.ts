@@ -506,9 +506,16 @@ function applyDoc(next: Doc, opts: { fit?: boolean; animate?: boolean; keepUid?:
 	doc = next
 	reindex()
 	resolveEmbeds(doc)
+	// Through the one place that drops a selection, not by hand. Here the fields
+	// were emptied while the view kept showing what it had last been told to show —
+	// and the "plus" handles are a pool of four elements that are hidden, never
+	// removed. So after a whole block was deleted they stayed hanging over the bare
+	// canvas, at the place where the root had been. Measured: `doc.blocks` 0, not a
+	// node left in the DOM, and two `.mm-handle` with `display: grid` at x 105 and
+	// x 261. A selected link was not cleared here at all, so `⌫` afterwards reached
+	// for a link the document no longer holds.
 	selection = []
-	selected = null
-	selectedEdge = null
+	syncSelection()
 	view.setDoc(doc, opts.animate)
 	if (opts.fit) view.zoomToFit()
 	if (opts.keepUid) {
