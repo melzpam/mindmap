@@ -4221,7 +4221,7 @@ function refreshCtx() {
 		top = Math.min(top, m.ay)
 	}
 	const p = view.worldToScreen((left + right) / 2, top)
-	place(p.x, p.y)
+	place(p.x, p.y, view.titleOf(doc.blocks.indexOf(b))?.getBoundingClientRect())
 }
 
 /**
@@ -4565,14 +4565,27 @@ canvas.addEventListener('contextmenu', (e) => {
 	if (b) openMenu(at, nodeMenu(true, n, b), (p) => onFoldPick(p, n, b, at))
 })
 
-function place(cxPx: number, cyPx: number) {
+/**
+ * The panel over the selection. `clear` is a rectangle it must not cover — the
+ * caption of the block the selection lies in.
+ *
+ * The panel stands above the topmost chosen node, and a block's caption stands
+ * above its topmost node too: on the first node of any diagram the two want one and
+ * the same strip of screen. A covered caption is a block whose menu cannot be
+ * opened at all — neither renaming it nor deleting it. Measured on a map's root:
+ * the caption at y 237…258 under the panel at y 218…252, and `elementFromPoint` in
+ * the middle of the caption answered with the panel.
+ */
+function place(cxPx: number, cyPx: number, clear?: DOMRect | null) {
 	ctx.classList.add('on')
 	const r = ctx.getBoundingClientRect()
 	// The panel keeps within the canvas rather than the window: the open markdown
 	// editor takes part of the window, and the panel has no business there.
 	const area = canvas.getBoundingClientRect()
 	const x = Math.max(area.left + 8, Math.min(area.right - r.width - 8, cxPx - r.width / 2))
-	const y = Math.max(8, cyPx - r.height - 14)
+	let y = Math.max(8, cyPx - r.height - 14)
+	const over = clear && y < clear.bottom && y + r.height > clear.top && x < clear.right && x + r.width > clear.left
+	if (over) y = Math.max(8, clear.top - r.height - 6)
 	ctx.style.left = `${x}px`
 	ctx.style.top = `${y}px`
 }
