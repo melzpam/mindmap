@@ -28,6 +28,8 @@ export interface GeomEdge {
 	from: GeomBox
 	to: GeomBox
 	bend: Pt[]
+	/** The name on the line, if it has one: a handle of a middle steps aside from it. */
+	label?: string
 }
 
 const cx = (n: GeomBox) => n.ax + n.aw / 2
@@ -518,6 +520,9 @@ function selfLoop(n: GeomBox): EdgeGeom {
 	}
 }
 
+/** The one that lies lower on the screen — the y of the world grows downwards. */
+const lower = (a: Pt, b: Pt) => (a.y >= b.y ? a : b)
+
 export function flowGeom(e: GeomEdge, port?: [number, number]): EdgeGeom {
 	if (e.from === e.to) return selfLoop(e.from)
 
@@ -542,13 +547,22 @@ export function flowGeom(e: GeomEdge, port?: [number, number]): EdgeGeom {
 	}
 
 	const segs = chain(pts, out, into)
+	// A named line keeps its middle for the name: there the label stands, and on a
+	// line of one stretch the handle of the middle wanted that very point. Measured
+	// on a link: the pale point at x 497…504, y 281…288 inside the label's box,
+	// 470…531 by 274…295. A quarter of the stretch is as much on the line as a
+	// half, and the point a drag adds appears where the finger lets go rather than
+	// where the handle stood. Of the two quarters the lower one: the line's panel
+	// stands above the middle, and the upper quarter went under it — measured, the
+	// handle at 424…431 by 263…270 inside the panel at 381…620 by 247…281.
+	const named = !!e.label?.trim() && segs.length === 1
 	return {
 		d: draw(segs),
 		mid: midOf(segs),
 		tip: end,
 		angle,
 		pts: sample(segs, 8),
-		mids: segs.map((s) => at(s, 0.5)),
+		mids: segs.map((s) => (named ? lower(at(s, 0.25), at(s, 0.75)) : at(s, 0.5))),
 	}
 }
 

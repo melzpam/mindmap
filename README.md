@@ -1359,8 +1359,9 @@ a number the equal intervals are shown by at a drag. That is one and the same kn
 look the same.
 
 **The bend points of a link.** At a selected link of a diagram a pale circle hangs on every stretch:
-pull it and a point of the route appears, pull that and it moves, a double click and it is removed. The
-snapping there is the same as at the nodes: a point is a rectangle of zero size, and the six lines of a
+pull it and a point of the route appears, pull that and it moves, a double click and it is removed. On
+a named line it steps down from the middle: the name stands there, and a circle over it would hide the
+letters and take the press meant for them. The snapping there is the same as at the nodes: a point is a rectangle of zero size, and the six lines of a
 rectangle work for it with not a single line of special code. <kbd>⌥</kbd> takes the snapping off the
 same way.
 

@@ -429,11 +429,16 @@ export class View {
 		this.handleLayer.append(this.ghost, this.dropLine, this.cellBox)
 
 		// The bend handles go UNDER the nodes: an edge enters a node, and its last
-		// point, if it were on top, would intercept the press on the node itself.
+		// point, if it were on top, would intercept the press on the node itself. And
+		// under the labels, for the very same reason: a line's name is its own text,
+		// and while it is being typed the press belongs to the letters. Measured on a
+		// link: the pale middle point at x 497…504, y 281…288 inside the box of the
+		// name being typed, 470…531 by 274…295, and `elementFromPoint` in the middle
+		// of that box answered with the point rather than with the text.
 		this.world.append(
 			this.svg,
-			this.labelLayer,
 			this.bendLayer,
+			this.labelLayer,
 			this.titleLayer,
 			this.nodeLayer,
 			this.handleLayer

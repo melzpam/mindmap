@@ -233,6 +233,33 @@ test('edge: there are exactly as many "add a point" handles as spans', () => {
 	assert.equal(flowGeom(link(a, b, [{ x: 300, y: 200 }])).mids.length, 2)
 })
 
+test('edge: a name takes the middle, and the handle steps aside', () => {
+	// The label stands at the middle of the line, and on a line of one span the
+	// handle of the middle stood at the very same point: it covered the letters and
+	// took the press meant for them.
+	const a = box('rect', 0, 0, 120, 40)
+	const b = box('rect', 0, 400, 120, 40)
+	const bare = flowGeom(link(a, b))
+	assert.ok(
+		Math.hypot(bare.mids[0]!.x - bare.mid.x, bare.mids[0]!.y - bare.mid.y) < 1,
+		'without a name the handle stays at the middle'
+	)
+	const named = link(a, b)
+	named.label = 'text'
+	const g = flowGeom(named)
+	const m = g.mids[0]!
+	assert.ok(
+		Math.hypot(m.x - g.mid.x, m.y - g.mid.y) > 20,
+		`the handle is ${Math.hypot(m.x - g.mid.x, m.y - g.mid.y).toFixed(1)} px from the name`
+	)
+	// And below it: the line's panel stands above the middle, and the handle that
+	// stepped up went under the panel instead of out from under the name.
+	assert.ok(m.y > g.mid.y, `the handle went up: ${m.y.toFixed(1)} against ${g.mid.y.toFixed(1)}`)
+	// And it stays on the line it drags.
+	const near = g.pts.reduce((d, p) => Math.min(d, Math.hypot(p.x - m.x, p.y - m.y)), Infinity)
+	assert.ok(near < 1, `the handle is ${near.toFixed(1)} px from the line`)
+})
+
 test('edge: a handle stands on the curve rather than on the chord', () => {
 	// The span is strongly bent: the chord's middle lies away from the line,
 	// and a handle in that place would look lost.

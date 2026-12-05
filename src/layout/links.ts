@@ -82,5 +82,5 @@ export function linkGeom(l: Link): EdgeGeom | null {
 	// edges do not ask it either — it shapes a map's branches. A link and an edge
 	// of a flow are one line for the eye, and two shapes for them would be a
 	// difference invented rather than found.
-	return flowGeom({ from: boxOf(from), to: boxOf(to), bend: l.hand ?? [] })
+	return flowGeom({ from: boxOf(from), to: boxOf(to), bend: l.hand ?? [], label: l.label })
 }

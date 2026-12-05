@@ -4207,7 +4207,7 @@ function refreshCtx() {
 			<button data-act="del" class="danger" title="Delete the link">
 				<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
 			</button>`
-		place(g.x, g.y)
+		place(g.x, g.y, [view.labelOf(selectedLink.uid)?.getBoundingClientRect()])
 		return
 	}
 	if (selectedEdge) {
@@ -4228,7 +4228,7 @@ function refreshCtx() {
 			<button data-act="del" class="danger" title="Delete the edge">
 				<svg viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M7 6l1 10h4l1-10"/></svg>
 			</button>`
-		place(g.x, g.y)
+		place(g.x, g.y, [view.labelOf(selectedEdge.uid)?.getBoundingClientRect()])
 		return
 	}
 
@@ -4619,7 +4619,8 @@ canvas.addEventListener('contextmenu', (e) => {
 
 /**
  * The panel over the selection. `clear` are the rectangles it must not cover — the
- * caption of the block the selection lies in and the "plus" above a node.
+ * caption of the block the selection lies in, the "plus" above a node, the name of
+ * a line.
  *
  * The panel stands above the topmost chosen node, and a block's caption stands
  * above its topmost node too: on the first node of any diagram the two want one and
