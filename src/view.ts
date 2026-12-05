@@ -638,7 +638,17 @@ export class View {
 				this.labelLayer.appendChild(el)
 				this.labels.set(uid, el)
 			}
-			if (el.textContent !== label) el.textContent = label
+			// Against what was last written from the model, not against what is on the
+			// screen. While a label is being named, the words in it are the person's and
+			// the model's are still the old ones — and the rebuild that every keystroke
+			// asks for (`input` → `relayout`) put the old word back over the new one, so
+			// a label could not be renamed at all. Measured: the letters landed, and two
+			// frames later "hello" was "text" again. A node's text is kept by this very
+			// guard in `drawText`, and for this very reason.
+			if (el.dataset.src !== label) {
+				el.dataset.src = label
+				el.textContent = label
+			}
 		} else if (l) {
 			l.remove()
 			this.labels.delete(uid)
