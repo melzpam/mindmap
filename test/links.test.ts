@@ -4,6 +4,7 @@ import {
 	anchorOf,
 	anchorText,
 	assignLinkUids,
+	findAnchor,
 	linkLine,
 	linkToken,
 	parseDoc,
@@ -183,15 +184,66 @@ test('an address is written the way the search for it reads it', () => {
 	const ideas = d.blocks[0]!
 	const plan = d.blocks[1]!
 	const sheet = d.blocks[2]!
-	assert.equal(anchorOf(ideas, ideas.nodes.find((n) => n.text === 'Growth')!), '#ideas--growth')
+	assert.equal(anchorOf(d, ideas, ideas.nodes.find((n) => n.text === 'Growth')!), '#ideas--growth')
 	// A diagram's name goes in lower case, and it is still found by it.
-	assert.equal(anchorOf(plan, plan.nodes[0]!), '#plan--a')
-	assert.equal(anchorOf(plan, null), '#plan')
+	assert.equal(anchorOf(d, plan, plan.nodes[0]!), '#plan--a')
+	assert.equal(anchorOf(d, plan, null), '#plan')
 	// A sheet is the block, whichever of the two one points at.
-	assert.equal(anchorOf(sheet, sheet.nodes[0]!), '#the-budget')
+	assert.equal(anchorOf(d, sheet, sheet.nodes[0]!), '#the-budget')
 	// The words of an end: the node's text, a block's name, and no brackets in them.
 	assert.equal(anchorText(ideas, ideas.nodes.find((n) => n.text === 'Growth')!), 'Growth')
 	assert.equal(anchorText(plan, null), 'Plan')
+})
+
+test('namesakes are told apart by a number, as heading anchors are everywhere', () => {
+	// Two sheets made one after the other are both called "New sticky": the name of
+	// a sheet is its first line, and the button writes the same first line. Before,
+	// both had the one address `#new-sticky`, so a link to the second landed on the
+	// first — measured on the canvas, the arrow drawn to the lower sheet came out at
+	// the upper one.
+	const d = parseDoc(
+		[
+			'# t',
+			'',
+			'> <!-- mm: kind=sticky -->',
+			'> New sticky',
+			'',
+			'> <!-- mm: kind=sticky -->',
+			'> New sticky',
+			'',
+		].join('\n')
+	)
+	const [first, second] = [d.blocks[0]!, d.blocks[1]!]
+	assert.equal(first.title, 'New sticky')
+	assert.equal(second.title, 'New sticky')
+	assert.equal(anchorOf(d, first, null), '#new-sticky')
+	assert.equal(anchorOf(d, second, null), '#new-sticky-1')
+	// And the search reads back exactly what the writing wrote.
+	assert.equal(findAnchor(d, '#new-sticky')?.block, first)
+	assert.equal(findAnchor(d, '#new-sticky-1')?.block, second)
+})
+
+test('a block named by itself keeps its address away from the namesakes', () => {
+	// `#report-1` belongs to the block really called "Report 1": its own name was
+	// finding it long before the namesakes learned to be addressed at all.
+	const d = parseDoc(
+		['# t', '', '## Report', '', '- A', '', '## Report 1', '', '- B', '', '## Report', '', '- C'].join(
+			'\n'
+		)
+	)
+	assert.equal(findAnchor(d, '#report-1')?.block.title, 'Report 1')
+	assert.equal(anchorOf(d, d.blocks[2]!, null), '#report-1')
+})
+
+test('two nodes of one name in a map are told apart the same way', () => {
+	const d = parseDoc(['# t', '', '## Map', '', '- Root', '  - New node', '  - New node'].join('\n'))
+	const b = d.blocks[0]!
+	const twins = b.nodes.filter((n) => n.text === 'New node')
+	assert.equal(twins.length, 2)
+	assert.equal(anchorOf(d, b, twins[0]!), '#map--new-node')
+	assert.equal(anchorOf(d, b, twins[1]!), '#map--new-node-1')
+	assert.equal(findAnchor(d, '#map--new-node')?.node, twins[0])
+	assert.equal(findAnchor(d, '#map--new-node-1')?.node, twins[1])
 })
 
 test("a sheet's name follows its text", () => {
@@ -203,13 +255,11 @@ test("a sheet's name follows its text", () => {
 	b.nodes[0]!.text = 'wwwww'
 	refreshTitles(d)
 	assert.equal(b.title, 'wwwww')
-	assert.equal(anchorOf(b, null), '#wwwww')
+	assert.equal(anchorOf(d, b, null), '#wwwww')
 })
 
 test('a block the file names by a heading keeps that name', () => {
-	const d = parseDoc(
-		['# t', '', '## The budget', '', '> <!-- mm: kind=sticky -->', '> Numbers', ''].join('\n')
-	)
+	const d = parseDoc(['# t', '', '## The budget', '', '> <!-- mm: kind=sticky -->', '> Numbers', ''].join('\n'))
 	const b = d.blocks[0]!
 	b.nodes[0]!.text = 'Other numbers'
 	refreshTitles(d)
@@ -218,7 +268,7 @@ test('a block the file names by a heading keeps that name', () => {
 
 test('a nameless block cannot be addressed, and says so with an empty address', () => {
 	const d = parseDoc(['# t', '', '## ???', '', '- Growth'].join('\n'))
-	assert.equal(anchorOf(d.blocks[0]!, null), '')
+	assert.equal(anchorOf(d, d.blocks[0]!, null), '')
 })
 
 test('the line is taken by rectangles: a node, a whole block, and neither', () => {

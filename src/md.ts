@@ -2022,6 +2022,39 @@ export function docHref(title: string): string {
 export const docBody = (title: string) => `[${title}](${docHref(title)})`
 
 /**
+ * The address of the n-th name among names that repeat — the rule of a heading's
+ * anchor everywhere, GitHub included: the first `## Report` is `#report`, the
+ * second `#report-1`, the third `#report-2`. Without it two objects of one name
+ * share one address and the second of them cannot be pointed at: measured on two
+ * sheets both called "New sticky", a link drawn to the lower one came out at the
+ * upper one, because `#new-sticky` is found by the first block of that name.
+ */
+function nthSlug(all: string[], i: number): string {
+	const base = all[i] ?? ''
+	if (!base) return ''
+	let seen = 0
+	for (let k = 0; k < i; k++) if (all[k] === base) seen++
+	return seen ? `${base}-${seen}` : base
+}
+
+/** `nthSlug` read the other way round: which of the namesakes `base-N` means. */
+function nthOf<T>(names: string[], want: string, items: T[]): T | null {
+	const cut = /^(.+)-(\d+)$/.exec(want)
+	if (!cut) return null
+	const base = cut[1]!
+	const nth = Number(cut[2])
+	let seen = 0
+	for (let i = 0; i < names.length; i++) {
+		if (names[i] !== base) continue
+		if (seen++ === nth) return items[i] ?? null
+	}
+	return null
+}
+
+/** A node's name inside its block: the file's key, or the slug of its words. */
+const nodeKey = (n: Node) => n.key.toLowerCase() || slug(nodeWords(n))
+
+/**
  * Where an internal link leads.
  *
  * `#publishing-algorithm` — to a block, and this is an ordinary heading anchor: it
@@ -2034,7 +2067,16 @@ export function findAnchor(doc: Doc, href: string): { block: Block; node: Node |
 	const raw = href.replace(/^#/, '').trim()
 	if (!raw) return null
 	const [head = '', key = ''] = raw.split('--')
-	const block = doc.blocks.find((b) => slug(b.title) === head)
+	// A namesake's `-1` is tried after the plain name, never before it: a block
+	// really called "Report 1" owns `#report-1` by its own name, and it was finding
+	// it long before the namesakes learned to be addressed at all.
+	const block =
+		doc.blocks.find((b) => slug(b.title) === head) ??
+		nthOf(
+			doc.blocks.map((b) => slug(b.title)),
+			head,
+			doc.blocks
+		)
 	if (!block) return null
 	if (!key) return { block, node: null }
 	// The key as the file spells it comes first, and only then the same key in any
@@ -2045,6 +2087,7 @@ export function findAnchor(doc: Doc, href: string): { block: Block; node: Node |
 		block.nodes.find((n) => n.key === key) ??
 		block.nodes.find((n) => n.key.toLowerCase() === key.toLowerCase()) ??
 		block.nodes.find((n) => slug(nodeWords(n)) === key) ??
+		nthOf(block.nodes.map(nodeKey), key, block.nodes) ??
 		null
 	return { block, node }
 }
@@ -2074,6 +2117,27 @@ export function findAnchor(doc: Doc, href: string): { block: Block; node: Node |
  */
 const nodeWords = (n: Node) => stripLink(n.text)?.text ?? n.text
 
+export function anchorOf(doc: Doc, block: Block, node: Node | null): string {
+	const at = doc.blocks.indexOf(block)
+	// The document is needed for one thing only: namesakes. Which "New sticky" this
+	// one is can be told by nothing but its place among the others.
+	const head =
+		at < 0
+			? slug(block.title)
+			: nthSlug(
+					doc.blocks.map((b) => slug(b.title)),
+					at
+				)
+	if (!head) return ''
+	if (!node || block.kind === 'sticky' || block.kind === 'code') return `#${head}`
+	// Lower case, like every other anchor in the format: a diagram's name may be
+	// `A`, and `#plan--A` among a dozen lower-case rows reads as a slip. What finds
+	// it is `findAnchor`, and it compares the key in any case.
+	const i = block.nodes.indexOf(node)
+	const key = i < 0 ? nodeKey(node) : nthSlug(block.nodes.map(nodeKey), i)
+	return key ? `#${head}--${key}` : `#${head}`
+}
+
 /**
  * A sheet's name follows its text.
  *
@@ -2091,17 +2155,6 @@ export function refreshTitles(doc: Doc) {
 		if (b.kind !== 'sticky' || b.srcTitle >= 0) continue
 		b.title = stickyTitle((b.nodes[0]?.text ?? '').split('\n'))
 	}
-}
-
-export function anchorOf(block: Block, node: Node | null): string {
-	const head = slug(block.title)
-	if (!head) return ''
-	if (!node || block.kind === 'sticky' || block.kind === 'code') return `#${head}`
-	// Lower case, like every other anchor in the format: a diagram's name may be
-	// `A`, and `#plan--A` among a dozen lower-case rows reads as a slip. What finds
-	// it is `findAnchor`, and it compares the key in any case.
-	const key = node.key.toLowerCase() || slug(nodeWords(node))
-	return key ? `#${head}--${key}` : `#${head}`
 }
 
 /**

@@ -972,8 +972,8 @@ const blockOfLink = (l: Link) => doc.blocks.find((b) => b.links?.includes(l)) ??
  * wrong end is one press from being swapped or undone.
  */
 function addLink(a: Place, b: Place) {
-	const from = anchorHref(a.block, a.node)
-	const to = anchorHref(b.block, b.node)
+	const from = anchorHref(doc, a.block, a.node)
+	const to = anchorHref(doc, b.block, b.node)
 	if (!from || !to) {
 		flash('Such an object cannot be linked: it has no name to address it by')
 		return
@@ -1303,7 +1303,11 @@ function jumpTo(href: string) {
 function copyBlockLink() {
 	const b = selected ? blockOf(selected) : null
 	if (!b?.title) return
-	const md = `[${b.title}](#${slug(b.title)})`
+	// Through the same address a link is written by: a second sheet of one name
+	// takes `-1`, and a copied link must not quietly point at the first of them.
+	const href = anchorHref(doc, b, null)
+	if (!href) return
+	const md = `[${b.title}](${href})`
 	void navigator.clipboard
 		?.writeText(md)
 		.then(() => flash(`A link to “${b.title}” has been copied`))
