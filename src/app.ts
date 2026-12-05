@@ -29,6 +29,7 @@ import {
 	grabKind,
 	marquee,
 	past,
+	treeModeBySide,
 } from './drag.ts'
 import { Prefs, type Choice } from './prefs.ts'
 import { union } from './rect.ts'
@@ -580,6 +581,17 @@ function addTreeNode(rel: Node, mode: 'child' | 'sibling') {
 		select(created)
 		requestAnimationFrame(() => startEdit(created!, true))
 	}
+}
+
+/**
+ * A "plus" on a map's node: which of the two things it means is told by the side
+ * it stands on — `treeModeBySide`. Both are what the rail and the keys already do,
+ * a child by Tab and a node above by ⌥Enter, so the press cannot mean a third.
+ */
+function addMapNode(n: Node, side: string) {
+	const how = treeModeBySide(side, { side: n.side, hasParent: !!n.parent }, view.opts.vertical)
+	if (how === 'before') addParent(n)
+	else addTreeNode(n, 'child')
 }
 
 // ───────────────────────────── editing a diagram ─────────────────────────────
@@ -3057,11 +3069,11 @@ function endDrag(e: PointerEvent) {
 	// The point was pressed but not dragged — so a new node is asked for. In a diagram
 	// which one exactly is told by the side: along the flow — the next step, against
 	// it — the previous one, across — a branch alongside. In a map the points stand
-	// along the axis of growth, and both mean one thing: a child, because in a
-	// two-sided tree the branch's side is chosen by the layout — by the children's order.
+	// along the axis of growth and the side tells as much: the one facing the
+	// children makes a child, the one facing the parent a node between the two.
 	if (d.kind === 'maybeLink') {
 		const b = blockOf(d.from)
-		if (b?.kind === 'mindmap') addTreeNode(d.from, 'child')
+		if (b?.kind === 'mindmap') addMapNode(d.from, d.side)
 		else if (b?.kind === 'flow') addFlowNext(d.from, flowModeBySide(b.dir, d.side), d.side)
 		else if (b?.kind === 'sticky') newStickyBeside(b, d.side)
 		return

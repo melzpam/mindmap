@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { docBody, docHref, findAnchor, parseDoc, serializeBlock, serializeDoc, setBlockTitle, slug } from '../src/md.ts'
+import {
+	docBody,
+	docHref,
+	findAnchor,
+	parseDoc,
+	serializeBlock,
+	serializeDoc,
+	setBlockTitle,
+	slug,
+} from '../src/md.ts'
 import type { Block, Node } from '../src/types.ts'
 
 /**

@@ -90,6 +90,32 @@ export function grabKind(g: Grabbed): Grab {
 }
 
 /**
+ * What a "plus" pressed on this side of a map's node means.
+ *
+ * A tree grows from the root outwards, so of a node's two points one faces the
+ * parent and the other the children. Both of them used to make a child, and on the
+ * side where the parent already is that promised a branch which could not appear
+ * there: the layout puts a child on the far side whatever one presses. Now the
+ * near point makes a node BETWEEN this one and the parent — the only thing it can
+ * mean on that side, and an ordinary thing to want: a thought turns out to need
+ * one more step above it.
+ *
+ * Which side faces the parent is told by the layout's `side`: 1 is the half of the
+ * tree that grows to the right — downwards in a vertical tree — and -1 the half
+ * that grows the other way. The root has no parent, so for it both points keep
+ * meaning a child.
+ */
+export function treeModeBySide(
+	side: string,
+	node: { side: number; hasParent: boolean },
+	vertical: boolean
+): 'child' | 'before' {
+	if (!node.hasParent) return 'child'
+	const towards = vertical ? (node.side === 1 ? 't' : 'b') : node.side === 1 ? 'l' : 'r'
+	return side === towards ? 'before' : 'child'
+}
+
+/**
  * Where a dragged map node will stand.
  *
  * The rule is taken from Whimsical: the upper and lower thirds of a node mean

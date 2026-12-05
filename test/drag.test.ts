@@ -12,6 +12,7 @@ import {
 	marquee,
 	MOUSE_SLOP,
 	past,
+	treeModeBySide,
 } from '../src/drag.ts'
 import { TOUCH_SLOP } from '../src/gesture.ts'
 import type { Cell } from '../src/types.ts'
@@ -165,4 +166,26 @@ test('the selection frame drags in any direction', () => {
 	assert.deepEqual(marquee({ x: 60, y: 40 }, { x: 10, y: 10 }), { x: 10, y: 10, w: 50, h: 30 })
 	assert.deepEqual(marquee({ x: 10, y: 40 }, { x: 60, y: 10 }), { x: 10, y: 10, w: 50, h: 30 })
 	assert.deepEqual(marquee({ x: 10, y: 10 }, { x: 10, y: 10 }), { x: 10, y: 10, w: 0, h: 0 })
+})
+
+test("a map's plus means a child on one side and a node above on the other", () => {
+	// A branch growing to the right has its parent on the left, so the left point is
+	// the one that wedges a node in and the right one makes a child.
+	const right = { side: 1, hasParent: true }
+	assert.equal(treeModeBySide('l', right, false), 'before')
+	assert.equal(treeModeBySide('r', right, false), 'child')
+	// The left half of a two-sided tree is the mirror of it: there the parent is on
+	// the right.
+	const left = { side: -1, hasParent: true }
+	assert.equal(treeModeBySide('r', left, false), 'before')
+	assert.equal(treeModeBySide('l', left, false), 'child')
+	// A vertical tree is the same thing turned: the parent is above a node that
+	// grows downwards.
+	assert.equal(treeModeBySide('t', right, true), 'before')
+	assert.equal(treeModeBySide('b', right, true), 'child')
+	assert.equal(treeModeBySide('b', left, true), 'before')
+	// The root has nothing above it: both of its points keep meaning a child.
+	const root = { side: 1, hasParent: false }
+	assert.equal(treeModeBySide('l', root, false), 'child')
+	assert.equal(treeModeBySide('r', root, false), 'child')
 })

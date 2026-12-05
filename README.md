@@ -1264,8 +1264,13 @@ it is a line of the file.
 **The dots at the edges**
 
 A selected node gets dots: a map has two — on the left and on the right — and a diagram four.
-**A click on a dot creates a child node** in that direction. In a diagram a dot can also be
-pulled — then a link is drawn. At a sheet the dots at the middles of the sides put down an
+**A click on a dot creates a node, and which one is told by the side it stands on.** In a map the
+dot that faces the children makes a child; the one that faces the parent makes a node BETWEEN
+this one and the parent — the same two things <kbd>Tab</kbd> and <kbd>⌥Enter</kbd> do. On the
+side where the parent already stands a child could not appear anyway: the layout puts a child on
+the far side whatever one presses, so there the dot used to promise a direction it could not
+keep. At the root both dots make a child — there is nothing above a root. In a diagram a dot can
+also be pulled — then a link is drawn. At a sheet the dots at the middles of the sides put down an
 identical neighbour, and at its corners it has four more circles — those are the handles of the
 size, and they look different deliberately: empty, with no plus.
 
