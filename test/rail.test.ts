@@ -5,22 +5,38 @@ import { BLOCKS, LIMIT, addKind, railSlots, type RailSel } from '../src/rail.ts'
 const sel = (p: Partial<RailSel> = {}): RailSel => ({ kind: 'mindmap', hasParent: true, ...p })
 
 const buttons = (s: RailSel | null) => railSlots(s).filter((x) => x !== '|')
-/** The lower group: everything after the separator. */
-const elements = (s: RailSel | null) => railSlots(s).slice(railSlots(s).indexOf('|') + 1)
+/** The lower group: everything after the LAST separator — the connector has one of
+ * its own between the blocks and the elements. */
+const elements = (s: RailSel | null) => railSlots(s).slice(railSlots(s).lastIndexOf('|') + 1)
+/** The blocks and the connector: what stands whatever is selected. */
+const ALWAYS = [...BLOCKS.map((b) => `new:${b}`), '|', 'link-tool']
 
-test('the block types always stand, even when nothing is selected', () => {
+test('the block types and the connector stand, even when nothing is selected', () => {
 	const s = railSlots(null)
-	assert.deepEqual(s, BLOCKS.map((b) => `new:${b}`))
-	// Neither a separator nor elements: there is nothing to add inside.
-	assert.ok(!s.includes('|'))
+	assert.deepEqual(s, ALWAYS)
+	// A picture is a block type like the rest: it is added to the canvas, and the
+	// button for it must not come and go with the selection.
+	assert.ok(s.includes('new:image'))
+	// No elements, and so no second separator: there is nothing to add inside.
+	assert.equal(s.filter((x) => x === '|').length, 1)
 })
 
-test('the block types do not move with the selection', () => {
-	// A type's button must stand in one place: it is aimed at without looking.
-	const head = BLOCKS.map((b) => `new:${b}`)
+test('the block types and the connector do not move with the selection', () => {
+	// A type's button must stand in one place: it is aimed at without looking. The
+	// connector too — it is the one thing here that needs no selection at all.
 	for (const s of [sel(), sel({ kind: 'flow' }), sel({ kind: 'gantt' }), null]) {
-		assert.deepEqual(railSlots(s).slice(0, head.length), head)
+		assert.deepEqual(railSlots(s).slice(0, ALWAYS.length), ALWAYS)
 	}
+})
+
+test('a link is of neither group, so it stands between them', () => {
+	// Not a type of block and not an element of the selected one: a link belongs to
+	// two objects at once. A group of its own is the whole statement.
+	const s = railSlots(sel())
+	assert.equal(s[BLOCKS.length], '|')
+	assert.equal(s[BLOCKS.length + 1], 'link-tool')
+	assert.equal(s[BLOCKS.length + 2], '|')
+	assert.ok(!elements(sel()).includes('link-tool'))
 })
 
 test('a map has the child in view, the rest in the fold', () => {

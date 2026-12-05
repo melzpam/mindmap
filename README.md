@@ -176,6 +176,8 @@ document, and leave room for the next keys.
 | the panel above a node | the shape, the colour, the alignment, the deletion |
 | the menu of a diagram | the direction of the flow, the layout, "Remove the emptiness" |
 | the rail on the left | a new block of any type at the end of the file; a sticky — where one presses |
+| the picture in the rail | a file from the disk, as an object where the cursor is |
+| the connector in the rail | a press on the first object, a press on the second — a link between them |
 | a file dragged onto the canvas | a sheet with that document, in the very place of the drop |
 
 The arrows in a diagram look for a neighbour in a cone of forty-five degrees rather
@@ -777,6 +779,13 @@ A picture dragged onto the canvas becomes an object in the place of the drop: it
 moved, its size is changed by the corners, it is copied, deleted, and it goes into the
 PNG and the SVG together with everything else. The same by `⌘V` out of the clipboard.
 
+Three ways in, and they differ only in who names the place. A drop names it by itself,
+`⌘V` takes the cursor's, and **the picture in the rail** opens a file dialog — there the
+press was on the rail, which is no place at all, so the picture goes where the cursor
+stands, and to the middle of the canvas when the cursor has not been over it. A right
+click on the empty canvas offers the picture too, and there the place has been named by
+the click (the same rule as for a sticky).
+
 In the file it is a sticky with the paper taken off it — one value of a key that was
 there already:
 
@@ -829,6 +838,7 @@ blocks is a link, and it has a block of its own.
 
 | | |
 |---|---|
+| the connector in the rail | press the first object, then the second — with one selected, one press is enough |
 | dragging the circle at the edge of a selected object | a link; let it go on another object and it is laid |
 | letting it go on a diagram's caption | a link to the whole diagram |
 | letting it go in emptiness | nothing is created — in a diagram, a new step, as before |
@@ -836,11 +846,22 @@ blocks is a link, and it has a block of its own.
 | a double click on the line | a caption, without going to the panel |
 | <kbd>⇄</kbd> in the panel | the ends change places: the arrow turns round without the row being retyped |
 
-There is no tool and no mode for this, and that is the point: the handle a selected
-object already shows does both jobs — a press lays a neighbour down, a drag lays a
-link. A board card, a bar of a Gantt and a cell of a table have no such handle, so a
-link cannot be STARTED from them; let go ON them it can, and the swap turns the arrow
-round afterwards.
+Two ways in, and the second one exists because the first is invisible. The handle a
+selected object already shows does both jobs — a press lays a neighbour down, a drag
+lays a link — and nothing on the screen says so. A gesture nobody is told about is not
+a feature, so the rail has a connector: press it, press the first object, press the
+second. With something selected already it is the first end, and the whole link is one
+press.
+
+What the connector is not is a mode. It is armed for exactly one link and disarms
+itself the moment the link is laid, the moment a press lands on emptiness, or at
+<kbd>Esc</kbd> — the same life as the sticky picked in the rail, and for the same
+reason (the header of [rail.ts](src/rail.ts)): a tool stays switched on and makes a
+second link and a third until it is switched off, and that we do not have.
+
+A board card, a bar of a Gantt and a cell of a table have no handle, so a drag cannot
+be STARTED from them; the connector can — it asks the canvas, not the handle. Let go
+ON them a link could always be, and the swap turns the arrow round afterwards.
 
 In the file it is a block of its own, and its rows are working markdown:
 
@@ -982,12 +1003,19 @@ right out of `style.css`, so it cannot diverge from the styles.
 **The rail on the left**
 
 The strip of icons at the left edge answers one question: what can be put on the canvas now. At
-the top are ten types of block: a map, a diagram, lanes, a board, an exchange of messages, a
-plan of work, the path of a user, a table, a block of code, a sticky. That group never changes, and that is no small thing: the
+the top are eleven types of block: a map, a diagram, lanes, a board, an exchange of messages, a
+plan of work, the path of a user, a table, a block of code, a sticky, a picture. That group never changes, and that is no small thing: the
 button of a type is aimed at without looking, and it would travel vertically at every change of
-the selection.
+the selection. The picture is the one of the eleven that opens a file dialog rather than writing
+a template: a picture cannot be made up, it is brought from outside — and it goes where the
+cursor is, because a press on the rail names no place of its own.
 
-Below, past a separator, are the elements of the selected block, and every kind of block has
+Past a separator stands the connector, alone, because a link is of neither group: it is not a
+type of block and not an element of the selected one, it belongs to two objects at once. It is
+there whatever is selected — two objects are always enough for it, and the second of them is
+named by the press that follows.
+
+Below, past a second separator, are the elements of the selected block, and every kind of block has
 its own: in a map a child, a neighbour and a node above this one, in a diagram a step and a
 branch, on a board a card, in a gantt a task, in a sequence a participant. What does not happen
 in this block is not in the rail at all: a grey button would take the same place and would
@@ -996,10 +1024,11 @@ demand an explanation of why it is grey.
 The rail is not tools in the sense of Whimsical: there are no modes here. A node at ours is a
 line of the file rather than an object put down anywhere, and its place is given to it by the
 structure. The one exception is a sticky: in the file too it lies where it was put, so its
-button asks for a place by a press. A tool it does not become by that: a tool stays switched on
-and makes a second sheet, a third, while the chosen one lives until the first press. Exactly two things
-can be added to a document — a block and an element inside a block — and the rail is exactly
-them. A button does the same as <kbd>Tab</kbd>: the kind of element is chosen by one common
+button asks for a place by a press, and so does the connector. A tool neither of them becomes by
+that: a tool stays switched on and makes a second sheet, a third, while what is chosen here lives
+until the first press — or until <kbd>Esc</kbd>. Three things
+can be added to a document — a block, an element inside a block, and a link between two
+objects — and the rail is exactly them. A button does the same as <kbd>Tab</kbd>: the kind of element is chosen by one common
 function [addKind](src/rail.ts), so the rail physically cannot offer a card where
 <kbd>Tab</kbd> adds a step.
 

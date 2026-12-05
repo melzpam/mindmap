@@ -155,6 +155,14 @@ body {
 	cursor: crosshair !important;
 }
 
+/* The connector is armed and waits for an object. The crosshair again, and for
+   the same reason: what is under the cursor is about to be taken, not dragged or
+   written in — so none of the cursors underneath are theirs for the moment. */
+.mm-host.linking,
+.mm-host.linking * {
+	cursor: crosshair !important;
+}
+
 .mm-world {
 	position: absolute;
 	top: 0;
@@ -1129,6 +1137,15 @@ body {
 		border-color: var(--rule);
 		color: var(--ink);
 	}
+}
+
+/* An armed tool. It is the one button in the rail that stays pressed after the
+   press: every other does its deed and is done, while this one waits for the
+   canvas. It must be told apart from a hover — hence the accent, not the fill. */
+.rail button.on {
+	background: var(--accent-tint);
+	border-color: var(--accent);
+	color: var(--accent);
 }
 
 .rail svg {

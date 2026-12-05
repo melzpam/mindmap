@@ -1037,6 +1037,103 @@ function swapLink(l: Link) {
 	selectEdge(l)
 }
 
+/*
+ * The connector: the rail's button for the same link.
+ *
+ * The drag from the handle stays and stays first — it is one gesture, and it
+ * names both ends at once. But it is invisible: nothing on the screen says that a
+ * handle can be dragged somewhere other than into emptiness, and a person who has
+ * not been told simply does not have the feature. The button says it out loud.
+ *
+ * What the button does NOT do is switch a mode on. It is armed for exactly one
+ * link and disarms itself the moment that link is laid, or the moment a press
+ * lands on nothing — the same life as the picked sheet of `aimSticky`, and for
+ * the same reason written down in `rail.ts`: a tool that stays on makes a second
+ * object and a third until it is switched off, and that is what we do not have.
+ *
+ * The selected object, if there is one, is already the first end. Then the whole
+ * link is one press, and the button costs no more than the drag it makes visible.
+ */
+
+/** Armed for one link; the first end, when it is already known. */
+let linking = false
+let linkFrom: Place | null = null
+
+const placeOf = (n: Node): Place | null => {
+	const b = blockOf(n)
+	return b ? { block: b, node: n } : null
+}
+
+/**
+ * What lies under a point: a node, or a whole block taken by its caption. The
+ * same two targets the drag from the handle knows — one answer for both, or the
+ * button and the drag would come to link different things.
+ */
+function placeAt(x: number, y: number): Place | null {
+	const id = view.nodeAt(x, y)
+	const n = id ? nodeById(id) : null
+	if (n) return placeOf(n)
+	const i = view.blockTitleAt(x, y)
+	const b = i === null ? null : doc.blocks[i]
+	return b && b.kind !== 'links' ? { block: b, node: null } : null
+}
+
+/** The button is lit while it waits: an armed tool that looks idle is a trap. */
+const paintLinkBtn = () =>
+	rail.querySelector('[data-cmd="link-tool"]')?.classList.toggle('on', linking)
+
+function armLink() {
+	// A sheet was being placed, and now it is not: two things waiting for one press
+	// would both answer it.
+	stopAiming()
+	linking = true
+	linkFrom = selected ? placeOf(selected) : null
+	canvas.classList.add('linking')
+	paintLinkBtn()
+	flash(linkFrom ? 'Press the object to link to' : 'Press the first object, then the second')
+}
+
+/** Disarming; `true` — it was armed, and now it is not. */
+function stopLinking(): boolean {
+	if (!linking) return false
+	linking = false
+	linkFrom = null
+	canvas.classList.remove('linking')
+	paintLinkBtn()
+	return true
+}
+
+/**
+ * A press while the connector waits. `true` — the press has been taken, and the
+ * canvas is not to go on reading it as a selection or a drag.
+ */
+function linkPress(e: PointerEvent): boolean {
+	if (!linking) return false
+	e.preventDefault()
+	// Anything but the left button is a refusal: the right one opens a menu, and a
+	// link laid out from under it would be a surprise (the same rule as for a sheet).
+	if (e.button !== 0) {
+		stopLinking()
+		return true
+	}
+	const hit = placeAt(e.clientX, e.clientY)
+	if (!hit) {
+		stopLinking()
+		flash('A link is laid between objects; there is nothing in that place')
+		return true
+	}
+	if (!linkFrom) {
+		linkFrom = hit
+		select(hit.node ?? null)
+		flash('Now the second object')
+		return true
+	}
+	const from = linkFrom
+	stopLinking()
+	addLink(from, hit)
+	return true
+}
+
 /**
  * Align or lay out the selected. Only on a diagram: in a map a node's place is set
  * by the tree, and there is nothing to move by hand.
@@ -2140,6 +2237,28 @@ canvas.addEventListener('pointerout', (e) => {
 	if ((e.target as HTMLElement).classList?.contains('mm-handle')) hideNextSheet()
 })
 
+/*
+ * The armed connector takes the press before anybody else, and it has to be a
+ * listener of its own, in the capture phase.
+ *
+ * A whole diagram is pointed at by its caption, and the captions' layer stops a
+ * press of its own accord: a click on a heading opens the block's menu, and the
+ * canvas must not read the same press as a pan. Capture runs before that stop and
+ * before the canvas's own handler, so one listener here sees a press on a
+ * heading, on a node and on emptiness alike — which is exactly the three answers
+ * the connector has.
+ *
+ * Taken, it goes no further: a node pressed as a link's end must not also be
+ * selected and begin a drag.
+ */
+canvas.addEventListener(
+	'pointerdown',
+	(e) => {
+		if (linkPress(e)) e.stopPropagation()
+	},
+	true
+)
+
 canvas.addEventListener('pointerdown', (e) => {
 	// In the presentation the canvas neither selects nor pans but turns the pages:
 	// the right half forward, the left back. Otherwise the presentation cannot be
@@ -3209,6 +3328,13 @@ window.addEventListener('keydown', (e) => {
 		return
 	}
 
+	// And the armed connector by the same key again: it waits for a press just as
+	// the sheet does, and what is taken off by a key must be taken off by that key.
+	if (e.key === 'Escape' && stopLinking()) {
+		e.preventDefault()
+		return
+	}
+
 	/*
 	 * The key is asked of the registry: a command's `keys` line is the binding, and
 	 * there is no second list of keys here. The first applicable one is taken — the
@@ -3523,6 +3649,16 @@ const RAIL_ICON: Record<string, string> = {
 	'new:table':
 		'<rect x="2" y="3.5" width="16" height="13" rx="1.4"/><path d="M2 8h16M8 3.5v13M13 3.5v13"/>',
 	'new:sticky': '<path d="M3 3.4h14v8.6l-4.6 4.6H3z"/><path d="M17 12h-4.6v4.6"/>',
+	// A picture wears the same frame as the code block and the table — it is of that
+	// family, a rectangle with something inside — and the something is the one every
+	// picture icon in the world has: a sun above a ridge.
+	'new:image':
+		'<rect x="2" y="3.5" width="16" height="13" rx="1.4"/><circle cx="6.6" cy="7.9" r="1.4"/><path d="M2.4 14.6 7.3 10l2.9 2.7 2.6-2.3 4.4 4.2"/>',
+	// The connector: two objects and the line between them, with the arrow at the
+	// far end — exactly what will appear on the canvas, and what the handle's drag
+	// has been laying all along.
+	'link-tool':
+		'<circle cx="4.3" cy="5" r="2.3"/><circle cx="15.7" cy="15" r="2.3"/><path d="M6.3 6.4c3.3 1.1 5.4 3.6 7 7.2"/><path d="M11.6 13.2l1.9.5.3-1.9"/>',
 	'new:journey':
 		'<path d="M2.6 13.6 7 8.2l4.4 4L17.4 5.2"/><circle cx="2.6" cy="13.6" r="1.4"/><circle cx="7" cy="8.2" r="1.4"/><circle cx="11.4" cy="12.2" r="1.4"/><circle cx="17.4" cy="5.2" r="1.4"/>',
 	// Elements: where the plus stands relative to the node, there it will stand.
@@ -3547,8 +3683,9 @@ rail.addEventListener('click', (e) => {
 	if (!id) return
 	// The pick of a sheet is taken off by another rail button too: having taken up
 	// something else means the sheet is no longer being placed. `aimSticky` will
-	// switch it back on by itself.
+	// switch it back on by itself, and `armLink` the same.
 	stopAiming()
+	if (id !== 'link-tool') stopLinking()
 	cmds.run(id)
 	syncBar()
 })
@@ -3579,6 +3716,9 @@ function paintRail(force = false) {
 			return `<button data-cmd="${c.id}" title="${escapeHtml(tip)}"><svg viewBox="0 0 20 20">${RAIL_ICON[c.id] ?? ''}</svg></button>`
 		})
 		.join('')
+	// The buttons are made anew, so the armed one has to be lit anew: the state
+	// lives in a variable, and the only place it reaches the screen is here.
+	paintLinkBtn()
 }
 
 ctx.addEventListener('pointerdown', (e) => e.stopPropagation())
@@ -4333,8 +4473,14 @@ canvas.addEventListener('contextmenu', (e) => {
 		// click was. A second press is needed only by the rail's button — it has no
 		// place of its own (see `aimSticky`).
 		const spot = { x: e.clientX, y: e.clientY }
-		openMenu(at, TEMPLATES.map(([tid]) => itemOf(`new:${tid}`)), (p) =>
-			p.id === 'new:sticky' ? putSticky(spot) : onPick(p)
+		openMenu(
+			at,
+			[...TEMPLATES.map(([tid]) => itemOf(`new:${tid}`)), itemOf('new:image')],
+			(p) => {
+				if (p.id === 'new:sticky') putSticky(spot)
+				else if (p.id === 'new:image') void pickPicture(spot)
+				else onPick(p)
+			}
 		)
 		return
 	}
@@ -4624,6 +4770,46 @@ async function putPicture(file: File, spot: { x: number; y: number }) {
 /** The picture out of a drop or out of the clipboard, if there is one there. */
 const pictureIn = (files: FileList | undefined | null) =>
 	[...(files ?? [])].find((f) => IMAGE_KINDS.test(f.type)) ?? null
+
+/**
+ * Choose a picture on the disk.
+ *
+ * An ordinary `<input type=file>`, and no `showOpenFilePicker` the way the text
+ * one has: that picker is taken there for the handle, the live tie to the file,
+ * and a picture has nothing to tie. It goes into the document whole, as a `data:`
+ * row, and the file it came from is of no further interest to anybody.
+ */
+function pickImageFile(): Promise<File | null> {
+	return new Promise((done) => {
+		const input = document.createElement('input')
+		input.type = 'file'
+		input.accept = 'image/png,image/jpeg,image/gif,image/webp'
+		input.onchange = () => done(input.files?.[0] ?? null)
+		// A closed dialog gives no event anywhere except `cancel`; the same as in
+		// `pickTextFile`, and for the same reason.
+		input.oncancel = () => done(null)
+		input.click()
+	})
+}
+
+/**
+ * A picture from the disk onto the canvas.
+ *
+ * The drop and `⌘V` each bring a place of their own; the rail's button has none —
+ * the press was on the rail, not on the canvas. So it takes the place `⌘V` takes:
+ * where the cursor stands, and the middle of the canvas when the cursor has not
+ * been over it. A press on the rail must not send the camera travelling, and this
+ * is the whole reason a picture cannot simply be appended the way a block is.
+ *
+ * The right click knows the place already and passes it: there the rule is the
+ * one `aimSticky` is written by — what knows the place does not ask for it.
+ */
+async function pickPicture(spot?: { x: number; y: number }) {
+	const file = await pickImageFile()
+	if (!file) return
+	const r = canvas.getBoundingClientRect()
+	await putPicture(file, spot ?? cursor ?? { x: r.left + r.width / 2, y: r.top + r.height / 2 })
+}
 
 /**
  * A file dropped onto the canvas becomes a window sheet in the very place it was
@@ -5897,6 +6083,20 @@ cmds.add(
 		hint: 'Appears where the cursor is, straight into editing',
 		alt: 'sticky note new',
 		run: newSticky,
+	},
+	{
+		id: 'new:image',
+		title: 'Picture',
+		hint: 'From the disk; a drop and ⌘V bring one too',
+		alt: 'image photo upload insert',
+		run: () => void pickPicture(),
+	},
+	{
+		id: 'link-tool',
+		title: 'Link two objects',
+		hint: 'Press the first object, then the second; from the handle, a drag does the same',
+		alt: 'connector arrow join connect relation',
+		run: armLink,
 	},
 	// A sheet is the one template that does not stand in the document's flow: it has
 	// a place of its own on the canvas, and the person picks it with a press.

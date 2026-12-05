@@ -4,10 +4,11 @@
  * We once rejected a tool rail — and rightly: in Whimsical an object is created
  * with the mouse, you pick a tool and poke, while for us a node is a line of the
  * file and is born out of structure. But all that followed from this was giving
- * up modes and "put a shape anywhere", not giving up the place itself. Exactly
- * two things can be added to the document — a new block and a new element inside
- * a block — and until now both lived apart: block types in the top panel's
- * dropdown, elements nowhere at all except the Tab and Enter keys.
+ * up modes and "put a shape anywhere", not giving up the place itself. Three
+ * things can be added to the document — a new block, a new element inside a
+ * block, and a link between two objects — and they lived apart: block types in
+ * the top panel's dropdown, elements nowhere at all except the Tab and Enter
+ * keys, a link only in a gesture nobody was told about.
  *
  * The rail brings them together and answers one question: "what can I add right
  * now". The upper group never changes — a block of any type can always be
@@ -15,6 +16,13 @@
  * the selection: a child belongs to a map only, a card to a board only. What is
  * not allowed is not there: a grey button takes up the same place and demands an
  * explanation of why it is grey.
+ *
+ * Between them stands the third thing that can be added, and the only one that
+ * belongs to no single block: a link between two objects of the canvas. It was
+ * laid by a drag from the selected object's handle and by nothing else — a
+ * gesture that works, and that a person who has not been told about it never
+ * finds. A hidden feature is no feature, so it got a button; what it did not get
+ * is a mode, and the difference is in `armLink`.
  *
  * As with the selection panel, only the rule is here. app.ts draws and executes.
  */
@@ -41,6 +49,10 @@ export const BLOCKS = [
 	'table',
 	'code',
 	'sticky',
+	// A picture is a sticky without the paper (`kind=image`), so it stands beside
+	// the sheet. It is the one button here that opens a file dialog rather than
+	// writing a template: a picture cannot be made up, it is brought from outside.
+	'image',
 ] as const
 
 /** The kind of element that gets added inside a block. */
@@ -65,13 +77,31 @@ export function addKind(s: Pick<RailSel, 'kind' | 'board'>): AddKind {
 
 /**
  * The rail's button limit. It is vertical, and it runs not into the window width
- * but into the height of a laptop screen: a thirteenth button means the group is
- * due to be folded, not that the rail is due to grow longer.
+ * but into the height of the screen.
+ *
+ * The number was raised from twelve to fourteen when the picture and the link
+ * came, and it was raised by measurement rather than by need. A button is 28 px
+ * with a gap of 1, a separator 9, the padding and the border 12 in all: fourteen
+ * buttons in three groups are 437 px, against a rail that may be as tall as the
+ * window less 82. So the whole rail fits a window of 519 px — shorter than any
+ * laptop, and the old comment's "the height of a laptop screen" was a guess, not
+ * a measurement.
+ *
+ * Where it is really tight is a phone: a finger's button is 36 px, and fourteen
+ * of them are 549 — more than a small phone leaves. The rail has scrolled there
+ * since it was written, and that is the price, paid knowingly: a fifteenth
+ * button means the group is due to be folded, not that the rail is due to grow
+ * longer.
  */
-export const LIMIT = 12
+export const LIMIT = 14
 
 export function railSlots(sel: RailSel | null): string[] {
 	const out: string[] = BLOCKS.map((b) => `new:${b}`)
+	// A link belongs to two objects at once, so it is of neither group: not a type
+	// of block, and not an element of the selected one. It is always there, because
+	// two objects are always enough for it — and the second of them is named by the
+	// press that follows, which the rail cannot foresee.
+	out.push('|', 'link-tool')
 	if (!sel) return out
 
 	const k = addKind(sel)
