@@ -1546,6 +1546,31 @@ kbd {
 	position: relative;
 }
 
+/* A separator: a line across the list, and before it the caption when one is
+   given. It divides the projects and holds nothing itself. */
+.librule {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	padding: 8px 28px 8px 8px;
+	color: var(--soft);
+	font: 500 8px var(--font-mono);
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+}
+
+.librule::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: var(--rule-solid);
+}
+
+/* The caption takes its own width: the rest of the row belongs to the line. */
+.librule .libname {
+	flex: 0 1 auto;
+}
+
 /* A project's row and a document's row keep one rhythm: the difference is only in
    the unfolding arrow and in the font's weight. */
 .libgroup,
@@ -1644,10 +1669,16 @@ kbd {
 
 .libpane-foot {
 	display: flex;
+	border-top: var(--stroke-default) solid var(--rule);
+}
+
+.libpane-foot button {
+	display: flex;
+	flex: 1;
 	gap: 6px;
 	align-items: center;
-	padding: 10px 12px;
-	border-top: var(--stroke-default) solid var(--rule);
+	justify-content: center;
+	padding: 10px 8px;
 	font: 500 11px var(--font-sans);
 }
 

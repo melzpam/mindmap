@@ -53,6 +53,7 @@ const ICON = {
 	add: '<svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>',
 	more: '<svg viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.1"/><circle cx="10" cy="10" r="1.1"/><circle cx="15.5" cy="10" r="1.1"/></svg>',
 	fold: '<svg viewBox="0 0 20 20"><path d="M7 5l6 5-6 5"/></svg>',
+	rule: '<svg viewBox="0 0 20 20"><path d="M3 10h14"/></svg>',
 }
 
 export class Library {
@@ -79,7 +80,10 @@ export class Library {
 				</span>
 			</div>
 			<div class="liblist"></div>
-			<button class="libpane-foot" data-a="new-project">${ICON.add}<span>Project</span></button>`
+			<div class="libpane-foot">
+				<button data-a="new-project">${ICON.add}<span>Project</span></button>
+				<button data-a="new-rule">${ICON.rule}<span>Separator</span></button>
+			</div>`
 		host.appendChild(this.el)
 		this.list = this.el.querySelector('.liblist')!
 
@@ -147,6 +151,15 @@ export class Library {
 				// nothing to rename there, nothing to delete and nothing to move into it.
 				const head = project?.id === FAVOURITES.id
 					? `<div class="libgroup plain">${esc(project.name)}<span class="libcount">${docs.length}</span></div>`
+					: project?.rule
+					// A separator is a row with nothing in it but a line, and the caption
+					// before that line when one is given. It is renamed and deleted by the
+					// same menu as a project: it stands in the same list, by the same
+					// identifier.
+					? `<div class="libhead librule">
+							<span class="libname" data-name="p:${project.id}">${esc(project.name)}</span>
+							<button class="libdots" data-menu="p:${project.id}" title="More">${ICON.more}</button>
+						</div>`
 					: project
 					// A box of its own around the two buttons. A button cannot hold a
 					// button, so a project's dots cannot lie inside the row the way a
@@ -190,6 +203,7 @@ export class Library {
 			if (a === 'close') this.toggle(false)
 			else if (a === 'new-doc') this.newDoc()
 			else if (a === 'new-project') this.newProject()
+			else if (a === 'new-rule') this.newRule()
 			return
 		}
 		const dots = t.closest('[data-menu]') as HTMLElement | null
@@ -251,6 +265,17 @@ export class Library {
 		if (row) this.renameAt(row)
 	}
 
+	/**
+	 * A separator, and straight into naming it — as with a project. There is nothing
+	 * to type for a bare line: Escape, and the row stays a line with no caption.
+	 */
+	private newRule() {
+		const id = this.store.addRule()
+		this.refresh()
+		const row = this.list.querySelector(`[data-name="p:${id}"]`) as HTMLElement | null
+		if (row) this.renameAt(row)
+	}
+
 	/** The name is edited right in the row: a field appears in the text's place. */
 	private renameAt(span: HTMLElement) {
 		const key = span.dataset.name!
@@ -267,8 +292,12 @@ export class Library {
 			if (this.editing !== key) return
 			this.editing = null
 			const value = input.value.trim()
-			if (commit && value) {
-				const [kind, id] = [key.slice(0, 1), key.slice(2)]
+			const [kind, id] = [key.slice(0, 1), key.slice(2)]
+			// An empty row of the list is let through: for a separator that is the
+			// whole of it — a line with no caption — and a project's own name the store
+			// keeps as it was. A document's name is not let through: it is the heading
+			// in the text itself, and the text would be left headless.
+			if (commit && (value || kind === 'p')) {
 				if (kind === 'p') this.store.renameProject(id, value)
 				else {
 					const md = this.store.rename(id, value)
@@ -314,9 +343,20 @@ export class Library {
 			items.push({ kind: 'cmd', id: 'dup', title: 'Duplicate' })
 			items.push({ kind: 'head', title: 'Move' })
 			for (const p of this.store.lib.projects) {
+				// A separator holds no documents: it stands in this list, but there is
+				// nothing to move into a line.
+				if (p.rule) continue
 				items.push({ kind: 'cmd', id: `move:${p.id}`, title: p.name })
 			}
 			items.push({ kind: 'cmd', id: 'move:', title: 'No project' })
+		} else {
+			// Where a row stands is the only other thing one can do to a project or a
+			// separator. The list keeps the order things were made in, and a separator
+			// made last stands at the foot, where it divides nothing.
+			const ps = this.store.lib.projects
+			const i = ps.findIndex((x) => x.id === key.slice(2))
+			if (i > 0) items.push({ kind: 'cmd', id: 'up', title: 'Move up' })
+			if (i >= 0 && i < ps.length - 1) items.push({ kind: 'cmd', id: 'down', title: 'Move down' })
 		}
 		items.push({
 			kind: 'cmd',
@@ -346,6 +386,12 @@ export class Library {
 				this.hooks.open(next ? this.store.text(next) : '# New document\n\n- Idea\n')
 				if (!next) this.store.setCurrent(this.store.create('# New document\n\n- Idea\n'))
 			} else this.store.removeProject(id)
+			this.refresh()
+			return
+		}
+
+		if (act === 'up' || act === 'down') {
+			this.store.moveProject(id, act === 'up' ? -1 : 1)
 			this.refresh()
 			return
 		}

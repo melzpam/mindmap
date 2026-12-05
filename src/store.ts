@@ -33,6 +33,17 @@ export interface Project {
 	id: string
 	name: string
 	collapsed?: boolean
+	/**
+	 * A separator: a line across the list that holds nothing.
+	 *
+	 * It lies among the projects rather than in a list of its own, and that is the
+	 * whole of the idea — a divider is worth something only in its place among
+	 * them, and a second list would have to carry a copy of that order to say where
+	 * it stands. So it is a project that holds no documents: nothing is moved into
+	 * it, nothing is counted in it, and it does not fold. Its name is its caption,
+	 * and it may be empty — then the line is the whole of the row.
+	 */
+	rule?: boolean
 }
 
 export interface Lib {
@@ -185,7 +196,10 @@ export class Store {
 		const recent = (a: DocMeta, b: DocMeta) => b.updated - a.updated
 		const byProject: Group[] = this.lib.projects.map((project) => ({
 			project,
-			docs: this.lib.docs.filter((d) => d.project === project.id).sort(recent),
+			// A separator holds nothing, and a document that points at one is loose —
+			// `has` says the same. Were it counted here as well, the panel would draw
+			// that document twice.
+			docs: project.rule ? [] : this.lib.docs.filter((d) => d.project === project.id).sort(recent),
 		}))
 		const fav = this.lib.docs.filter((d) => d.fav).sort(recent)
 		const out: Group[] = fav.length ? [{ project: FAVOURITES, docs: fav }, ...byProject] : byProject
@@ -195,7 +209,7 @@ export class Store {
 	}
 
 	private has(projectId: string | null): boolean {
-		return !!projectId && this.lib.projects.some((p) => p.id === projectId)
+		return !!projectId && this.lib.projects.some((p) => p.id === projectId && !p.rule)
 	}
 
 	text(id: string): string {
@@ -265,10 +279,38 @@ export class Store {
 		return id
 	}
 
+	/** A separator, at the end of the list; where it belongs is said by `moveProject`. */
+	addRule(): string {
+		const id = freshId('r')
+		this.lib.projects.push({ id, name: '', rule: true })
+		this.flush()
+		return id
+	}
+
+	/**
+	 * A project or a separator one place up or down.
+	 *
+	 * The list had no order but the order things were made in, and that was enough
+	 * while there were only projects in it. A separator made last would divide
+	 * nothing, so it has to be able to walk to its place — and the projects walk
+	 * with it, by the same two rows of the same menu.
+	 */
+	moveProject(id: string, by: -1 | 1) {
+		const ps = this.lib.projects
+		const i = ps.findIndex((p) => p.id === id)
+		const j = i + by
+		if (i < 0 || j < 0 || j >= ps.length) return
+		;[ps[i], ps[j]] = [ps[j]!, ps[i]!]
+		this.flush()
+	}
+
 	renameProject(id: string, name: string) {
 		const p = this.lib.projects.find((x) => x.id === id)
 		if (!p) return
-		p.name = name.trim() || p.name
+		// A separator may be left with no caption at all: a bare line is a whole
+		// separator, and clearing the words must give that line back. A project keeps
+		// the name it had — a nameless row in the list is a project one cannot point at.
+		p.name = p.rule ? name.trim() : name.trim() || p.name
 		this.flush()
 	}
 

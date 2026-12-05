@@ -382,6 +382,19 @@ are created, renamed, moved, duplicated and deleted. All of it lies in the brows
 reload loses nothing — that is especially important on a phone, where there are no file
 dialogues at all.
 
+A project's row has a menu of its own under the same three dots: rename it, walk it up
+or down the list, delete it. Deleting takes away the grouping and not the work — the
+documents come back to the common list.
+
+Beside "Project" at the foot of the panel stands "Separator": a line across the list,
+with a caption when one is given to it and bare when it is not. It is a project that
+holds nothing — it lies in the same list, under the same kind of identifier, and is
+renamed, moved and deleted by the same menu; nothing is moved into it and nothing is
+counted in it. A list of its own would have had to carry a copy of the projects' order
+to say where the line stands. A separator made last stands at the foot, where it
+divides nothing, and that is why the rows learned to walk at all: "Move up" and "Move
+down" put a separator — and a project with it — in its place.
+
 The name of a document is not kept separately: it is the first heading of its text. A
 rename edits the heading itself, otherwise the list would show one thing and the
 document would begin with another.

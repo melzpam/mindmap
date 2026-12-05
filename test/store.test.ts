@@ -251,3 +251,81 @@ test('a failure at startup is visible through `live`, when there is nowhere to r
 	s.create('# An example\n')
 	assert.equal(s.live, false)
 })
+
+test('a separator stands in the list of projects and holds nothing', () => {
+	// It lies among the projects on purpose: a divider is worth something only in
+	// its place among them, and a list of its own would have to carry a copy of
+	// that order to say where it stands.
+	const s = new Store(fake())
+	const p = s.addProject('Launch')
+	const r = s.addRule()
+	const id = s.create('# Map\n', p)
+
+	const g = s.groups()
+	assert.deepEqual(g.map((x) => x.project?.id ?? null), [p, r])
+	assert.equal(g[1]!.project!.rule, true)
+	assert.deepEqual(g[1]!.docs, [], 'a line holds no documents')
+	assert.deepEqual(g[0]!.docs.map((d) => d.id), [id])
+})
+
+test('a document behind a separator is loose rather than drawn twice', () => {
+	// Only a hand-edited index can put it there, and then the document must be
+	// found in the common list — not under a line that holds nothing.
+	const io = fake()
+	io.setItem(
+		'mm-lib',
+		JSON.stringify({
+			docs: [{ id: 'd1', title: 'Map', project: 'r1', updated: 1 }],
+			projects: [{ id: 'r1', name: '', rule: true }],
+			current: 'd1',
+		})
+	)
+	const g = new Store(io).groups()
+	assert.deepEqual(g.map((x) => x.project?.id ?? null), ['r1', null])
+	assert.deepEqual(g[0]!.docs, [])
+	assert.deepEqual(g[1]!.docs.map((d) => d.id), ['d1'])
+})
+
+test('a separator may be left with no caption, a project may not be left with no name', () => {
+	const s = new Store(fake())
+	const p = s.addProject('Launch')
+	const r = s.addRule()
+
+	s.renameProject(r, 'Archive')
+	assert.equal(s.lib.projects.find((x) => x.id === r)!.name, 'Archive')
+	s.renameProject(r, '   ')
+	assert.equal(s.lib.projects.find((x) => x.id === r)!.name, '', 'the words go, the line stays')
+
+	s.renameProject(p, '   ')
+	assert.equal(s.lib.projects.find((x) => x.id === p)!.name, 'Launch', 'a nameless project cannot be pointed at')
+})
+
+test('a row of the list walks to its place, and stops at the ends', () => {
+	// A separator made last stands at the foot, where it divides nothing.
+	const s = new Store(fake())
+	const a = s.addProject('One')
+	const b = s.addProject('Two')
+	const r = s.addRule()
+	const order = () => s.lib.projects.map((p) => p.id)
+
+	s.moveProject(r, -1)
+	assert.deepEqual(order(), [a, r, b])
+	s.moveProject(r, -1)
+	assert.deepEqual(order(), [r, a, b])
+	s.moveProject(r, -1)
+	assert.deepEqual(order(), [r, a, b], 'at the top there is nowhere to go')
+	s.moveProject(b, 1)
+	assert.deepEqual(order(), [r, a, b], 'and none at the foot either')
+	s.moveProject('no-such-thing', 1)
+	assert.deepEqual(order(), [r, a, b])
+})
+
+test('the order of the list survives a restart', () => {
+	const io = fake()
+	const a = new Store(io)
+	const p = a.addProject('One')
+	const r = a.addRule()
+	a.moveProject(r, -1)
+
+	assert.deepEqual(new Store(io).lib.projects.map((x) => x.id), [r, p])
+})
