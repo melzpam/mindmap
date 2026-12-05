@@ -148,11 +148,20 @@ export class Library {
 				const head = project?.id === FAVOURITES.id
 					? `<div class="libgroup plain">${esc(project.name)}<span class="libcount">${docs.length}</span></div>`
 					: project
-					? `<button class="libgroup ${project.collapsed ? 'closed' : ''}" data-p="${project.id}">
-							${ICON.fold}<span class="libname" data-name="p:${project.id}">${esc(project.name)}</span>
-							<span class="libcount">${docs.length}</span>
-						</button>
-						<button class="libdots" data-menu="p:${project.id}" title="More">${ICON.more}</button>`
+					// A box of its own around the two buttons. A button cannot hold a
+					// button, so a project's dots cannot lie inside the row the way a
+					// document's do — and a sibling with no box to lie against lay
+					// against the panel instead: measured, the dots of the row at y 47
+					// stood at y 698, in the middle of the panel, invisible, and the
+					// project's menu — renaming and deleting — could not be reached at
+					// all.
+					? `<div class="libhead">
+							<button class="libgroup ${project.collapsed ? 'closed' : ''}" data-p="${project.id}">
+								${ICON.fold}<span class="libname" data-name="p:${project.id}">${esc(project.name)}</span>
+								<span class="libcount">${docs.length}</span>
+							</button>
+							<button class="libdots" data-menu="p:${project.id}" title="More">${ICON.more}</button>
+						</div>`
 					: docs.length
 						? '<div class="libgroup plain">No project</div>'
 						: ''

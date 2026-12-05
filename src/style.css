@@ -1537,6 +1537,15 @@ kbd {
 	margin-top: 6px;
 }
 
+/* A project's row is two buttons — the row itself and its dots — because a button
+   cannot hold a button. This box is what the dots lie against. Without it they lay
+   against the panel: measured, the dots of a row at y 47 stood at y 698, halfway
+   down the panel and invisible, so the project's menu — renaming it, deleting it —
+   could not be reached at all. */
+.libhead {
+	position: relative;
+}
+
 /* A project's row and a document's row keep one rhythm: the difference is only in
    the unfolding arrow and in the font's weight. */
 .libgroup,
@@ -1798,13 +1807,17 @@ kbd {
 	}
 
 	.libdoc:hover,
-	.libgroup:hover {
+	.libgroup:hover,
+	.libhead:hover .libgroup {
 		background: var(--fill-hover);
 		color: var(--ink);
 	}
 
+	/* The dots of a project's row are its neighbour rather than its child, so the
+	   hover is asked of the box that holds them both — and the row stays lit while
+	   the cursor is on the dots, exactly as a document's does. */
 	.libdoc:hover .libdots,
-	.libgroup:hover .libdots {
+	.libhead:hover .libdots {
 		opacity: 1;
 	}
 }
