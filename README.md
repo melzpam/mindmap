@@ -853,6 +853,13 @@ a feature, so the rail has a connector: press it, press the first object, press 
 second. With something selected already it is the first end, and the whole link is one
 press.
 
+**The link is visible while it is being aimed.** From the first end a dashed line
+follows the cursor, and the object under it lights up as it does under a drag. It is
+the same line the drag from a handle draws, and deliberately the same: the two
+gestures lay one link, and a second kind of hint for it would be a difference
+invented rather than found. Until the second press the line is a hint and nothing
+else — the file is not touched.
+
 What the connector is not is a mode. It is armed for exactly one link and disarms
 itself the moment the link is laid, the moment a press lands on emptiness, or at
 <kbd>Esc</kbd> — the same life as the sticky picked in the rail, and for the same
@@ -899,6 +906,14 @@ for the eye a link between two blocks and an edge inside one are the same thing,
 two shapes for them would be a difference invented rather than found. A route by hand
 lives in a marker at the end of the row, `<!-- mm: bend=120,40;180,40 -->`; the
 semicolon is not a taste — a marker's contents are split on spaces.
+
+**A folded branch takes the links of what it hides.** A fold moves nothing: the
+nodes under it keep the boxes the layout last gave them, in a place where nothing is
+drawn any more — so a link to one of them would point at a patch of empty canvas. The
+end is counted instead by the node that holds the fold, the one carrying the number of
+what is hidden. Unfold it and the link has its own end back: the row in the file never
+changed, only the box it was counted by. Two ends inside one fold leave no line at all
+— from an object to itself there is nothing to draw and nothing to say.
 
 **The block itself takes no room.** It has no nodes and nothing to show: it is not
 counted among the diagrams, it is not a slide in the presentation, and nothing snaps to

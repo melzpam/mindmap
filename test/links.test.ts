@@ -224,6 +224,52 @@ test('the line is taken by rectangles: a node, a whole block, and neither', () =
 	assert.equal(endRect({ block: { ...d.blocks[0]!, bounds: { x: 0, y: 0, w: 0, h: 0 } }, node: null }), null)
 })
 
+test('a link into a folded branch is counted by the node that holds the fold', () => {
+	const d = parseDoc(DOC)
+	const ideas = d.blocks[0]!
+	const root = ideas.root!
+	const growth = ideas.nodes.find((n) => n.text === 'Growth')!
+	const ads = ideas.nodes.find((n) => n.text === 'Ads')!
+	// The boxes are laid by hand: no view has run here, so nothing has placed them.
+	Object.assign(root, { ax: 0, ay: 0, aw: 80, ah: 30 })
+	Object.assign(growth, { ax: 100, ay: 0, aw: 100, ah: 40 })
+	Object.assign(ads, { ax: 220, ay: 0, aw: 60, ah: 40 })
+	for (const b of d.blocks) b.bounds = { x: 0, y: 0, w: 0, h: 0 }
+	resolveLinks(d)
+	// `- [the budget](#the-budget) -.-> [Ads](#ideas--ads)`: the second end is a node
+	// two levels deep in the map.
+	const l = d.blocks.find((x) => x.kind === 'links')!.links![1]!
+
+	assert.deepEqual(endRect(l.b), { x: 220, y: 0, w: 60, h: 40 })
+	// Folded, `Ads` keeps that box while nothing is drawn there any more, so the end
+	// moves to what IS drawn: the node holding the fold.
+	growth.collapsed = true
+	assert.deepEqual(endRect(l.b), { x: 100, y: 0, w: 100, h: 40 })
+	// A fold inside a fold is hidden itself: the end belongs to the outermost one.
+	root.collapsed = true
+	assert.deepEqual(endRect(l.b), { x: 0, y: 0, w: 80, h: 30 })
+	// The row in the file is untouched by any of it: a fold is of the screen.
+	assert.equal(l.to, '#ideas--ads')
+	assert.equal(serializeDoc(d), DOC)
+})
+
+test('two ends inside one fold leave no line to draw', () => {
+	const d = parseDoc(
+		['# t', '', '## Ideas', '', '- Growth', '  - Ads', '', '<!-- mm: kind=links -->', '', '- [a](#ideas--growth) --> [b](#ideas--ads)'].join('\n')
+	)
+	const ideas = d.blocks[0]!
+	Object.assign(ideas.nodes.find((n) => n.text === 'Growth')!, { ax: 100, ay: 0, aw: 100, ah: 40 })
+	Object.assign(ideas.nodes.find((n) => n.text === 'Ads')!, { ax: 220, ay: 0, aw: 60, ah: 40 })
+	for (const b of d.blocks) b.bounds = { x: 0, y: 0, w: 0, h: 0 }
+	resolveLinks(d)
+	const l = d.blocks.find((x) => x.kind === 'links')!.links![0]!
+	assert.ok(linkGeom(l))
+	// Both ends come to the one box that holds them, and a line from an object to
+	// itself is not drawn: inside the fold there is nothing left for it to say.
+	ideas.root!.collapsed = true
+	assert.equal(linkGeom(l), null)
+})
+
 test('a row is written back exactly as it is read', () => {
 	const l: Link = {
 		uid: '',

@@ -1,5 +1,5 @@
 import { flowGeom, type EdgeGeom, type GeomBox } from './edges.ts'
-import type { Link, Rect } from '../types.ts'
+import type { Link, Node, Rect } from '../types.ts'
 
 /*
  * Links between blocks: the pass that runs after all the others.
@@ -17,10 +17,32 @@ import type { Link, Rect } from '../types.ts'
  * is not there.
  */
 
+/**
+ * What stands for a node on the screen while the branch above it is folded.
+ *
+ * A fold hides what is under it and moves nothing: the nodes of a folded branch
+ * keep the boxes the layout last gave them, in a place where nothing is drawn any
+ * more. A link into such a place points at a patch of empty canvas — and the
+ * wider the branch had spread, the further off the mark.
+ *
+ * What the fold leaves in their stead is a node of its own: the one drawn with
+ * the count of what it holds. So a link to anything inside a fold goes to that
+ * node, and unfolding gives the link its own end back — the row in the file never
+ * changed, only the box it is counted by.
+ *
+ * The walk goes up to the root rather than stopping at the first fold: a fold
+ * inside a fold is hidden itself, and the end belongs to the outermost one.
+ */
+function shownBy(n: Node): Node {
+	let out = n
+	for (let p = n.parent; p; p = p.parent) if (p.collapsed) out = p
+	return out
+}
+
 /** The rectangle of a link's end: a node's own box, or a whole block's. */
 export function endRect(end: Link['a']): Rect | null {
 	if (!end) return null
-	const n = end.node
+	const n = end.node ? shownBy(end.node) : null
 	// A node's live box, not the one the layout settled on: while the canvas is
 	// animating, the link must travel with what it is tied to.
 	if (n) return { x: n.ax, y: n.ay, w: n.aw, h: n.ah }
@@ -34,6 +56,16 @@ export function endRect(end: Link['a']): Rect | null {
  * its own box — a link comes into the box, not into the figure's outline.
  */
 const boxOf = (r: Rect): GeomBox => ({ ax: r.x, ay: r.y, aw: r.w, ah: r.h, shape: 'rect' })
+
+/**
+ * The box of an end, ready for the geometry. The connector asks for it before
+ * there is a link to ask about: while the second end is still being aimed at, the
+ * hint line is drawn from this box to the cursor.
+ */
+export function endBox(end: Link['a']): GeomBox | null {
+	const r = endRect(end)
+	return r && boxOf(r)
+}
 
 /**
  * The line of a link, or null when either end leads nowhere.

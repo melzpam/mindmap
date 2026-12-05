@@ -11,6 +11,7 @@ import {
 	previewPath,
 	smoothPath,
 	treePath,
+	type GeomBox,
 	type Pt,
 } from './layout/edges.ts'
 import { linkGeom } from './layout/links.ts'
@@ -1922,8 +1923,14 @@ export class View {
 		}
 	}
 
-	/** The hint line that follows the cursor while an edge is being created. */
-	setPreview(from: Node | null, to: { x: number; y: number } | null) {
+	/**
+	 * The hint line that follows the cursor while an edge is being created.
+	 *
+	 * A box rather than a node: the connector lays a link from a whole block as
+	 * readily as from a node, and a block has a rectangle and nothing else. A node
+	 * is a box by itself, so the drag from a handle passes one as it always did.
+	 */
+	setPreview(from: GeomBox | null, to: { x: number; y: number } | null) {
 		if (!from || !to) {
 			this.preview.style.display = 'none'
 			return

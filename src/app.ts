@@ -85,6 +85,7 @@ import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type D
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { FIT_FLOOR } from './layout/fit.ts'
+import { endBox } from './layout/links.ts'
 import {
 	sizeByGrip,
 	STICKY_GAP,
@@ -1091,6 +1092,47 @@ function armLink() {
 	canvas.classList.add('linking')
 	paintLinkBtn()
 	flash(linkFrom ? 'Press the object to link to' : 'Press the first object, then the second')
+	// The first end may be known already — then the line is there before the cursor
+	// moves. Waiting for a move would mean a button that lights up and shows nothing.
+	if (cursor) linkAim(cursor)
+}
+
+/*
+ * While the second end is being chosen, the link is already on the screen.
+ *
+ * The line is drawn by `setPreview` — the very one the drag from a handle draws.
+ * Two gestures lay one link, and a second kind of hint for it would be a
+ * difference invented rather than found: whichever way it is begun, what follows
+ * the cursor looks the same.
+ *
+ * What is under the cursor lights up as well, as it does under a drag. Without it
+ * the line merely ends somewhere inside a box and says nothing about whether that
+ * box is the one that will be taken.
+ */
+let linkOver: string | null = null
+let linkTitle: number | null = null
+
+function linkAim(p: Pt) {
+	if (!linkFrom) return
+	view.setPreview(endBox(linkFrom), view.screenToWorld(p.x, p.y))
+	// The target is read by the function the press itself will read it by: what
+	// lights up is then what is taken, with nothing in between to disagree.
+	const hit = placeAt(p.x, p.y)
+	// The first end is not a target: a link onto one object is not laid, so lighting
+	// it would promise something that will not happen.
+	const to = hit && hit.block === linkFrom.block && hit.node === linkFrom.node ? null : hit
+	const over = to?.node?.uid ?? null
+	if (over !== linkOver) {
+		if (linkOver) view.elementOf(linkOver)?.classList.remove('droptarget')
+		linkOver = over
+		if (over) view.elementOf(over)?.classList.add('droptarget')
+	}
+	const title = to && !to.node ? doc.blocks.indexOf(to.block) : null
+	if (title !== linkTitle) {
+		if (linkTitle !== null) view.titleOf(linkTitle)?.classList.remove('droptarget')
+		linkTitle = title
+		if (title !== null) view.titleOf(title)?.classList.add('droptarget')
+	}
 }
 
 /** Disarming; `true` — it was armed, and now it is not. */
@@ -1100,6 +1142,12 @@ function stopLinking(): boolean {
 	linkFrom = null
 	canvas.classList.remove('linking')
 	paintLinkBtn()
+	// The line and the box it lit go with it: they are one hint, not two.
+	view.setPreview(null, null)
+	if (linkOver) view.elementOf(linkOver)?.classList.remove('droptarget')
+	if (linkTitle !== null) view.titleOf(linkTitle)?.classList.remove('droptarget')
+	linkOver = null
+	linkTitle = null
 	return true
 }
 
@@ -1126,6 +1174,7 @@ function linkPress(e: PointerEvent): boolean {
 		linkFrom = hit
 		select(hit.node ?? null)
 		flash('Now the second object')
+		linkAim({ x: e.clientX, y: e.clientY })
 		return true
 	}
 	const from = linkFrom
@@ -2194,11 +2243,14 @@ canvas.addEventListener('pointerdown', (e) => {
  *
  * Only with a mouse: a finger has no hovering, and showing the preview on a touch
  * would mean flashing a sheet an instant before the real one appears. During a
- * gesture — also no: something is being dragged there already.
+ * gesture — also no: something is being dragged there already. Nor while the
+ * connector is armed: the handles of the object just taken as the first end lie
+ * right under the cursor, and a sheet offered there would argue with the line
+ * being aimed.
  */
 canvas.addEventListener('pointerover', (e) => {
 	const t = e.target as HTMLElement
-	if (drag || e.pointerType === 'touch' || !t.classList?.contains('mm-handle')) return
+	if (drag || linking || e.pointerType === 'touch' || !t.classList?.contains('mm-handle')) return
 	showNextSheet(t.dataset.side ?? 'r')
 })
 
@@ -2513,6 +2565,8 @@ canvas.addEventListener('pointermove', (e) => {
 	// The sheet picked on the rail rides along with the cursor — and is shown in the
 	// very place it will appear in: one `stickySpotAt` gives the place to both.
 	if (aiming) view.setSheet(STICKY_DEFAULT, stickySpotAt(cursor), STICKY_NEW)
+	// The armed connector has one end on an object and the other on the cursor.
+	if (linkFrom) linkAim(cursor)
 	if (e.pointerType === 'touch') {
 		const p = fingers.get(e.pointerId)
 		if (p) {
