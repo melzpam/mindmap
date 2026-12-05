@@ -802,3 +802,78 @@ test('an unclosed opening block does not count as a block', () => {
 	assert.deepEqual(d.view, {})
 	assert.equal(d.blocks.length, 1)
 })
+
+/*
+ * The place of a block that is not a sheet.
+ *
+ * A sheet says where it stands inside its own marker, on the first line of the
+ * quote. A map and a diagram have no such line — the first line of a list or of a
+ * fence is already the person's text — so the place stands above the block, alone
+ * on a line, in the shape `kind=links` has had from the start.
+ */
+
+test('a place above a map is read, kept and written back', () => {
+	const src = ['# t', '', '## Ideas', '<!-- mm: at=120,-40 -->', '', '- Growth', '  - Ads'].join('\n')
+	const d = parseDoc(src)
+	const b = d.blocks[0]!
+	assert.equal(b.kind, 'mindmap')
+	assert.deepEqual(b.at, { x: 120, y: -40 })
+	// The marker line belongs to the block now: the block writes it back itself.
+	assert.equal(serializeBlock(b)[0], '<!-- mm: at=120,-40 -->')
+	assert.equal(norm(roundTrip(src)), norm(src))
+})
+
+test('a place moves to the block below, whatever the block is', () => {
+	for (const body of [['- Growth'], ['```mermaid', 'flowchart TD', '  A[Q1]', '```'], ['| a | b |', '|---|---|', '| 1 | 2 |']]) {
+		const d = parseDoc(['# t', '', '## B', '<!-- mm: at=80,12 -->', '', ...body].join('\n'))
+		assert.deepEqual(d.blocks[0]!.at, { x: 80, y: 12 }, body[0])
+	}
+})
+
+test('a dragged map writes its place where there was none', () => {
+	const d = parseDoc(['# t', '', '## Ideas', '', '- Growth'].join('\n'))
+	const b = d.blocks[0]!
+	assert.equal(b.at, undefined)
+	// What a drag does: the block is given a place, and the write must carry it.
+	b.at = { x: 300.4, y: -17.8 }
+	// Rounded: a place is written in whole pixels, as a sheet's is.
+	assert.deepEqual(serializeBlock(b), ['<!-- mm: at=300,-18 -->', '', '- Growth'])
+	const back = parseDoc(serializeDoc(d))
+	assert.deepEqual(back.blocks[0]!.at, { x: 300, y: -18 })
+})
+
+test('a sheet keeps writing its place in its own marker', () => {
+	const src = ['# t', '', '> <!-- mm: kind=sticky at=40,60 -->', '> A note'].join('\n')
+	const d = parseDoc(src)
+	assert.deepEqual(d.blocks[0]!.at, { x: 40, y: 60 })
+	// No second marker above the quote: one object, one place, one line that says it.
+	assert.equal(serializeBlock(d.blocks[0]!)[0], '> <!-- mm: kind=sticky at=40,60 -->')
+	assert.equal(norm(roundTrip(src)), norm(src))
+})
+
+test('a place above nothing is a remark, and the line stays', () => {
+	const src = ['# t', '', '## Ideas', '<!-- mm: at=10,10 -->'].join('\n')
+	const d = parseDoc(src)
+	assert.match(d.warnings[0]!, /stands above nothing/)
+	// Nobody owns the line, so the write copies it over untouched.
+	assert.equal(norm(serializeDoc(d)), norm(src))
+})
+
+test('an unfit place and an unknown property of a block each earn a word', () => {
+	// Through a space it would be two properties: a marker splits on spaces, and the
+	// second half would earn a word of its own. Here the whole value is one token.
+	const bad = parseDoc(['# t', '', '<!-- mm: at=1;2 -->', '', '- Growth'].join('\n'))
+	assert.match(bad.warnings[0]!, /a place is written as at=x,y/)
+	assert.equal(bad.blocks[0]!.at, undefined)
+	const odd = parseDoc(['# t', '', '<!-- mm: colour=plum -->', '', '- Growth'].join('\n'))
+	assert.match(odd.warnings[0]!, /I do not know such a property of a block/)
+})
+
+test('a links block is not taken for a place', () => {
+	const src = ['# t', '', '## Ideas', '', '- Growth', '', '<!-- mm: kind=links -->', '', '- [a](#ideas) --> [b](#ideas--growth)'].join('\n')
+	const d = parseDoc(src)
+	assert.equal(d.blocks[1]!.kind, 'links')
+	assert.equal(d.blocks[1]!.at, undefined)
+	assert.deepEqual(d.warnings, [])
+	assert.equal(norm(roundTrip(src)), norm(src))
+})

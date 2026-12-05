@@ -91,6 +91,16 @@ const TASK = /^\[([ xX])\]\s+(.*)$/
  * in someone else's document, and leave room for the next keys.
  */
 const MARK = /\s*<!--\s*mm:\s*([^>]*?)\s*-->\s*$/
+/*
+ * The same marker, but alone on its line and belonging to the block below it.
+ *
+ * `kind=links` is written exactly like this and was the first of its kind; the
+ * place of a block is the second. A marker above a block rather than inside it
+ * is the only shape available to a map or a diagram: a sheet has a marker of its
+ * own on the first line of the quote, while a list and a fence have nowhere to
+ * put one — the first line of either is already the person's text.
+ */
+const SOLO_MARK = /^\s*<!--\s*mm:\s*([^>]*?)\s*-->\s*$/
 
 /**
  * The marker's contents into pairs. The keys are not interpreted here: a list
@@ -525,6 +535,9 @@ export function parseDoc(md: string): Doc {
 	 */
 	let cur: Block | null = null
 	let pending: string[] = []
+	/** A place read from a marker of its own, waiting for the block under it. */
+	let place: { x: number; y: number } | undefined
+	let placeAt = -1
 
 	const addNote = (b: Block, text: string) => {
 		const t = text.replace(/^\n+|\s+$/g, '')
@@ -536,6 +549,16 @@ export function parseDoc(md: string): Doc {
 	 * remark on the previous one, not an introduction to this one.
 	 */
 	const born = (b: Block) => {
+		// The place written above the block becomes the block's, and the marker line
+		// becomes part of it: from here on the block owns those lines and writes them
+		// back itself. A sheet keeps its own — it says its place inside its own marker,
+		// and two answers to one question would start disagreeing on the first move.
+		if (place && !b.at) {
+			b.at = place
+			b.srcStart = placeAt
+		}
+		place = undefined
+		placeAt = -1
 		if (pending.length) addNote(cur ?? b, pending.join('\n'))
 		pending = []
 		cur = b
@@ -558,6 +581,25 @@ export function parseDoc(md: string): Doc {
 				headingAt = i
 			}
 			i++
+			continue
+		}
+
+		// A marker alone on its line speaks of the block below it. `kind=links` is such
+		// a marker too and is read further down, where the block it names is built.
+		const solo = LINKS_MARK.test(line) ? null : SOLO_MARK.exec(line)
+		if (solo) {
+			for (const { key, val } of markPairs(solo[1]!)) {
+				if (key === 'at') {
+					const m = AT.exec(val)
+					if (m) place = { x: +m[1]!, y: +m[2]! }
+					else warn(`<!-- mm: at=${val} --> — a place is written as at=x,y, with no space`)
+				} else warn(`<!-- mm: ${key}=… --> — I do not know such a property of a block`)
+			}
+			placeAt = i
+			i++
+			// The empty line after the marker belongs to it: that is how `kind=links` is
+			// written, and the place is written the same way — one shape, not two.
+			while (i < lines.length && !lines[i]!.trim()) i++
 			continue
 		}
 
@@ -656,6 +698,10 @@ export function parseDoc(md: string): Doc {
 		i++
 	}
 	if (cur && pending.length) addNote(cur, pending.join('\n'))
+	// The marker was the last thing in the file, or the only thing between two
+	// headings: nobody took the place, so it is said out loud. The line itself stays
+	// where it was written — no block owns it, and the write copies it over.
+	if (place) warn('<!-- mm: at=x,y --> stands above nothing: a place belongs to the block under it')
 
 	assignUids(blocks)
 	// The ends of the links are resolved once every block is in place: a link is
@@ -737,6 +783,17 @@ function fmtDate(t: number): string {
 }
 
 export function serializeBlock(b: Block, indent = '  '): string[] {
+	const body = blockBody(b, indent)
+	// The place of a block that is not a sheet: a marker of its own above it, with an
+	// empty line under it — the shape `kind=links` already has, and the format is not
+	// to grow a second one. A sheet keeps writing its place inside its own marker:
+	// there it stands among `w=`, `h=` and the colour, and all of them are about the
+	// same sheet.
+	if (!b.at || b.kind === 'sticky') return body
+	return [`<!-- mm: at=${Math.round(b.at.x)},${Math.round(b.at.y)} -->`, '', ...body]
+}
+
+function blockBody(b: Block, indent: string): string[] {
 	if (b.kind === 'table') return serializeTable(b)
 	// Code is returned verbatim: in it every space matters.
 	if (b.kind === 'code') return [`\`\`\`${b.lang ?? ''}`, ...(b.nodes[0]?.text ?? '').split('\n'), '```']

@@ -1653,6 +1653,10 @@ export class View {
 			const d = g?.d ?? ''
 			p.setAttribute('d', d)
 			this.hits.get(l.uid)?.setAttribute('d', d)
+			// The handles of the route by hand, from the same geometry as the line. A
+			// link has no automatic route to tell them from: its whole route IS the hand,
+			// so the points are `l.hand` and nothing else.
+			if (g && l.uid === this.selectedEdgeId) this.syncBends(l.hand ?? [], g.mids)
 			const h = this.heads.get(l.uid)
 			if (h) h.setAttribute('d', g ? arrowHead(g.tip, g.angle) : '')
 			const lb = this.labels.get(l.uid)
@@ -1819,7 +1823,9 @@ export class View {
 	}
 
 	/**
-	 * The bend handles of the selected edge: a circle on every point of the route and
+	 * The bend handles of the selected line — an edge of a diagram or a link across
+	 * the canvas, which are one and the same line for the eye and here too: a circle
+	 * on every point of the route and
 	 * a translucent one in the middle of every stretch. The first move a point, the
 	 * second add one, and both kinds are one and the same element with a different
 	 * class: telling them apart by place would be needed both here and in `app.ts`.

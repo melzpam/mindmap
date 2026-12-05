@@ -85,7 +85,7 @@ import { align, compact, distribute, dropTarget, nearest, type AlignEdge, type D
 import { measure, snap } from './layout/snap.ts'
 import { sequenceSlotAt, sequenceSlotY, sequenceSpan } from './layout/sequence.ts'
 import { FIT_FLOOR } from './layout/fit.ts'
-import { endBox } from './layout/links.ts'
+import { endBox, endRect } from './layout/links.ts'
 import {
 	sizeByGrip,
 	STICKY_GAP,
@@ -891,13 +891,13 @@ function toManual(b: Block) {
  * route and no route are one and the same thing, and it must leave no line in the
  * file.
  */
-function dropBend(e: Edge, i: number) {
-	if (!e.hand || i < 0 || i >= e.hand.length) return
+function dropBend(line: Edge | Link, i: number) {
+	if (!line.hand || i < 0 || i >= line.hand.length) return
 	mutate(() => {
-		const rest = e.hand!.filter((_, k) => k !== i)
-		e.hand = rest.length ? rest : undefined
+		const rest = line.hand!.filter((_, k) => k !== i)
+		line.hand = rest.length ? rest : undefined
 	})
-	selectEdge(e)
+	selectEdge(line)
 }
 
 // ───────────────────────────── links between blocks ──────────────────────────
@@ -1882,19 +1882,19 @@ type Drag =
 	/** The right edge of a Gantt bar: the duration. */
 	| { kind: 'barResize'; id: number; node: Node; x0: number; end: number }
 	/** A bend point was pressed: a double click removes it, so we wait for movement. */
-	| { kind: 'maybeBend'; id: number; edge: Edge; at: number; add: boolean; sx: number; sy: number }
-	/** An edge's bend point is being dragged. */
-	| { kind: 'bend'; id: number; edge: Edge; at: number; near: Rect[] }
+	| { kind: 'maybeBend'; id: number; line: Edge | Link; at: number; add: boolean; sx: number; sy: number }
+	/** A bend point of a line is being dragged — of a diagram's edge or of a link. */
+	| { kind: 'bend'; id: number; line: Edge | Link; at: number; near: Rect[] }
 	/** A sequence message was pressed: click or reorder — the movement will decide. */
 	| { kind: 'maybeMsg'; id: number; edge: Edge; sx: number; sy: number }
 	/** Reordering a message vertically: its place in the order changes. */
 	| { kind: 'msg'; id: number; edge: Edge; slot: number }
 	/**
-	 * Dragging a sticky: the place of the SHEET on the canvas changes, not of a node
-	 * in a block. The only gesture that moves a whole block — and the only one allowed
-	 * to: only a sticky has a place in the file.
+	 * Dragging a whole block: the place of the BLOCK on the canvas changes, not of a
+	 * node inside it. Two objects begin it — a sheet, and the root of a map, which is
+	 * the map itself — and both end in the same `at=` in the file.
 	 */
-	| { kind: 'sticky'; id: number; block: Block; gx: number; gy: number; near: Rect[] }
+	| { kind: 'block'; id: number; block: Block; gx: number; gy: number; near: Rect[] }
 	/**
 	 * A sheet's size by a grip. The box at the gesture's start is remembered whole:
 	 * the still edge is counted from it, and counting it from the current one would
@@ -2384,12 +2384,14 @@ canvas.addEventListener('pointerdown', (e) => {
 		}
 	}
 
-	// 1.2. a bend point of the selected edge: it is dragged itself or a new one started
-	if (t.classList.contains('mm-bend') && selectedEdge) {
+	// 1.2. a bend point of the selected line: it is dragged itself or a new one
+	// started. A link bends by the same points as an edge — one gesture, because for
+	// the eye they are one line.
+	if (t.classList.contains('mm-bend') && (selectedEdge || selectedLink)) {
 		drag = {
 			kind: 'maybeBend',
 			id: e.pointerId,
-			edge: selectedEdge,
+			line: (selectedEdge ?? selectedLink)!,
 			at: Number(t.dataset.i),
 			add: t.dataset.mid === '1',
 			sx: e.clientX,
@@ -2499,7 +2501,7 @@ let cursor: { x: number; y: number } | null = null
  * its start lives in screen coordinates, so scrolling would not grow the frame but
  * carry it over the diagram whole.
  */
-const EDGE_DRAG = new Set(['move', 'sticky', 'card', 'reorder', 'link', 'msg', 'bend', 'bar', 'barResize'])
+const EDGE_DRAG = new Set(['move', 'block', 'card', 'reorder', 'link', 'msg', 'bend', 'bar', 'barResize'])
 
 let edge: {
 	x: number
@@ -2621,33 +2623,41 @@ canvas.addEventListener('pointermove', (e) => {
 
 	if (drag.kind === 'maybeBend') {
 		if (!moved(e, drag)) return
-		const edge = drag.edge
-		const b = blockOfEdge(edge)
-		if (!b) {
-			drag = null
-			return
-		}
-		history.push(doc, `bend:${edge.uid}`)
-		// A route by hand means a manual layout: otherwise the very first recompute of
-		// the layers would lay the edge anew, and the point would not go anywhere — it
-		// would simply stop meaning anything. The same switch as for dragging a node.
-		toManual(b)
-		// The current route becomes manual whole: in an automatic diagram the edge
-		// could skirt the layers, and zeroing that detour for the sake of one new
-		// point would mean breaking the line for nothing.
-		edge.hand = edge.bend.map((p) => ({ ...p }))
+		const line = drag.line
 		const w = view.screenToWorld(e.clientX, e.clientY)
-		if (drag.add) edge.hand.splice(drag.at, 0, { x: w.x, y: w.y })
-		canvas.classList.add('dragging-node')
-		drag = {
-			kind: 'bend',
-			id: drag.id,
-			edge,
-			at: drag.at,
+		let near: Rect[]
+		if (isLink(line)) {
+			history.push(doc, `bend:${line.uid}`)
+			// A link has no automatic route to take over: what `linkGeom` draws is the
+			// hand itself, so the route is copied rather than computed anew.
+			line.hand = (line.hand ?? []).map((p) => ({ ...p }))
+			if (drag.add) line.hand.splice(drag.at, 0, { x: w.x, y: w.y })
+			// A link's ends are two boxes anywhere on the canvas, and they are what the
+			// point is levelled against: inside which block they lie is no business of
+			// a line that was laid across the blocks in the first place.
+			near = [endRect(line.a), endRect(line.b)].filter((r): r is Rect => !!r)
+		} else {
+			const b = blockOfEdge(line)
+			if (!b) {
+				drag = null
+				return
+			}
+			history.push(doc, `bend:${line.uid}`)
+			// A route by hand means a manual layout: otherwise the very first recompute of
+			// the layers would lay the edge anew, and the point would not go anywhere — it
+			// would simply stop meaning anything. The same switch as for dragging a node.
+			toManual(b)
+			// The current route becomes manual whole: in an automatic diagram the edge
+			// could skirt the layers, and zeroing that detour for the sake of one new
+			// point would mean breaking the line for nothing.
+			line.hand = line.bend.map((p) => ({ ...p }))
+			if (drag.add) line.hand.splice(drag.at, 0, { x: w.x, y: w.y })
 			// There is something to snap to: the point stands by the nodes' edges and
 			// centres and by the grid — a rectangle's six lines work for a point too.
-			near: b.nodes.filter((m) => !m.dummy).map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h })),
+			near = b.nodes.filter((m) => !m.dummy).map((m) => ({ x: m.x, y: m.y, w: m.w, h: m.h }))
 		}
+		canvas.classList.add('dragging-node')
+		drag = { kind: 'bend', id: drag.id, line, at: drag.at, near }
 	}
 
 	if (drag.kind === 'bend') {
@@ -2656,7 +2666,7 @@ canvas.addEventListener('pointermove', (e) => {
 		const s = e.altKey ? { dx: 0, dy: 0, guides: [] } : snap(point, drag.near, SNAP_PX / view.cam.z, gridNow())
 		view.setGuides(s.guides)
 		buzz(s.dx !== 0 || s.dy !== 0)
-		const hand = drag.edge.hand
+		const hand = drag.line.hand
 		if (hand?.[drag.at]) hand[drag.at] = { x: point.x + s.dx, y: point.y + s.dy }
 		view.relayout(false, false)
 		refreshCtx()
@@ -2688,17 +2698,17 @@ canvas.addEventListener('pointermove', (e) => {
 		canvas.classList.add('dragging-node')
 		markDragging(view.elementOf(n.uid))
 
-		if (grab === 'sticky') {
-			history.push(doc, `sticky:${n.uid}`)
+		if (grab === 'block') {
+			history.push(doc, `block:${n.uid}`)
 			drag = {
-				kind: 'sticky',
+				kind: 'block',
 				id: drag.id,
 				block: b,
 				// The grip is by the point of the press rather than by the corner: otherwise
-				// the sheet would jump under the cursor on the very first frame.
+				// the block would jump under the cursor on the very first frame.
 				gx: w0.x - b.bounds.x,
 				gy: w0.y - b.bounds.y,
-				// There is something to snap to: the other blocks' edges. Stickies are put
+				// There is something to snap to: the other blocks' edges. Blocks are put
 				// in a row, and levelling them by eye is extra work.
 				near: drawnBlocks().filter((o) => o !== b).map((o) => ({ ...o.bounds })),
 			}
@@ -2772,7 +2782,7 @@ canvas.addEventListener('pointermove', (e) => {
 		return
 	}
 
-	if (drag.kind === 'sticky') {
+	if (drag.kind === 'block') {
 		const w = view.screenToWorld(e.clientX, e.clientY)
 		const b = drag.block
 		const want = { x: w.x - drag.gx, y: w.y - drag.gy, w: b.bounds.w, h: b.bounds.h }
@@ -2977,7 +2987,7 @@ function endDrag(e: PointerEvent) {
 		return
 	}
 
-	if (d.kind === 'sticky') {
+	if (d.kind === 'block') {
 		view.setGuides([])
 		wasSnapped = false
 		afterDrag()
@@ -3192,8 +3202,8 @@ canvas.addEventListener('dblclick', (e) => {
 	const t = e.target as HTMLElement
 	// A double click on a bend point removes it. A middle point is not removed
 	// this way: it does not exist yet.
-	if (t.classList.contains('mm-bend') && t.dataset.mid !== '1' && selectedEdge) {
-		dropBend(selectedEdge, Number(t.dataset.i))
+	if (t.classList.contains('mm-bend') && t.dataset.mid !== '1' && (selectedEdge || selectedLink)) {
+		dropBend((selectedEdge ?? selectedLink)!, Number(t.dataset.i))
 		return
 	}
 	const label = t.closest('.mm-label') as HTMLElement | null

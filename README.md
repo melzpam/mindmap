@@ -126,6 +126,7 @@ is reflected in the markdown at once — "Save" writes the file back.
 | <kbd>⇧Space</kbd> | fold the sisterly branches — a focus on one's own |
 | the circle at the edge of a node | the same with a mouse; on a folded one the number of hidden nodes stands |
 | dragging that circle | a link to any other object of the canvas |
+| dragging the root | the whole map travels the canvas, like a sheet |
 | the arrows | navigation over the tree |
 | the colour fold in the panel | the colour of a branch and the stroke of its line |
 
@@ -134,6 +135,21 @@ two states. At an unfolded branch it is a hint: it is visible under the cursor a
 at a selected node, and the rest of the time it is not there. At a folded one it is
 a state of the diagram: always visible, filled with colour and showing how many
 nodes will unfold. With a finger there is no hover, so there it is always visible.
+
+**The root is dragged, and it drags the map.** Inside the tree the root has nothing
+to change: no parent to leave, no sisters to stand between — so a press on it used to
+begin nothing at all, and the map could not be moved off the column it was born in.
+Now it begins what a press on a sheet begins: the whole block travels, and the place
+it is let go in goes into the file, `<!-- mm: at=120,-40 -->` on a line of its own
+above the block. A block with a place falls out of the column and the column closes
+over it, exactly as it does for a sheet — that is one rule, not two, and the blocks
+below will move up when the map leaves them.
+
+The shape of that line is not a new one: `<!-- mm: kind=links -->` has stood above its
+block since links appeared. A sheet keeps writing its place inside its own marker, in
+the first line of the quote, among `w=`, `h=` and the colour — all of them are about
+the same sheet, and a second line saying the same thing would start disagreeing with
+the first on the very first move.
 
 Folding and unfolding everything at once, and everything deeper than the selected,
 are rows in <kbd>⌘K</kbd> and in the menu of a diagram. A folding is a state of the
@@ -579,7 +595,9 @@ without which the format could not be touched: not a single document already wri
 changed its meaning because stickies appeared.
 
 **The place.** `at=x,y` — and the block falls out of the column: it stands where it was
-put, and the column goes on as if it were not there. With no `at=` a sticky stands in the
+put, and the column goes on as if it were not there. The same `at=` places any other
+block too, only written above it rather than inside: a map is moved by its root, and
+the line it writes is described in "The editing". With no `at=` a sticky stands in the
 column in its own place by the file — a sticky written by hand reaches the canvas with no
 coordinates demanded. A drag with a mouse rewrites the numbers; the snapping works by the
 edges of the other blocks, because stickies are put in a row.
@@ -843,6 +861,7 @@ blocks is a link, and it has a block of its own.
 | letting it go on a diagram's caption | a link to the whole diagram |
 | letting it go in emptiness | nothing is created — in a diagram, a new step, as before |
 | a click on the line | select it: the panel holds the caption, the style, the arrow, the swap and the deletion |
+| the dots on a selected line | drag one and the line bends; a double click on a solid one takes the bend away |
 | a double click on the line | a caption, without going to the panel |
 | <kbd>⇄</kbd> in the panel | the ends change places: the arrow turns round without the row being retyped |
 
@@ -906,6 +925,14 @@ for the eye a link between two blocks and an edge inside one are the same thing,
 two shapes for them would be a difference invented rather than found. A route by hand
 lives in a marker at the end of the row, `<!-- mm: bend=120,40;180,40 -->`; the
 semicolon is not a taste — a marker's contents are split on spaces.
+
+**The route is laid by the same dots an edge has.** A selected line shows a circle on
+every point of its route and a translucent one in the middle of every stretch: drag a
+translucent one and a point appears there, drag a solid one and the point moves, double
+click it and the point is gone. One gesture for an edge and for a link, because for the
+eye they are one line — and the only difference underneath is where the route is kept: an
+edge turns its whole diagram to a manual layout, a link has nothing to turn, its route is
+the only one it has.
 
 **A folded branch takes the links of what it hides.** A fold moves nothing: the
 nodes under it keep the boxes the layout last gave them, in a place where nothing is

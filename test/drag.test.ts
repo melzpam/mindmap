@@ -47,9 +47,8 @@ test('a finger on a small canvas button has its own, wider threshold', () => {
 })
 
 test('which gesture a press on a node starts', () => {
-	// A sticky moves as a whole sheet — it is the only one whose place is in
-	// the file.
-	assert.equal(grabKind({ kind: 'sticky' }), 'sticky')
+	// A sticky moves as a whole sheet: the gesture changes the block's place.
+	assert.equal(grabKind({ kind: 'sticky' }), 'block')
 	// A board has cells: a card changes the cell rather than the coordinate.
 	assert.equal(grabKind({ kind: 'board' }), 'card')
 	// Lanes are a diagram, but the cards in them are laid out by the board.
@@ -63,9 +62,17 @@ test('which gesture a press on a node starts', () => {
 	assert.equal(grabKind({ kind: 'flow' }), 'move')
 })
 
+test("a map's root moves the map, because it is the map", () => {
+	// Inside the tree the root has nothing to change — no parent to leave and no
+	// sisters to stand between — but the block it stands for has a place on the
+	// canvas, and that is what the press takes hold of.
+	assert.equal(grabKind({ kind: 'mindmap' }), 'block')
+	assert.equal(grabKind({ kind: 'mindmap', hasParent: false }), 'block')
+	// A node below the root is still re-parented: one gesture does not eat the other.
+	assert.equal(grabKind({ kind: 'mindmap', hasParent: true }), 'reorder')
+})
+
 test('what is not dragged at all', () => {
-	// A map's root is one per block: it has nothing to change.
-	assert.equal(grabKind({ kind: 'mindmap' }), null)
 	// The order of sequence participants, a table's rows and code are set by the file.
 	assert.equal(grabKind({ kind: 'sequence' }), null)
 	assert.equal(grabKind({ kind: 'table' }), null)
@@ -75,7 +82,7 @@ test('what is not dragged at all', () => {
 test('the right edge belongs to the Gantt only, and lanes beat a diagram', () => {
 	// Otherwise any diagram node grabbed by the right edge would start stretching.
 	assert.equal(grabKind({ kind: 'flow', atRightEdge: true }), 'move')
-	assert.equal(grabKind({ kind: 'sticky', atRightEdge: true }), 'sticky')
+	assert.equal(grabKind({ kind: 'sticky', atRightEdge: true }), 'block')
 	assert.equal(grabKind({ kind: 'flow', swimlane: true, atRightEdge: true }), 'card')
 })
 

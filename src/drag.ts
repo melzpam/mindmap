@@ -55,7 +55,7 @@ export const dragSlop = (touch: boolean, button = false) =>
 	touch ? (button ? BUTTON_SLOP : TOUCH_SLOP) : MOUSE_SLOP
 
 /** What a press on a node begins. `null` — nothing: such a node is not dragged. */
-export type Grab = 'sticky' | 'card' | 'bar' | 'barResize' | 'reorder' | 'move' | null
+export type Grab = 'block' | 'card' | 'bar' | 'barResize' | 'reorder' | 'move' | null
 
 export interface Grabbed {
 	kind: BlockKind
@@ -69,17 +69,22 @@ export interface Grabbed {
 
 /**
  * Which gesture begins depends on what the kind of block allows changing at all.
- * A sticky has a place on the canvas — it is the only one that moves as a whole
- * sheet. A board has cells — a card changes its cell, not its coordinate. A Gantt
- * chart has time — a bar travels along it and stretches. A map has a tree — a node
- * changes its parent. A diagram has coordinates — a node goes where it was put.
- * A map's root has nothing to change: it is alone.
+ * A sticky has a place on the canvas — it moves as a whole sheet. A board has
+ * cells — a card changes its cell, not its coordinate. A Gantt chart has time — a
+ * bar travels along it and stretches. A map has a tree — a node changes its
+ * parent. A diagram has coordinates — a node goes where it was put.
+ *
+ * A map's root is the exception that names the rule: inside the tree it has
+ * nothing to change — no parent to leave, no siblings to stand between — but it
+ * is the one node that IS the whole map, and the map has a place on the canvas
+ * like any other object. So a press on it moves the block, exactly as a press on
+ * a sheet does; the two are the same gesture and share a name here.
  */
 export function grabKind(g: Grabbed): Grab {
-	if (g.kind === 'sticky') return 'sticky'
+	if (g.kind === 'sticky') return 'block'
 	if (g.kind === 'board' || g.swimlane) return 'card'
 	if (g.kind === 'gantt') return g.atRightEdge ? 'barResize' : 'bar'
-	if (g.kind === 'mindmap') return g.hasParent ? 'reorder' : null
+	if (g.kind === 'mindmap') return g.hasParent ? 'reorder' : 'block'
 	if (g.kind === 'flow') return 'move'
 	return null
 }
