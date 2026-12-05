@@ -922,6 +922,20 @@ caption** stands after a colon, as on an edge. **The marker** is the format's un
 carrier. The gain over a comment is that on GitHub and in Obsidian the row renders as
 two links one can click, and the anchors are real anchors.
 
+**Namesakes are told apart by a number.** Two sheets made one after the other are both
+called "New sticky" — the name of a sheet is the first line of its body — and the slug
+of one name is one address. So the second of them takes `#new-sticky-1`, the third
+`#new-sticky-2`, in the order of the document: the rule of a heading's anchor
+everywhere, GitHub included, which keeps the row working in somebody else's reader too.
+A block really called "Report 1" keeps `#report-1` for itself — the plain name is looked
+for first, the namesake's number only after it. The same holds for two nodes of one text
+inside one block.
+
+**A sheet's name follows its text.** It is not written in the file anywhere: a sheet has
+no heading of its own, so the name is the first line of the body and changes with it.
+Give the sheet a heading of its own (the caption's menu) and the name stops being a
+derivative — it is then the person's, and the body may say whatever it likes.
+
 **The words of an end are the person's.** They are written once and are not kept in
 step with the object afterwards: that is what a markdown link's text is for, and a row
 may deliberately read "the budget" while pointing at a block named "Finance". A rename
