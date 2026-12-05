@@ -603,7 +603,10 @@ export class View {
 		let p = this.paths.get(uid)
 		if (!p) {
 			p = document.createElementNS(SVG_NS, 'path')
-			p.setAttribute('class', 'mm-edge')
+			// A line can be born already selected — a link is laid and picked in one
+			// move — and then the class is put on here rather than by `selectEdge`: it
+			// ran before there was an element to put it on.
+			p.setAttribute('class', uid === this.selectedEdgeId ? 'mm-edge sel' : 'mm-edge')
 			this.edgeLayer.appendChild(p)
 			this.paths.set(uid, p)
 		}
@@ -618,7 +621,7 @@ export class View {
 		const h = this.heads.get(uid)
 		if (arrow && !h) {
 			const el = document.createElementNS(SVG_NS, 'path')
-			el.setAttribute('class', 'mm-head')
+			el.setAttribute('class', uid === this.selectedEdgeId ? 'mm-head sel' : 'mm-head')
 			this.edgeLayer.appendChild(el)
 			this.heads.set(uid, el)
 		} else if (!arrow && h) {
@@ -1812,9 +1815,18 @@ export class View {
 	// ───────────────────────── interaction ──────────────────────────────────
 
 	selectEdge(id: string | null) {
-		if (this.selectedEdgeId) this.paths.get(this.selectedEdgeId)?.classList.remove('sel')
+		if (this.selectedEdgeId) {
+			this.paths.get(this.selectedEdgeId)?.classList.remove('sel')
+			// The head is an element of its own, so it has to be told as well. A line
+			// whose body went to the accent while its tip stayed grey reads as two
+			// things that happen to touch, and the tip is the end one looks at.
+			this.heads.get(this.selectedEdgeId)?.classList.remove('sel')
+		}
 		this.selectedEdgeId = id
-		if (id) this.paths.get(id)?.classList.add('sel')
+		if (id) {
+			this.paths.get(id)?.classList.add('sel')
+			this.heads.get(id)?.classList.add('sel')
+		}
 		// The previous edge's handles are removed at once, and the next frame will set
 		// the new ones: their places come from the geometry, computed exactly there.
 		else this.syncBends([], [])

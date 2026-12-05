@@ -286,6 +286,13 @@ body {
 	stroke: none;
 }
 
+/* The head of the selected line takes the same accent as its body: the tip is
+   where the eye lands, and leaving it grey would say the arrow is not the thing
+   that was selected. */
+.mm-head.sel {
+	fill: var(--accent);
+}
+
 /* A wide transparent copy of an edge: the browser catches the hit, and there is no
    need to compute the distance to a curve by hand. */
 .mm-edge-hit {
