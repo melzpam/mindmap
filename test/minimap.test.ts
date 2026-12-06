@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { camFor, fit, fitsScreen, outOfSight, rectPath, toBox, viewRect } from '../src/minimap.ts'
+import { camFor, fit, fitsScreen, keepSeen, outOfSight, rectPath, toBox, viewRect } from '../src/minimap.ts'
 import type { Camera, Rect } from '../src/types.ts'
 
 const BOX = { w: 180, h: 120 }
@@ -106,4 +106,43 @@ test('the way back follows the camera', () => {
 	// A sheet wider than the screen is in sight even with the screen inside it:
 	// the question is an overlap, not whether the node fits.
 	assert.equal(outOfSight([r(-5000, -5000, 10000, 10000)], viewRect(cam(-2000, 0, 1), HOST)), false)
+})
+
+test('the canvas narrows and what is seen stays seen', () => {
+	const from = { w: 1200, h: 800 }
+	// The editor's window takes 420 of the width.
+	const to = { w: 780, h: 800 }
+	const was = cam(0, 0, 1)
+	const now = keepSeen(was, from, to)
+	// The same strip of the world is on the screen: narrower canvas, smaller scale.
+	assert.equal(Math.round((to.w / now.z) * 1000) / 1000, Math.round((from.w / was.z) * 1000) / 1000)
+	// And the middle of the view is the same point of the world.
+	const mid = (c: Camera, s: { w: number; h: number }) => ({ x: (s.w / 2 - c.x) / c.z, y: (s.h / 2 - c.y) / c.z })
+	assert.deepEqual(mid(now, to), mid(was, from))
+})
+
+test('the window closed returns the camera where the opening found it', () => {
+	const wide = { w: 1200, h: 800 }
+	const narrow = { w: 780, h: 800 }
+	const was = cam(-340, 120, 0.7)
+	const back = keepSeen(keepSeen(was, wide, narrow), narrow, wide)
+	for (const k of ['x', 'y', 'z'] as const) {
+		assert.ok(Math.abs(back[k] - was[k]) < 1e-9, `${k}: ${back[k]} instead of ${was[k]}`)
+	}
+})
+
+test('a canvas with no width leaves the camera alone', () => {
+	const was = cam(-340, 120, 0.7)
+	// The editor on a phone covers the canvas whole — there is nothing to keep in
+	// sight, and the ratio would be a division by zero.
+	assert.deepEqual(keepSeen(was, { w: 375, h: 812 }, { w: 0, h: 812 }), was)
+	assert.deepEqual(keepSeen(was, { w: 0, h: 812 }, { w: 375, h: 812 }), was)
+})
+
+test('the scale keeps to its limits when the canvas is squeezed', () => {
+	// A hundredfold squeeze would take the scale below the floor of 0.08; there it
+	// stops, and the middle of the view is still the middle.
+	const now = keepSeen(cam(0, 0, 1), { w: 1200, h: 800 }, { w: 12, h: 800 })
+	assert.equal(now.z, 0.08)
+	assert.equal((12 / 2 - now.x) / now.z, 1200 / 2)
 })

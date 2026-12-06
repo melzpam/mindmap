@@ -5973,7 +5973,7 @@ cmds.add(
 	{ id: 'undo', title: 'Undo', keys: '⌘Z', run: () => undo() },
 	{ id: 'redo', title: 'Redo', keys: '⌘⇧Z', run: () => redo() },
 	{ id: 'view', title: 'View', fold: true, run: viewMenu },
-	{ id: 'md', title: '.md code', keys: '⌘\\', alt: 'markdown source', run: () => setPane(!paneOpen) },
+	{ id: 'md', title: '.md code', keys: '⌘\\', alt: 'markdown source', on: () => paneOpen, run: () => setPane(!paneOpen) },
 	{
 		id: 'cmdk',
 		title: 'Commands',
@@ -6263,7 +6263,7 @@ cmds.add(
 )
 
 /** The order of the panel's buttons; "|" is a group separator. */
-const BAR = ['lib', '~crumb', '|', 'file', '|', 'undo', 'redo', '|', 'view', '|', 'md', 'cmdk']
+const BAR = ['lib', '~crumb', '|', 'file', '|', 'undo', 'redo', '|', 'view', '|', 'cmdk']
 
 /**
  * The lower panel: what the hand reaches for dozens of times an hour.
@@ -6324,6 +6324,28 @@ bar.innerHTML = `${barHtml(BAR)}<span class="sep"></span><span class="stat" id="
 host.appendChild(bar)
 syncCrumb()
 
+/*
+ * The source editor's button stands apart from the panel, at the right end of the
+ * screen: that is the edge the editor comes out from, and the button is the handle
+ * of the window rather than one more item in a row of commands. It keeps to the
+ * canvas's right edge rather than the window's, so an open editor stands beside
+ * the button instead of over it. Moved to the other side, the editor leaves the
+ * button where it is — by then the hand knows the corner, and a button that
+ * travels is a button to look for.
+ *
+ * The upper panel must not run under it. The panel's width is cut by `--mdw` —
+ * the button's own width, measured rather than guessed: ".md code" is as wide as
+ * the font makes it, and a number written here would be right for one skin only.
+ */
+const barMd = document.createElement('div')
+barMd.className = 'bar md'
+barMd.innerHTML = barHtml(['md'])
+host.appendChild(barMd)
+
+const syncMdWidth = () => host.style.setProperty('--mdw', `${Math.ceil(barMd.getBoundingClientRect().width)}px`)
+syncMdWidth()
+addEventListener('resize', syncMdWidth)
+
 bar.addEventListener('click', (e) => {
 	const a = (e.target as HTMLElement).closest('[data-a]') as HTMLElement | null
 	if (a?.dataset.a === 'crumb-menu') crumbMenu()
@@ -6371,7 +6393,6 @@ function syncBar() {
 		el.classList.toggle('on', c?.on?.() === true)
 	}
 }
-syncBar()
 
 /*
  * The rail calls commands by name, and those names lie in two files. A typo must
@@ -6392,7 +6413,7 @@ for (const s of [
 }
 paintRail(true)
 
-for (const el of [bar, barLow]) {
+for (const el of [bar, barLow, barMd]) {
 	el.addEventListener('click', (e) => {
 		const id = (e.target as HTMLElement).closest('button')?.dataset.cmd
 		if (!id) return
@@ -6533,14 +6554,83 @@ let paneWidth = 420
 let paneOpen = false
 let applyTimer = 0
 
+/**
+ * The editor's width. On a phone it takes the whole screen: a strip a third of
+ * the width is useless both for the text and for the canvas that is left.
+ */
+const paneW = () => Math.min(paneWidth, window.innerWidth)
+
+/*
+ * The window has a width of its own at all times, open or not: closed, it stands
+ * beyond the edge of the screen by exactly this much, and from there it comes
+ * out. `--pane`, the other one, is what the canvas and the panels subtract, and
+ * it is zero while the window is away — nothing of the canvas is taken by a
+ * window that is not there.
+ *
+ * Away, the window is also out of the keyboard's reach: without `inert` the Tab
+ * walks into a field standing off the screen.
+ */
+host.style.setProperty('--panew', `${paneW()}px`)
+pane.toggleAttribute('inert', true)
+
 function setPane(open: boolean) {
 	paneOpen = open
-	// On a phone the editor takes the whole screen: a strip a third of the width is
-	// useless both for the text and for the canvas that is left.
-	host.style.setProperty('--pane', open ? `${Math.min(paneWidth, window.innerWidth)}px` : '0px')
+	host.style.setProperty('--panew', `${paneW()}px`)
+	// The canvas gives the window its place by gliding rather than by jumping, and
+	// only while the window is on its way — hence a class rather than a rule of its
+	// own: the width of the canvas is also changed by the library, whose panel
+	// appears at once, and a canvas gliding after it would trail behind.
+	host.classList.add('pane-glide')
+	host.style.setProperty('--pane', open ? `${paneW()}px` : '0px')
 	pane.classList.toggle('on', open)
+	pane.toggleAttribute('inert', !open)
+	// The camera goes with the canvas, frame by frame; the glide is over when the
+	// width stands still, and the class comes off there.
+	followCanvas()
+	// The button at the right edge is the handle of this window: it is lit while the
+	// window is out. The panel refreshes itself after a press of its own, and this
+	// one is pressed by ⌘\ and by the editor's own cross as well.
+	syncBar()
 	if (open) syncTextFromDoc(true)
 	revealInText()
+}
+
+/*
+ * The canvas changes width — the editor's window comes out, goes away, or is
+ * dragged wider — and what is drawn on it must stay drawn: `keepSeen` recounts
+ * the camera, and this loop calls it on every frame of the change rather than
+ * once at its end. So the diagram shrinks together with the canvas instead of
+ * jumping when the window has arrived.
+ *
+ * The loop stops once the width has stood still for a few frames: a glide cut
+ * short by a second press ends by itself, and where there is no glide at all —
+ * the editor on a phone, which leaves the canvas no width to lose — it ends at
+ * once, having done nothing.
+ */
+let follow = 0
+function followCanvas() {
+	cancelAnimationFrame(follow)
+	const size = () => {
+		const r = canvas.getBoundingClientRect()
+		return { w: r.width, h: r.height }
+	}
+	let from = size()
+	let still = 0
+	const step = () => {
+		const to = size()
+		if (to.w === from.w && to.h === from.h) {
+			if (++still > 3) {
+				host.classList.remove('pane-glide')
+				return
+			}
+		} else {
+			view.refit(from, to)
+			from = to
+			still = 0
+		}
+		follow = requestAnimationFrame(step)
+	}
+	follow = requestAnimationFrame(step)
 }
 
 /**
@@ -6722,7 +6812,11 @@ grip.addEventListener('pointerdown', (e) => {
 				? ev.clientX - pane.getBoundingClientRect().left
 				: window.innerWidth - ev.clientX
 		paneWidth = Math.max(260, Math.min(900, raw))
+		host.style.setProperty('--panew', `${paneWidth}px`)
 		host.style.setProperty('--pane', `${paneWidth}px`)
+		// The canvas has just been given a different width, as on opening — and what
+		// is on it stays on it the same way.
+		followCanvas()
 	}
 	const up = (ev: PointerEvent) => {
 		try {
@@ -6758,6 +6852,11 @@ view.setDoc(doc)
 // There we open on the first — the rest are two movements of a finger away.
 view.zoomToFit(window.innerWidth <= 760 ? 20 : 64, window.innerWidth <= 760 ? drawnBlocks()[0]?.bounds : null)
 updateStats()
+// The pressed states are painted here rather than where `syncBar` is written: a
+// toggle answers out of its own state, and the editor's lives further down the
+// file than the panels do. Called there, the editor's button read `paneOpen`
+// before the line that creates it and the whole startup fell with it.
+syncBar()
 // The readout of the scale would otherwise show the "100%" of the markup until the
 // first move of the camera, while the fit has already set another scale.
 syncZoom()

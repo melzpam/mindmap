@@ -71,6 +71,30 @@ export function outOfSight(rects: Rect[], view: Rect): boolean {
 }
 
 /**
+ * The camera after the canvas has been given a different width — what is on the
+ * screen stays on it.
+ *
+ * The editor's window comes out from the side and takes a piece of the canvas
+ * with it. Left alone, the camera keeps its scale and that piece goes under the
+ * window: the document is cut off in the middle rather than drawn smaller. So the
+ * scale follows the width — the same strip of the world stays visible — and the
+ * middle of the view stays the middle. The step is reversible: closing the window
+ * brings the camera back to where the opening found it.
+ *
+ * A canvas with no width answers with the camera as it was: on a phone the editor
+ * covers the canvas whole, there is nothing left to keep in sight, and the ratio
+ * would be a division by zero.
+ */
+export function keepSeen(cam: Camera, from: Size, to: Size): Camera {
+	if (from.w <= 0 || to.w <= 0) return cam
+	const z = Math.min(4, Math.max(0.08, (cam.z * to.w) / from.w))
+	// The point of the world the canvas has in its middle, before and after.
+	const cx = (from.w / 2 - cam.x) / cam.z
+	const cy = (from.h / 2 - cam.y) / cam.z
+	return { x: to.w / 2 - cx * z, y: to.h / 2 - cy * z, z }
+}
+
+/**
  * Does the content fit on screen whole — this is how the "auto" mode decides
  * whether to show the minimap. The 10% slack keeps the viewport from blinking
  * when the zoom walks around the boundary.

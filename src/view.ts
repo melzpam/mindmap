@@ -1,6 +1,6 @@
 import { docName, escapeHtml, renderBlocks, renderInline, stripLink } from './inline.ts'
 import { findAnchor, resolveLinks, STICKY_W } from './md.ts'
-import { camFor, fit, fitsScreen, outOfSight, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
+import { camFor, fit, fitsScreen, keepSeen, outOfSight, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
 import { branchColor, branchWidth, classicWidth, stickySwatch, swatchOf, type Skin } from './palette.ts'
 import {
@@ -1357,6 +1357,20 @@ export class View {
 		const blocks = this.doc?.blocks ?? []
 		const rects = blocks.filter((b) => b.kind !== 'links').flatMap((b) => this.miniRects(b))
 		return outOfSight(rects, viewRect(this.cam, { w: r.width, h: r.height }))
+	}
+
+	/**
+	 * The canvas has been given a different width — keep what is seen seen. Called
+	 * while the editor's window comes out and takes its piece of the canvas, frame
+	 * by frame of that glide: the arithmetic is in `keepSeen`, here is only the
+	 * camera it answers with.
+	 */
+	refit(from: Size, to: Size) {
+		const c = keepSeen(this.cam, from, to)
+		if (c.x === this.cam.x && c.y === this.cam.y && c.z === this.cam.z) return
+		this.cam = c
+		this.camDirty = true
+		this.schedule()
 	}
 
 	/** Fit the content — all of it, or one given rectangle. */

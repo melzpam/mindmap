@@ -106,6 +106,14 @@ body {
 	/* A panel's height: 24 of a button, 6 and 6 of the padding, 1 and 1 of the
 	   border. The minimap stands above the lower panel and must know by how much. */
 	--barh: 38px;
+	/* The width of the editor's button at the right end of the screen — measured by
+	   the application itself (`syncMdWidth`), because the label is as wide as the
+	   font makes it. The upper panel subtracts it so as never to run underneath. */
+	--mdw: 0px;
+}
+
+#app.pane-glide .mm-host {
+	transition: left 0.18s ease, right 0.18s ease;
 }
 
 /* The editor on the left: the library is still the leftmost column, the editor
@@ -123,6 +131,10 @@ body {
 	inset: 0;
 	right: var(--pane-r);
 	left: calc(var(--lib) + var(--pane-l));
+	/* The glide is in a class of its own (`pane-glide`, put on for as long as the
+	   editor's window travels) rather than here: the canvas's width is also changed
+	   by the library, whose panel appears at once, and a canvas gliding after it
+	   would trail behind for a fifth of a second. */
 	overflow: hidden;
 	background-image: radial-gradient(var(--dots) 1px, transparent 1px);
 	background-position: 0 0;
@@ -932,10 +944,21 @@ body {
 	top: calc(12px + env(safe-area-inset-top, 0px));
 	left: calc(12px + var(--lib) + var(--pane-l) + env(safe-area-inset-left, 0px));
 	/* There are more buttons than fit a tablet's screen, let alone a phone's. The
-	   panel butts into the edge and scrolls sideways. */
-	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
+	   panel butts into the edge and scrolls sideways — into the editor's button at
+	   the far end rather than into the edge itself, hence `--mdw` and the 8 of air
+	   between the two. */
+	max-width: calc(100vw - var(--lib) - var(--pane) - var(--mdw) - 32px);
 	overflow-x: auto;
 	scrollbar-width: none;
+}
+
+/* The editor's button: the same panel, of one button, at the right end of the
+   canvas — the end the editor itself comes out from. `--pane-r` keeps it beside
+   the open editor instead of under it. */
+.bar.md {
+	right: calc(12px + var(--pane-r) + env(safe-area-inset-right, 0px));
+	left: auto;
+	max-width: none;
 }
 
 /* The lower panel: the scale, the steps back, the hints. It stands in the corner
@@ -1945,15 +1968,22 @@ kbd {
 	/* Above the node's panel: on a phone the editor takes the whole screen, and a
 	   panel that surfaced over it would cover its own close button. */
 	z-index: 25;
-	display: none;
+	display: flex;
 	flex-direction: column;
-	width: var(--pane);
+	/* Its own width (`--panew`) rather than the one the canvas gives up (`--pane`,
+	   zero while the window is away): a window of no width has nowhere to come out
+	   from. Away, it stands just beyond the edge of the screen — the application
+	   also makes it `inert` there, so the Tab does not walk into a field nobody can
+	   see. */
+	width: var(--panew);
+	transform: translateX(100%);
 	background: var(--paper-2);
 	border-left: var(--stroke-default) solid var(--rule);
+	transition: transform 0.18s ease;
 }
 
 .mdpane.on {
-	display: flex;
+	transform: none;
 }
 
 /* On the left the editor stands beside the library, and everything that had a
@@ -1964,6 +1994,13 @@ kbd {
 	left: var(--lib);
 	border-right: var(--stroke-default) solid var(--rule);
 	border-left: none;
+	transform: translateX(-100%);
+}
+
+/* The identifier in the rule above outweighs `.mdpane.on`, so the window that has
+   arrived says so again here. */
+#app.pane-left .mdpane.on {
+	transform: none;
 }
 
 #app.pane-left .mdpane-grip {
@@ -2213,7 +2250,11 @@ kbd {
 		   panel does not know the canvas has narrowed: its row stays across the
 		   window's whole width, there is nothing to scroll inside, and the buttons
 		   beyond the canvas's edge go under the editor — neither pressed nor reached. */
-		max-width: calc(100vw - var(--lib) - var(--pane) - 16px);
+		max-width: calc(100vw - var(--lib) - var(--pane) - var(--mdw) - 24px);
+	}
+
+	.bar.md {
+		right: calc(8px + var(--pane-r) + env(safe-area-inset-right, 0px));
 	}
 
 	.bar .stat {
@@ -2252,7 +2293,7 @@ kbd {
 		max-width: none;
 	}
 
-	/* The editor takes the whole screen (the width is set by --pane), and there is
+	/* The editor takes the whole screen (the width is set by `--panew`), and there is
 	   nowhere further to drag it by the edge. */
 	.mdpane-grip {
 		display: none;
