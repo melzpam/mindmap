@@ -226,7 +226,10 @@ body {
 	color: var(--soft);
 	font: 500 13px/1.3 var(--font-sans);
 	white-space: nowrap;
-	cursor: pointer;
+	/* The hand that takes hold rather than the finger that presses: the heading is
+	   what a whole diagram is moved by, and the menu it opens on a click is the
+	   second of its two answers, not the first. */
+	cursor: grab;
 }
 
 @media (hover: hover) {

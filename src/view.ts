@@ -288,6 +288,13 @@ export class View {
 	onBlockMenu: ((i: number, el: HTMLElement) => void) | null = null
 	/** The note dot by a block's heading was pressed. */
 	onBlockNote: ((i: number, el: HTMLElement) => void) | null = null
+	/**
+	 * A press on a heading, before it is known whether it is a click or a drag. The
+	 * heading is the one part of the canvas that is the BLOCK rather than something
+	 * inside it, so the block is moved by it — what the press becomes is decided by
+	 * the application, here it is only passed on.
+	 */
+	onBlockPress: ((i: number, e: PointerEvent) => void) | null = null
 	private guideLayer: SVGGElement
 	private guidePaths: SVGPathElement[] = []
 	private guideLabels: SVGTextElement[] = []
@@ -342,7 +349,15 @@ export class View {
 		// edge labels' layer catches no clicks.
 		this.titleLayer = document.createElement('div')
 		this.titleLayer.className = 'mm-titles'
-		this.titleLayer.addEventListener('pointerdown', (e) => e.stopPropagation())
+		// The press does not go on to the canvas — there it would start a pan under the
+		// caption — but it does not end here either: the block is dragged by its heading.
+		this.titleLayer.addEventListener('pointerdown', (e) => {
+			e.stopPropagation()
+			const t = e.target as HTMLElement
+			if (t.tagName === 'INPUT' || t.classList.contains('mm-note-dot')) return
+			const el = t.closest('[data-block]') as HTMLElement | null
+			if (el) this.onBlockPress?.(Number(el.dataset.block), e)
+		})
 		this.titleLayer.addEventListener('click', (e) => {
 			const t = e.target as HTMLElement
 			// While a name is edited, the click belongs to the input, not to the menu.

@@ -145,6 +145,19 @@ above the block. A block with a place falls out of the column and the column clo
 over it, exactly as it does for a sheet — that is one rule, not two, and the blocks
 below will move up when the map leaves them.
 
+**And every other block is dragged by its heading.** A map has its root and a sheet is
+all body; a diagram, a table, a board, a sequence, a code block have no such part — a
+node of a diagram travels alone, a row of a table and a message of a sequence are not
+dragged anywhere at all, and a block that was created on top of another could not be
+taken off it. The heading is the one thing on the canvas that is the BLOCK rather than
+something inside it; it stood for the whole block already, as the end of a link and as
+the way into the block's menu. Now the block is dragged by it, into the same `at=` in
+the file, and the cursor over it is the open hand. A click still opens the menu: which
+of the two a press is, is decided by the few pixels of the drag threshold, and until
+they are passed the pointer is deliberately not captured — a capture makes the browser
+fire the click on the element that holds it, the canvas, and the menu would stop
+opening.
+
 The shape of that line is not a new one: `<!-- mm: kind=links -->` has stood above its
 block since links appeared. A sheet keeps writing its place inside its own marker, in
 the first line of the quote, among `w=`, `h=` and the colour — all of them are about

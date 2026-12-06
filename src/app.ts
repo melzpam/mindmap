@@ -1951,6 +1951,11 @@ type Drag =
 	 */
 	| { kind: 'block'; id: number; block: Block; gx: number; gy: number; near: Rect[] }
 	/**
+	 * A heading was pressed: a click opens the block's menu, a movement carries the
+	 * block away — which of the two it is, the hand decides.
+	 */
+	| { kind: 'maybeBlock'; id: number; block: Block; sx: number; sy: number }
+	/**
 	 * A sheet's size by a grip. The box at the gesture's start is remembered whole:
 	 * the still edge is counted from it, and counting it from the current one would
 	 * not do — the correction would pile up frame by frame, as with a drag's snapping.
@@ -2196,7 +2201,8 @@ function dropPendingDrag(): boolean {
 		drag.kind !== 'maybe' &&
 		drag.kind !== 'maybeLink' &&
 		drag.kind !== 'maybeMsg' &&
-		drag.kind !== 'maybeBend'
+		drag.kind !== 'maybeBend' &&
+		drag.kind !== 'maybeBlock'
 	)
 		return false
 	drag = null
@@ -2730,6 +2736,30 @@ canvas.addEventListener('pointermove', (e) => {
 		return
 	}
 
+	// The heading is held and the hand has moved: the block goes whole. From here on
+	// the gesture is a drag and nothing else, so the pointer is captured — until here
+	// the press was still a click waiting for the block's menu.
+	if (drag.kind === 'maybeBlock') {
+		if (!moved(e, drag)) return
+		const b = drag.block
+		history.push(doc, `block:${doc.blocks.indexOf(b)}`)
+		const w0 = view.screenToWorld(drag.sx, drag.sy)
+		capture(drag.id)
+		canvas.classList.add('dragging-node')
+		drag = {
+			kind: 'block',
+			id: drag.id,
+			block: b,
+			// By the point of the press rather than by the corner: otherwise the block
+			// would jump under the cursor on the very first frame.
+			gx: w0.x - b.bounds.x,
+			gy: w0.y - b.bounds.y,
+			near: drawnBlocks()
+				.filter((o) => o !== b)
+				.map((o) => ({ ...o.bounds })),
+		}
+	}
+
 	// The threshold: until the finger goes further than a few pixels, this is a click.
 	if (drag.kind === 'maybe') {
 		if (!moved(e, drag)) return
@@ -3035,7 +3065,7 @@ function endDrag(e: PointerEvent) {
 		clickEdit(d.node, e)
 		return
 	}
-	if (d.kind === 'maybeMsg' || d.kind === 'maybeBend') return
+	if (d.kind === 'maybeMsg' || d.kind === 'maybeBend' || d.kind === 'maybeBlock') return
 
 	if (d.kind === 'bend') {
 		view.setGuides([])
@@ -4371,6 +4401,22 @@ function askLink(n: Node) {
  * deletion — live by its heading. Before they hung in the node's panel only
  * because there was nowhere else: that panel is about a node, this is about a block.
  */
+/*
+ * A diagram is moved by its heading, and every kind of block by the same gesture.
+ * There is nothing else to take hold of: a node of a diagram travels alone, a row
+ * of a table or a message of a sequence is not dragged anywhere at all, and the
+ * place of a block was until now a thing only a map and a sheet had.
+ *
+ * The pointer is deliberately NOT captured here. A capture makes the browser fire
+ * the click on the element that holds it — the canvas — and the heading's own click
+ * is what opens the menu below. It is taken at the moment the press becomes a drag.
+ */
+view.onBlockPress = (i, e) => {
+	const b = doc.blocks[i]
+	if (!b || b.kind === 'links') return
+	drag = { kind: 'maybeBlock', id: e.pointerId, block: b, sx: e.clientX, sy: e.clientY }
+}
+
 view.onBlockMenu = (i, el) => {
 	const b = doc.blocks[i]
 	if (!b) return
