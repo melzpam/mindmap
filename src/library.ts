@@ -20,8 +20,12 @@ export interface LibraryHooks {
 	read(): string
 	/** Open another document on the canvas. */
 	open(md: string): void
-	/** The panel took (or gave back) this many pixels on the left. */
-	shift(dx: number): void
+	/**
+	 * The panel is on its way out (or away) and takes this many pixels of the canvas
+	 * on the left; a negative number gives them back. Said before the width itself
+	 * changes, so that the canvas can still be measured as it stands.
+	 */
+	resize(dx: number): void
 	/**
 	 * The panel is open or hidden — remember which way to open from now on. The
 	 * panel deliberately has no storage of its own: it can read and write only the
@@ -86,14 +90,16 @@ export class Library {
 			</div>`
 		host.appendChild(this.el)
 		this.list = this.el.querySelector('.liblist')!
+		// From the very first frame the panel stands beyond the left edge of the
+		// screen, and out of the keyboard's reach while it is there.
+		this.el.toggleAttribute('inert', true)
+		this.sync()
 
 		this.el.addEventListener('click', (e) => this.onClick(e))
 		this.el.addEventListener('dblclick', (e) => this.onDblClick(e))
 		// Rotating the phone changes the panel's width: on a narrow screen it takes the
 		// whole screen, and the "whole screen" after a rotation is a different one.
-		window.addEventListener('resize', () => {
-			if (this.open) this.toggle(true)
-		})
+		window.addEventListener('resize', () => this.sync())
 		this.refresh()
 	}
 
@@ -106,17 +112,37 @@ export class Library {
 		return this.open
 	}
 
-	toggle(on = !this.open) {
+	/**
+	 * Out with the panel, or away with it. `glide` is false for the one call that
+	 * puts the panel back at startup: there it is simply there from the first frame,
+	 * with no journey to make and no camera to recount — the fit at the end of the
+	 * startup already counts the room the panel has taken.
+	 */
+	toggle(on = !this.open, glide = true) {
 		const was = this.open ? this.width() : 0
 		const now = on ? this.width() : 0
 		this.open = on
+		// Before the width changes, while the canvas still stands as it was: the
+		// application measures it from there and follows it to the other end.
+		if (glide && now !== was) this.hooks.resize(now - was)
+		this.sync()
 		this.el.classList.toggle('on', on)
-		document.getElementById('app')!.style.setProperty('--lib', `${now}px`)
-		// The canvas shifted right by the panel's width — the camera goes to meet it,
-		// so the diagram stays in the same place on screen instead of jumping.
-		if (now !== was) this.hooks.shift(now - was)
+		this.el.toggleAttribute('inert', !on)
 		if (on) this.refresh()
 		this.hooks.remember(on)
+	}
+
+	/**
+	 * Two widths. The panel's own (`--libw`) it keeps whether it is out or away: away
+	 * it stands beyond the left edge by exactly this much, and from there it comes
+	 * out. The other (`--lib`) is what the canvas and the chrome around it give up,
+	 * and it is zero while the panel is away — nothing is taken by a panel that is
+	 * not there.
+	 */
+	private sync() {
+		const app = document.getElementById('app')!.style
+		app.setProperty('--libw', `${this.width()}px`)
+		app.setProperty('--lib', this.open ? `${this.width()}px` : '0px')
 	}
 
 	/**

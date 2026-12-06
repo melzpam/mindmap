@@ -5151,11 +5151,13 @@ function touch() {
 const library = new Library(host, store, {
 	read: () => serializeDoc(doc),
 	open: (md) => load(md),
-	shift: (dx) => view.panBy(-dx, 0),
+	resize: (dx) => glidePanel(dx),
 	remember: (open) => prefs.setOn('libOpen', open),
 	changed: () => syncCrumb(),
 })
-if (prefs.on('libOpen')) library.toggle(true)
+// Without the glide: at startup the panel is there from the first frame, and the
+// fit at the end of the startup already counts the room it has taken.
+if (prefs.on('libOpen')) library.toggle(true, false)
 
 /**
  * An open file changes from the outside too: it is edited by the editor a person
@@ -6587,28 +6589,12 @@ pane.toggleAttribute('inert', true)
 function setPane(open: boolean) {
 	paneOpen = open
 	host.style.setProperty('--panew', `${paneW()}px`)
-	// The canvas gives the window its place by gliding rather than by jumping, and
-	// only while the window is on its way — hence a class rather than a rule of its
-	// own: the width of the canvas is also changed by the library, whose panel
-	// appears at once, and a canvas gliding after it would trail behind.
-	host.classList.add('pane-glide')
+	// Before the width changes, while the canvas still stands as it was: that is
+	// where the journey is measured from.
+	glidePanel(open ? paneW() : -paneW())
 	host.style.setProperty('--pane', open ? `${paneW()}px` : '0px')
 	pane.classList.toggle('on', open)
 	pane.toggleAttribute('inert', !open)
-	/*
-	 * The camera goes with the canvas, frame by frame; the glide is over when the
-	 * width stands still, and the class comes off there.
-	 *
-	 * Not, though, when the window leaves the canvas nothing — on a phone it covers
-	 * the canvas whole. A width that goes to zero takes the camera with it and does
-	 * not give it back: the last frame on the way out and the first on the way back
-	 * are not the same width, and the scale returns off by their ratio. Measured on
-	 * 375 × 812: the scale 0.35 before the window, 0.88 after it had come and gone.
-	 * So there the camera is not touched at all — there is nothing to keep in sight
-	 * behind a window that covers everything.
-	 */
-	const wide = canvas.getBoundingClientRect().width
-	followCanvas(Math.min(wide, open ? wide - paneW() : wide + paneW()) >= 40)
 	// The button at the right edge is the handle of this window: it is lit while the
 	// window is out. The panel refreshes itself after a press of its own, and this
 	// one is pressed by ⌘\ and by the editor's own cross as well.
@@ -6617,17 +6603,44 @@ function setPane(open: boolean) {
 	revealInText()
 }
 
+/**
+ * A panel — the editor's window, the library — comes out and takes `dx` pixels of
+ * the canvas with it; going away it gives them back, and the number is negative.
+ * Called before the width itself changes: the canvas is measured as it stands,
+ * and the other end of the journey is that measurement less `dx`.
+ *
+ * The canvas gives up its place by gliding rather than by jumping, and only while
+ * a panel is on its way — hence a class, which carries the travelling panel as
+ * well, rather than a rule of its own: the width of the canvas also changes when
+ * the window is resized and when the phone is turned, and there a glide would be
+ * a lag.
+ *
+ * The camera goes with the canvas — except where one end of the journey leaves
+ * the canvas nothing, as a panel covering it whole does on a phone. A width that
+ * goes to zero takes the camera with it and does not give it back: the last frame
+ * on the way out and the first on the way back are not the same width, and the
+ * scale returns off by their ratio. Measured on 375 × 812: the scale 0.35
+ * before the window, 0.88 after it had come and gone. So there the camera is not
+ * touched at all — there is nothing to keep in sight behind a panel that covers
+ * everything.
+ */
+function glidePanel(dx: number) {
+	host.classList.add('pane-glide')
+	const wide = canvas.getBoundingClientRect().width
+	followCanvas(Math.min(wide, wide - dx) >= 40)
+}
+
 /*
- * The canvas changes width — the editor's window comes out, goes away, or is
- * dragged wider — and what is drawn on it must stay drawn: `keepSeen` recounts
- * the camera, and this loop calls it on every frame of the change rather than
- * once at its end. So the diagram shrinks together with the canvas instead of
- * jumping when the window has arrived.
+ * The canvas changes width — a panel comes out, goes away, or is dragged wider —
+ * and what is drawn on it must stay drawn: `keepSeen` recounts the camera, and
+ * this loop calls it on every frame of the change rather than once at its end. So
+ * the diagram shrinks together with the canvas instead of jumping when the panel
+ * has arrived.
  *
  * The loop stops once the width has stood still for a few frames — a glide cut
  * short by a second press ends by itself — and takes the `pane-glide` class off
- * there: the canvas glides for the window and for nothing else. Watching the
- * width is therefore its duty even when the camera is not to be touched
+ * there: the canvas glides for a panel's journey and for nothing else. Watching
+ * the width is therefore its duty even when the camera is not to be touched
  * (`refit`), which is why the two are not one thing.
  */
 let follow = 0

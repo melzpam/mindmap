@@ -131,10 +131,10 @@ body {
 	inset: 0;
 	right: var(--pane-r);
 	left: calc(var(--lib) + var(--pane-l));
-	/* The glide is in a class of its own (`pane-glide`, put on for as long as the
-	   editor's window travels) rather than here: the canvas's width is also changed
-	   by the library, whose panel appears at once, and a canvas gliding after it
-	   would trail behind for a fifth of a second. */
+	/* The glide is in a class of its own (`pane-glide`, put on for as long as a
+	   panel travels) rather than here: the width of the canvas also changes when the
+	   window is resized and when the phone is turned, and a canvas still chasing the
+	   screen a fifth of a second afterwards is not a glide but a lag. */
 	overflow: hidden;
 	background-image: radial-gradient(var(--dots) 1px, transparent 1px);
 	background-position: 0 0;
@@ -1542,16 +1542,29 @@ kbd {
 	bottom: 0;
 	left: 0;
 	z-index: 25;
-	display: none;
+	display: flex;
 	flex-direction: column;
-	width: var(--lib);
+	/* Its own width (`--libw`) rather than the one the canvas gives up (`--lib`,
+	   zero while the panel is away): a panel of no width has nowhere to come out
+	   from. Away, it stands just beyond the left edge of the screen — the panel is
+	   made `inert` there as well, so the Tab does not walk into a row nobody sees. */
+	width: var(--libw);
+	transform: translateX(-100%);
 	padding-bottom: env(safe-area-inset-bottom, 0px);
 	background: var(--paper-2);
 	border-right: var(--stroke-default) solid var(--rule);
 }
 
+/* The panel travels when someone opens or closes it, and at no other time. Unlike
+   the editor's window it may be out from the very first frame — the library
+   remembers having been open — and a transition belonging to the panel itself
+   would walk it in across the screen on every load. */
+#app.pane-glide .libpane {
+	transition: transform 0.18s ease;
+}
+
 .libpane.on {
-	display: flex;
+	transform: none;
 }
 
 .libpane-head {
@@ -2001,6 +2014,13 @@ kbd {
    arrived says so again here. */
 #app.pane-left .mdpane.on {
 	transform: none;
+}
+
+/* On the left the window stands against the library, by `left`, so it travels
+   whenever the library does. Without this it would jump the panel's width at once
+   and then wait there for the canvas. */
+#app.pane-glide .mdpane {
+	transition: transform 0.18s ease, left 0.18s ease;
 }
 
 #app.pane-left .mdpane-grip {

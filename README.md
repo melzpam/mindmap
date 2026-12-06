@@ -382,6 +382,18 @@ are created, renamed, moved, duplicated and deleted. All of it lies in the brows
 reload loses nothing — that is especially important on a phone, where there are no file
 dialogues at all.
 
+**The panel comes out and takes room of its own**, the same way the editor's window does: it glides
+out from the left edge, the canvas glides with it, and the camera is recounted for the new width, so
+the same strip of the world stays on the screen, drawn smaller, instead of its left part going under
+the panel. Measured on 1200 × 800: the canvas 1200 → 960, the scale 0.16123 → 0.12898 — exactly
+960/1200 — and the visible world 7442.86 wide before the panel, with it out, and again after it had
+gone, the camera returning to the very numbers the opening found. With the editor's window on the
+left the two stand in a column and travel as one: on every frame of the glide the panel's right edge
+is the window's left one, and the window's right edge is the canvas's. On a phone the panel covers
+the canvas whole and there the camera is left alone — nothing is kept in sight behind it. Remembered
+open, the panel is simply there from the first frame: a journey on every load would be a journey to
+sit through, and the fit at the end of the startup already counts the room the panel has taken.
+
 A project's row has a menu of its own under the same three dots: rename it, walk it up
 or down the list, delete it. Deleting takes away the grouping and not the work — the
 documents come back to the common list.
