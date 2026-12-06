@@ -1415,7 +1415,25 @@ A return to the automatic layout (the "Auto" in the menu of a diagram, a change 
 flow) removes both the positions and the routes: they are set out around a diagram that will not be
 there after the recount.
 
-**The markdown editor** (<kbd>⌘</kbd>+<kbd>\</kbd> or "Code .md")
+**The markdown editor** (<kbd>⌘</kbd>+<kbd>\</kbd> or ".md code")
+
+**The button for it is at the right end of the screen**, apart from the upper panel: that is the edge
+the window comes out from, and the button is the handle of the window rather than one more item in a row
+of commands. It keeps to the canvas's right edge, so an open window stands beside the button instead of
+over it, and the button is lit while the window is out. The upper panel subtracts the button's own width
+— measured by the application rather than written down, a label being as wide as the font makes it — and
+so never runs underneath. Moved to the other side, the window leaves the button where it is: by then the
+hand knows the corner, and a button that travels is a button to look for.
+
+**The window takes room of its own rather than lying over the canvas.** It glides out, the canvas glides
+with it, and the camera is recounted for the new width: the same strip of the world stays on the screen,
+drawn smaller, instead of its right half going under the window. The recount goes on every frame of the
+glide, so the diagram shrinks together with the canvas; and it is reversible — closing the window brings
+the camera back to where the opening found it. Measured on 1200 × 800: the canvas 1200 → 780, the scale
+0.161 → 0.105, which is exactly 780/1200, and the visible world 7442.86 wide before, with the window out,
+and again after it had gone. Dragging the window by its edge does the same thing, frame by frame. On a
+phone the window covers the canvas whole: there is nothing left to keep in sight, and the camera is left
+alone.
 
 The link is two-way. A loop does not arise thanks to two rules: the text out of the document is not
 overwritten while the field is in focus, and the parsing is deferred by 220 ms — it goes not at every
@@ -1441,6 +1459,29 @@ The focus stays on the canvas, deliberately: moving it into the field would mean
 no selection of its own, which is why the row is marked by a strip; the selection is set all the same,
 so that clicking into the text afterwards continues from the line one was standing on. While one types
 in the field the strip is taken off — the lines are moving under it — and comes back on leaving.
+
+**And the press follows the caret.** A caret put into the text picks out on the canvas what its row
+belongs to — a click, an arrow, a drag over several rows, which picks out every node of them. The focus
+stays in the field, as deliberately as it stays on the canvas the other way round, and that is what
+keeps the two from chasing each other: the strip does nothing while the field has the focus, so the
+caret is never moved by the selection it has just made itself. A row the document has no node on — an
+empty line, a line of a fence — leaves the canvas as it is rather than emptying the selection: the caret
+walks over such rows on its way, and a selection blinking on and off under the arrow keys helps nobody.
+A row several nodes answer for — the heading of a table, of a Gantt — picks out all of them, because
+standing on that row is standing on the block. A node that is off the screen is brought in by as little
+as it takes, exactly as the strip brings a row of the text into view only when it is out of it.
+
+The map of the rows costs a parse of the whole text, and while the text is being typed it is a new text
+on every letter. A caret that has only moved finds the map ready and is answered at once; after a letter
+the answer waits for the typing to stop — the same 220 ms the canvas itself waits.
+
+**The typing on the canvas is shown before it is committed.** A node under the cursor is not in the
+document yet — the letters live in the element being edited until the edit ends — and the window used to
+go on showing the text as it was until <kbd>Enter</kbd>. Now the document is written out WITH the edit in
+place: the node's own text is swapped for the one on the screen, the serializer does what it always
+does, and the swap is undone. The document itself does not change, and nothing patches a line by hand,
+so the window shows exactly what the commit will write — the markers and the indentation included. An
+<kbd>Escape</kbd> puts the document's own text back.
 
 **The side** is the person's. "Source: on the left / on the right" in the "View" menu, the `⇄` in the
 editor's own head, and it is remembered. The styles keep two numbers instead of one, `--pane-l` and

@@ -1808,15 +1808,21 @@ function editedText(el: HTMLElement): string {
 	return out
 }
 
+/**
+ * In plaintext-only a break comes as an ordinary \n, but the trailing empty lines
+ * have to be cut: otherwise the node silently grows with every edit. The same
+ * tidying serves the window beside the canvas, which shows the text being typed
+ * exactly as the commit will write it.
+ */
+const tidyEdit = (t: string) => t.replace(/\r/g, '').replace(/\n+$/, '').trim()
+
 function endEdit(commit: boolean) {
 	if (!editing) return
 	const { node, edge, el, lib } = editing
 	editing = null
 	el.removeAttribute('contenteditable')
 	el.classList.remove('editing')
-	// In plaintext-only a break comes as an ordinary \n, but the trailing empty
-	// lines have to be cut: otherwise the node silently grows with every edit.
-	const tidy = (t: string) => t.replace(/\r/g, '').replace(/\n+$/, '').trim()
+	const tidy = tidyEdit
 	const text = tidy(editedText(el))
 
 	let changed = false
@@ -1884,11 +1890,14 @@ function endEdit(commit: boolean) {
 	 * there, while in localStorage a second and a half later it is still the old one,
 	 * and a reload lost it. The markdown panel meanwhile showed something other than
 	 * what was on the canvas.
+	 *
+	 * The showing goes on whether the typing was taken into the document or
+	 * abandoned, while the writing waits for a change: the window has been showing
+	 * the text as it was typed (`syncTextFromEdit`), and an Escape would leave it
+	 * standing on words that are in no document at all.
 	 */
-	if (changed) {
-		syncTextFromDoc()
-		touch()
-	}
+	syncTextFromDoc()
+	if (changed) touch()
 }
 
 // ───────────────────────────── the pointer ───────────────────────────────────
@@ -2327,7 +2336,9 @@ canvas.addEventListener('input', (e) => {
 	editFrame = requestAnimationFrame(() => {
 		editFrame = 0
 		// The edit may have ended while the frame waited: the recount after it is done.
-		if (editing) view.relayout(false)
+		if (!editing) return
+		view.relayout(false)
+		syncTextFromEdit()
 	})
 })
 
@@ -6657,6 +6668,39 @@ function syncTextFromDoc(force = false) {
 }
 
 /*
+ * The text being typed on the canvas, shown in the window before it is committed.
+ *
+ * A node under the cursor is not in the document yet: the letters live in the
+ * element being edited until the edit ends, and the window would go on showing
+ * the text as it was until Enter. So the document is written out WITH the edit in
+ * place — the node's own text is swapped for the one on the screen, `serializeDoc`
+ * does what it always does, and the swap is undone. The document itself does not
+ * change, and nothing here patches a line by hand: what the window shows is
+ * exactly what the commit will write, the markers and the indentation included.
+ */
+function syncTextFromEdit() {
+	if (!paneOpen || !editing) return
+	const { node, edge, el, lib } = editing
+	// A window sheet is edited in place, but the text belongs to another file: this
+	// document holds the link to it and not a line of what is being typed.
+	if (lib) return
+	const text = tidyEdit(editedText(el))
+	const was = node ? node.text : edge?.label
+	if (node) node.text = text
+	else if (edge) edge.label = text
+	const md = serializeDoc(doc)
+	if (node) node.text = was ?? ''
+	else if (edge) edge.label = was ?? ''
+	if (ta.value === md) return
+	// Writing into the field puts it back to the top, while the eye is standing
+	// where it was.
+	const top = ta.scrollTop
+	ta.value = md
+	ta.scrollTop = top
+	revealInText()
+}
+
+/*
  * The tie to the canvas the other way round: a press on an object takes the
  * source to its line.
  *
@@ -6758,6 +6802,63 @@ function placeMark() {
 }
 
 ta.addEventListener('scroll', placeMark)
+
+/*
+ * The tie the other way round: what the caret stands on in the text is picked out
+ * on the canvas.
+ *
+ * This is the pair of the strip above — there a press on the canvas takes the
+ * text to its line, here a caret in the text takes the canvas to its node. The
+ * focus stays in the field, deliberately: a click in the text is not a request to
+ * leave it. That is also what keeps the two from chasing each other —
+ * `revealInText` does nothing while the field has the focus, so the caret is
+ * never moved by the selection it has just made itself.
+ *
+ * A row the document has no node on — an empty line, a fence, a line of its own
+ * for a marker — leaves the canvas as it is rather than emptying the selection:
+ * the caret walks over such rows on its way, and a selection blinking on and off
+ * under the arrow keys helps nobody. A row several nodes answer for — the heading
+ * of a table, of a Gantt, of a sequence, where the cells have no line each —
+ * picks out all of them, because standing on that row is standing on the block.
+ */
+let pickTimer = 0
+function selectFromText(settled = false) {
+	if (!paneOpen || document.activeElement !== ta) return
+	// The map of the rows costs a parse of the whole text, and while the text is
+	// being typed it is a new text on every letter. A caret that has only moved
+	// finds the map ready and is answered at once; after a letter the answer waits
+	// for the typing to stop — the same wait the canvas itself keeps.
+	if (!settled && lineOfText !== ta.value) {
+		clearTimeout(pickTimer)
+		pickTimer = window.setTimeout(() => selectFromText(true), 220)
+		return
+	}
+	const rowAt = (at: number) => ta.value.slice(0, at).split('\n').length - 1
+	const from = rowAt(ta.selectionStart)
+	const to = rowAt(ta.selectionEnd)
+	const found: Node[] = []
+	for (const [uid, line] of srcLineMap()) {
+		if (line < from || line > to) continue
+		const n = index().node.get(uid)
+		if (n) found.push(n)
+	}
+	if (!found.length) return
+	if (found.length === selection.length && found.every((n, i) => n === selection[i])) return
+	selectMany(found)
+	// The canvas is not dragged about for a node that is on it already — only one
+	// past the edge is brought in, and by as little as it takes. The same `reveal`
+	// the search uses, and the same promise the strip keeps in the text: a row
+	// already in sight is left where it is.
+	const box = union(found.map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
+	if (box) view.reveal(box)
+}
+
+/*
+ * `selectionchange` is the one event that covers every way a caret moves: a
+ * click, an arrow, a drag over the words, ⌘A. It is sent for the whole document,
+ * so the first question is whose caret has moved.
+ */
+document.addEventListener('selectionchange', () => selectFromText())
 
 // While typing in the field the strip says nothing true: the lines move under it,
 // and the canvas's selection is being rebuilt by that very typing. On leaving the
