@@ -139,10 +139,16 @@ test('a canvas with no width leaves the camera alone', () => {
 	assert.deepEqual(keepSeen(was, { w: 0, h: 812 }, { w: 375, h: 812 }), was)
 })
 
-test('the scale keeps to its limits when the canvas is squeezed', () => {
-	// A hundredfold squeeze would take the scale below the floor of 0.08; there it
-	// stops, and the middle of the view is still the middle.
+test('a squeezed canvas takes the scale below the floor of the zoom', () => {
+	// A hundredfold squeeze takes the scale to 0.01 — below the 0.08 the wheel and
+	// the buttons stop at. Nobody chose this scale, it follows the canvas, and a
+	// scale stopped at the floor would not come back from it.
 	const now = keepSeen(cam(0, 0, 1), { w: 1200, h: 800 }, { w: 12, h: 800 })
-	assert.equal(now.z, 0.08)
+	assert.equal(now.z, 0.01)
 	assert.equal((12 / 2 - now.x) / now.z, 1200 / 2)
+	// And it does come back, to the scale and to the place it started from.
+	const back = keepSeen(now, { w: 12, h: 800 }, { w: 1200, h: 800 })
+	assert.equal(back.z, 1)
+	assert.equal(back.x, 0)
+	assert.equal(back.y, 0)
 })

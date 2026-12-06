@@ -6595,9 +6595,20 @@ function setPane(open: boolean) {
 	host.style.setProperty('--pane', open ? `${paneW()}px` : '0px')
 	pane.classList.toggle('on', open)
 	pane.toggleAttribute('inert', !open)
-	// The camera goes with the canvas, frame by frame; the glide is over when the
-	// width stands still, and the class comes off there.
-	followCanvas()
+	/*
+	 * The camera goes with the canvas, frame by frame; the glide is over when the
+	 * width stands still, and the class comes off there.
+	 *
+	 * Not, though, when the window leaves the canvas nothing — on a phone it covers
+	 * the canvas whole. A width that goes to zero takes the camera with it and does
+	 * not give it back: the last frame on the way out and the first on the way back
+	 * are not the same width, and the scale returns off by their ratio. Measured on
+	 * 375 × 812: the scale 0.35 before the window, 0.88 after it had come and gone.
+	 * So there the camera is not touched at all — there is nothing to keep in sight
+	 * behind a window that covers everything.
+	 */
+	const wide = canvas.getBoundingClientRect().width
+	followCanvas(Math.min(wide, open ? wide - paneW() : wide + paneW()) >= 40)
 	// The button at the right edge is the handle of this window: it is lit while the
 	// window is out. The panel refreshes itself after a press of its own, and this
 	// one is pressed by ⌘\ and by the editor's own cross as well.
@@ -6613,13 +6624,14 @@ function setPane(open: boolean) {
  * once at its end. So the diagram shrinks together with the canvas instead of
  * jumping when the window has arrived.
  *
- * The loop stops once the width has stood still for a few frames: a glide cut
- * short by a second press ends by itself, and where there is no glide at all —
- * the editor on a phone, which leaves the canvas no width to lose — it ends at
- * once, having done nothing.
+ * The loop stops once the width has stood still for a few frames — a glide cut
+ * short by a second press ends by itself — and takes the `pane-glide` class off
+ * there: the canvas glides for the window and for nothing else. Watching the
+ * width is therefore its duty even when the camera is not to be touched
+ * (`refit`), which is why the two are not one thing.
  */
 let follow = 0
-function followCanvas() {
+function followCanvas(refit = true) {
 	cancelAnimationFrame(follow)
 	const size = () => {
 		const r = canvas.getBoundingClientRect()
@@ -6635,7 +6647,7 @@ function followCanvas() {
 				return
 			}
 		} else {
-			view.refit(from, to)
+			if (refit) view.refit(from, to)
 			from = to
 			still = 0
 		}

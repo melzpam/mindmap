@@ -84,10 +84,16 @@ export function outOfSight(rects: Rect[], view: Rect): boolean {
  * A canvas with no width answers with the camera as it was: on a phone the editor
  * covers the canvas whole, there is nothing left to keep in sight, and the ratio
  * would be a division by zero.
+ *
+ * The scale is not held between the limits the wheel and the buttons keep to.
+ * Nobody chose it here — it follows the canvas, and a scale stopped at the floor
+ * would not come back from it: the way out would be shorter than the way in by
+ * however much the floor had eaten, and the window closed would leave the
+ * document at a size it never had.
  */
 export function keepSeen(cam: Camera, from: Size, to: Size): Camera {
 	if (from.w <= 0 || to.w <= 0) return cam
-	const z = Math.min(4, Math.max(0.08, (cam.z * to.w) / from.w))
+	const z = (cam.z * to.w) / from.w
 	// The point of the world the canvas has in its middle, before and after.
 	const cx = (from.w / 2 - cam.x) / cam.z
 	const cy = (from.h / 2 - cam.y) / cam.z
