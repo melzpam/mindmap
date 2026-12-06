@@ -515,8 +515,11 @@ the same as it used to.
 ## The way back
 
 The canvas has no edges, and a pan can carry the whole document off the screen: what is
-left is a grid, and nothing on it says which way the work went. Then a button appears in
-the middle of the lower edge — **Zoom to content**. A press on it is the press of
+left is a grid, and nothing on it says which way the work went. Then a button appears
+beside the lower panel, in the row with it — **Zoom to content**. That panel is where the
+camera is steered from already — the per cent, the scale, "fit everything" — and the way
+back belongs with them; on a phone, where the lower panel gives way to the hints about the
+gestures, it stands under the upper panel, on the right. A press on it is the press of
 <kbd>F</kbd>, and with something selected it goes to the selected, as "fit the selected"
 does. The question it is shown by holds no guesswork: not one of the nodes the screen
 draws overlaps the visible rectangle of the world — a folded branch does not count, the

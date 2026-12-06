@@ -6346,10 +6346,20 @@ bar.addEventListener('dblclick', (e) => {
 	renameCrumb()
 })
 
+/*
+ * The lower panel does not stand alone: the way back joins it from the right, and
+ * a row holds the two. Standing side by side is a thing of the layout rather than
+ * of arithmetic — the panel's width changes with the per cent inside it ("8%" and
+ * "100%" are not the same width), and a button placed by a number would drift.
+ */
+const lowRow = document.createElement('div')
+lowRow.className = 'lowrow'
+host.appendChild(lowRow)
+
 const barLow = document.createElement('div')
 barLow.className = 'bar low'
 barLow.innerHTML = barHtml(BAR_LOW)
-host.appendChild(barLow)
+lowRow.appendChild(barLow)
 
 /**
  * The pressed state of the toggles is visible to the eye: a button that switches
@@ -6426,14 +6436,14 @@ touchHint.addEventListener('click', () => {
  * off the screen: what is left is a grid, and nothing on it says which way the
  * work went. The button appears exactly then and does what `F` does — or, when
  * something is chosen, goes to the chosen: the same pair as in tldraw's "back to
- * content" and in FigJam's "recenter". It stands in the middle of the lower edge
- * of the canvas rather than of the window: the panels hold the corners, and the
- * middle is the empty place a lost person is looking at.
+ * content" and in FigJam's "recenter". Its place is beside the lower panel, in
+ * the row with it: the panel is where the camera is already steered from — the
+ * per cent, the scale, "fit everything" — and the way back belongs with them.
  */
 const back = document.createElement('button')
 back.className = 'back'
 back.innerHTML = `${BAR_ICON.fit}<span>Zoom to content</span>`
-host.appendChild(back)
+lowRow.appendChild(back)
 back.addEventListener('click', () => cmds.run(selection.length ? 'fitsel' : 'fit'))
 
 /** Shown and hidden by the view's own answer, never by a guess from here. */

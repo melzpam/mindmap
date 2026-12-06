@@ -915,8 +915,7 @@ body {
 .bar,
 .hint,
 .ctx,
-.rail,
-.back {
+.rail {
 	position: absolute;
 	z-index: 10;
 	background: var(--paper-2);
@@ -941,10 +940,26 @@ body {
 
 /* The lower panel: the scale, the steps back, the hints. It stands in the corner
    the minimap used to hold, and the minimap rose above it by exactly its height —
-   hence the height is a variable rather than a number in two places. */
+   hence the height is a variable rather than a number in two places. The place
+   itself belongs to the row it shares with the way back (`.lowrow`); inside the
+   row the panel may shrink and scroll, as it did against the window's edge. */
 .bar.low {
-	top: auto;
+	position: static;
+	min-width: 0;
+	max-width: none;
+}
+
+/* The corner of the canvas, not of the window: the library and the editor take
+   their sides, and the row counts both. */
+.lowrow {
+	position: absolute;
+	z-index: 10;
 	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+	left: calc(12px + var(--lib) + var(--pane-l) + env(safe-area-inset-left, 0px));
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
 }
 
 /* Inside a scrolling row nothing shrinks: a button squeezed to half stays a button
@@ -1456,24 +1471,18 @@ body {
 /* ── the way back ──────────────────────────────────────────────────────── */
 
 /* The canvas has no edges, so a pan can carry the whole document away, and what
-   is left is a grid. The button appears exactly then — in the middle of the
-   canvas's lower edge, because the corners are taken by the panels and the middle
-   is the empty place a lost person is looking at. Centred in the canvas rather
-   than in the window: `left` and `right` know about the library and the editor,
-   and `margin: auto` between them does the rest. */
+   is left is a grid. The button appears exactly then, beside the lower panel: it
+   looks like a panel and stands in the row with one, so the look is written out
+   here rather than taken from the panels' rule — the place is the row's. */
 .back {
 	display: none;
+	flex: 0 0 auto;
 	gap: 8px;
 	align-items: center;
-	left: calc(12px + var(--lib) + var(--pane-l) + env(safe-area-inset-left, 0px));
-	right: calc(12px + var(--pane-r) + env(safe-area-inset-right, 0px));
-	/* Above the lower panel, not over it: the panel is 36 px tall and stands 12 off
-	   the edge. */
-	bottom: calc(60px + env(safe-area-inset-bottom, 0px));
-	width: max-content;
-	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
-	margin: 0 auto;
 	padding: 8px 14px;
+	border: var(--stroke-default) solid var(--rule);
+	border-radius: var(--radius-lg);
+	background: var(--paper-2);
 	color: var(--ink);
 	font: inherit;
 	cursor: pointer;
@@ -2217,6 +2226,21 @@ kbd {
 	   the undo from the upper panel. */
 	.bar.low {
 		display: none;
+	}
+
+	/* So the way back has no panel to stand beside, and the lower edge is taken:
+	   it moves under the upper panel, to the right, where neither the rail nor the
+	   hints reach. Measured on 375×812: the hints held 637…804, and the row left at
+	   the bottom would have stood at 764…800 — inside them. The top is counted out
+	   rather than guessed: the upper panel's own 8, its height (`--barh` and the
+	   paddings of 6 on each side), and 8 of air. Measured, the panel held 8…59,
+	   and a row placed at 52 went under its last seven pixels. */
+	.lowrow {
+		top: calc(8px + 6px + var(--barh) + 6px + 8px + env(safe-area-inset-top, 0px));
+		right: calc(8px + var(--pane-r) + env(safe-area-inset-right, 0px));
+		bottom: auto;
+		left: auto;
+		max-width: calc(100vw - var(--lib) - var(--pane) - 16px);
 	}
 
 	/* Here the hint is stretched from edge to edge of the canvas, so the width is set
