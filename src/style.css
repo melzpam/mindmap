@@ -915,7 +915,8 @@ body {
 .bar,
 .hint,
 .ctx,
-.rail {
+.rail,
+.back {
 	position: absolute;
 	z-index: 10;
 	background: var(--paper-2);
@@ -1450,6 +1451,46 @@ body {
 .hint code {
 	font: 400 10px var(--font-mono);
 	color: var(--muted);
+}
+
+/* ── the way back ──────────────────────────────────────────────────────── */
+
+/* The canvas has no edges, so a pan can carry the whole document away, and what
+   is left is a grid. The button appears exactly then — in the middle of the
+   canvas's lower edge, because the corners are taken by the panels and the middle
+   is the empty place a lost person is looking at. Centred in the canvas rather
+   than in the window: `left` and `right` know about the library and the editor,
+   and `margin: auto` between them does the rest. */
+.back {
+	display: none;
+	gap: 8px;
+	align-items: center;
+	left: calc(12px + var(--lib) + var(--pane-l) + env(safe-area-inset-left, 0px));
+	right: calc(12px + var(--pane-r) + env(safe-area-inset-right, 0px));
+	/* Above the lower panel, not over it: the panel is 36 px tall and stands 12 off
+	   the edge. */
+	bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+	width: max-content;
+	max-width: calc(100vw - var(--lib) - var(--pane) - 24px);
+	margin: 0 auto;
+	padding: 8px 14px;
+	color: var(--ink);
+	font: inherit;
+	cursor: pointer;
+}
+
+.back.on {
+	display: flex;
+}
+
+.back svg {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
 }
 
 kbd {
@@ -2492,6 +2533,7 @@ kbd {
 #app.presenting .bar,
 #app.presenting .rail,
 #app.presenting .hint,
+#app.presenting .back,
 #app.presenting .ctx,
 #app.presenting .find,
 #app.presenting .mm-mini,

@@ -512,6 +512,23 @@ beyond that the separate nodes merge anyway, and the bounds of the diagrams are 
 instead. At a movement of the camera nothing but the frame is recomputed — a pan costs
 the same as it used to.
 
+## The way back
+
+The canvas has no edges, and a pan can carry the whole document off the screen: what is
+left is a grid, and nothing on it says which way the work went. Then a button appears in
+the middle of the lower edge — **Zoom to content**. A press on it is the press of
+<kbd>F</kbd>, and with something selected it goes to the selected, as "fit the selected"
+does. The question it is shown by holds no guesswork: not one of the nodes the screen
+draws overlaps the visible rectangle of the world — a folded branch does not count, the
+same way it does not count on the minimap. A document with nothing in it never shows the
+button: there is nowhere to go back to.
+
+The thing itself is tldraw's "back to content" and FigJam's "recenter". From tldraw comes
+the detail worth taking: the check goes over the nodes as they are and not over the ones
+the drawing decided to keep. Those two were confused there, a selected node is never
+thrown out of the drawing, and so for twenty months the button never appeared to anyone
+who had something selected — and nobody noticed.
+
 ## A picture out of a diagram
 
 Two buttons: **SVG** and **PNG**.

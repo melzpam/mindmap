@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { camFor, fit, fitsScreen, rectPath, toBox, viewRect } from '../src/minimap.ts'
+import { camFor, fit, fitsScreen, outOfSight, rectPath, toBox, viewRect } from '../src/minimap.ts'
 import type { Camera, Rect } from '../src/types.ts'
 
 const BOX = { w: 180, h: 120 }
@@ -83,4 +83,27 @@ test('the diagram in the window: a rectangle per node, none thinner than a pixel
 		assert.ok(Number(m[1]) >= 1, `width: ${m[1]}`)
 		assert.ok(Number(m[2]) >= 1, `height: ${m[2]}`)
 	}
+})
+
+test('the way back appears when not a node is on the screen', () => {
+	const view = r(0, 0, 1000, 800)
+	// An empty document has nowhere to go back to, so there is nothing to show.
+	assert.equal(outOfSight([], view), false)
+	assert.equal(outOfSight([r(100, 100, 50, 40)], view), false)
+	// Touching the edge by a single pixel is being on the screen.
+	assert.equal(outOfSight([r(-49, 100, 50, 40)], view), false)
+	assert.equal(outOfSight([r(-50, 100, 50, 40)], view), true)
+	assert.equal(outOfSight([r(2000, 100, 50, 40), r(0, -900, 50, 40)], view), true)
+	// One node left of all of them is enough for the screen not to be empty.
+	assert.equal(outOfSight([r(2000, 100, 50, 40), r(10, 10, 5, 5)], view), false)
+})
+
+test('the way back follows the camera', () => {
+	const node = r(0, 0, 200, 100)
+	assert.equal(outOfSight([node], viewRect(cam(0, 0, 1), HOST)), false)
+	// Panned off to the right by more than a screen: the node is behind the edge.
+	assert.equal(outOfSight([node], viewRect(cam(-2000, 0, 1), HOST)), true)
+	// A sheet wider than the screen is in sight even with the screen inside it:
+	// the question is an overlap, not whether the node fits.
+	assert.equal(outOfSight([r(-5000, -5000, 10000, 10000)], viewRect(cam(-2000, 0, 1), HOST)), false)
 })

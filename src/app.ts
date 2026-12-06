@@ -304,6 +304,7 @@ function mutate(fn: () => void, mergeKey?: string) {
 	view.relayout(true)
 	refreshCtx()
 	updateStats()
+	syncBack()
 	syncTextFromDoc()
 	touch()
 }
@@ -534,6 +535,7 @@ function applyDoc(next: Doc, opts: { fit?: boolean; animate?: boolean; keepUid?:
 	}
 	refreshCtx()
 	updateStats()
+	syncBack()
 	syncTextFromDoc()
 	touch()
 }
@@ -4657,6 +4659,7 @@ function place(cxPx: number, cyPx: number, clear: (DOMRect | null | undefined)[]
 view.onCamera = () => {
 	refreshCtx()
 	syncZoom()
+	syncBack()
 }
 
 // ───────────────────────────── the file ──────────────────────────────────────
@@ -6418,6 +6421,26 @@ touchHint.addEventListener('click', () => {
 	prefs.setOn('hint', false)
 })
 
+/*
+ * The way back. The canvas has no edges, and a pan can carry the whole document
+ * off the screen: what is left is a grid, and nothing on it says which way the
+ * work went. The button appears exactly then and does what `F` does — or, when
+ * something is chosen, goes to the chosen: the same pair as in tldraw's "back to
+ * content" and in FigJam's "recenter". It stands in the middle of the lower edge
+ * of the canvas rather than of the window: the panels hold the corners, and the
+ * middle is the empty place a lost person is looking at.
+ */
+const back = document.createElement('button')
+back.className = 'back'
+back.innerHTML = `${BAR_ICON.fit}<span>Zoom to content</span>`
+host.appendChild(back)
+back.addEventListener('click', () => cmds.run(selection.length ? 'fitsel' : 'fit'))
+
+/** Shown and hidden by the view's own answer, never by a guess from here. */
+function syncBack() {
+	back.classList.toggle('on', view.nothingInSight())
+}
+
 let flashTimer = 0
 
 function flash(text: string) {
@@ -6728,6 +6751,7 @@ updateStats()
 // The readout of the scale would otherwise show the "100%" of the markup until the
 // first move of the camera, while the fit has already set another scale.
 syncZoom()
+syncBack()
 window.addEventListener('resize', () => {
 	// The on-screen keyboard on a phone comes as the same resize. To fit the whole
 	// diagram by it means carrying the camera away from the text being edited at

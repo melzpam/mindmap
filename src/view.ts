@@ -1,6 +1,6 @@
 import { docName, escapeHtml, renderBlocks, renderInline, stripLink } from './inline.ts'
 import { findAnchor, resolveLinks, STICKY_W } from './md.ts'
-import { camFor, fit, fitsScreen, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
+import { camFor, fit, fitsScreen, outOfSight, rectPath, toBox, viewRect, type Fit } from './minimap.ts'
 import { union } from './rect.ts'
 import { branchColor, branchWidth, classicWidth, stickySwatch, swatchOf, type Skin } from './palette.ts'
 import {
@@ -1336,7 +1336,6 @@ export class View {
 		return union(this.allNodes().map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
 	}
 
-	/** Fit the content — all of it, or one given rectangle. */
 	/**
 	 * Return the camera to its place. Presentation mode needs this: it leads the
 	 * camera over the blocks, and on leaving a person must find it where they left it.
@@ -1347,6 +1346,20 @@ export class View {
 		this.schedule()
 	}
 
+	/**
+	 * Nothing of the document on the screen — the question `outOfSight` answers and
+	 * the way back is shown by. The nodes are taken as they are seen, the same ones
+	 * the minimap draws: a folded branch is not on the screen even when the place it
+	 * would have taken is.
+	 */
+	nothingInSight(): boolean {
+		const r = this.host.getBoundingClientRect()
+		const blocks = this.doc?.blocks ?? []
+		const rects = blocks.filter((b) => b.kind !== 'links').flatMap((b) => this.miniRects(b))
+		return outOfSight(rects, viewRect(this.cam, { w: r.width, h: r.height }))
+	}
+
+	/** Fit the content — all of it, or one given rectangle. */
 	zoomToFit(padding = 64, only?: Rect | null) {
 		const b = only ?? this.contentBounds()
 		if (!b || b.w <= 0 || b.h <= 0) return

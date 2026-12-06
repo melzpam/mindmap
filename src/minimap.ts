@@ -59,6 +59,18 @@ export function camFor(bx: number, by: number, t: Fit, host: Size, z: number): {
 }
 
 /**
+ * Is there nothing of the document on the screen? By this the way back is shown:
+ * the canvas has no edges, so a pan can leave every node behind, and then the
+ * screen is a grid that says nothing about which way they went. An empty document
+ * answers no — there is nowhere to go back to.
+ */
+export function outOfSight(rects: Rect[], view: Rect): boolean {
+	const seen = (r: Rect) =>
+		r.x < view.x + view.w && r.x + r.w > view.x && r.y < view.y + view.h && r.y + r.h > view.y
+	return rects.length > 0 && !rects.some(seen)
+}
+
+/**
  * Does the content fit on screen whole — this is how the "auto" mode decides
  * whether to show the minimap. The 10% slack keeps the viewport from blinking
  * when the zoom walks around the boundary.
