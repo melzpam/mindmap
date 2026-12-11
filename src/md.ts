@@ -109,15 +109,33 @@ const SOLO_MARK = /^\s*<!--\s*mm:\s*([^>]*?)\s*-->\s*$/
  */
 function markPairs(body: string): { key: string; val: string }[] {
 	const out: { key: string; val: string }[] = []
-	for (const pair of body.split(/\s+/)) {
-		const eq = pair.indexOf('=')
-		if (eq < 0) {
-			if (pair) warn(`<!-- mm: ${pair} --> — a property is written as key=value`)
+	for (const m of body.matchAll(PAIR)) {
+		if (m[5] !== undefined) {
+			warn(`<!-- mm: ${m[5]} --> — a property is written as key=value`)
 			continue
 		}
-		out.push({ key: pair.slice(0, eq), val: pair.slice(eq + 1) })
+		out.push({ key: m[1]!, val: m[2] ?? m[3] ?? m[4] ?? '' })
 	}
 	return out
+}
+
+/**
+ * `key=value`, `key="a value with spaces"`, or a lone word that is neither.
+ *
+ * Quotes are here because a marker's contents are split on spaces, and without
+ * them no key could ever carry a phrase — while a panel's margins are phrases.
+ * The opening block of a document already strips quotes from its values, so the
+ * shape is not a new one in the format either.
+ */
+const PAIR = /(\S+?)=(?:"([^"]*)"|'([^']*)'|(\S*))|(\S+)/g
+
+/** Back into a marker: a value with a space in it goes in quotes. */
+function markVal(v: string): string {
+	// A double quote inside the value would end it early on the next read, so it
+	// becomes a single one. Nothing else is touched: the marker lives inside an
+	// HTML comment, where every other sign is legal.
+	const safe = v.replace(/"/g, "'")
+	return /\s/.test(safe) || !safe ? `"${safe}"` : safe
 }
 
 /*
@@ -775,7 +793,9 @@ export function parseDoc(md: string): Doc {
 				} else if (key === 'w') {
 					if (/^\d+$/.test(val)) pend.width = +val
 					else warn(`<!-- mm: w=${val} --> — the width is written as a number of pixels`)
-				} else warn(`<!-- mm: ${key}=… --> — I do not know such a property of a block`)
+				} else if (key === 'rail') pend.rail = val
+				else if (key === 'aside') pend.aside = val
+				else warn(`<!-- mm: ${key}=… --> — I do not know such a property of a block`)
 			}
 			pendAt = i
 			pendProse = pending.length
@@ -990,6 +1010,8 @@ export function serializeBlock(b: Block, indent = '  '): string[] {
 		mark.push('kind=cards')
 		if (b.color) mark.push(`color=${b.color}`)
 		if (b.width) mark.push(`w=${b.width}`)
+		if (b.rail) mark.push(`rail=${markVal(b.rail)}`)
+		if (b.aside) mark.push(`aside=${markVal(b.aside)}`)
 	}
 	if (b.at) mark.push(`at=${Math.round(b.at.x)},${Math.round(b.at.y)}`)
 	if (!mark.length) return body

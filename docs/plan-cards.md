@@ -60,7 +60,7 @@ a sheet, a links block and a place are written already.
 ````md
 ## The access gateway
 
-<!-- mm: kind=cards color=mustard lane="Level 3" aside="The AI team — the gateway and the judge; security with legal and HR — the access policy" -->
+<!-- mm: kind=cards color=mustard rail="Level 3" aside="The AI team — the gateway and the judge; security with legal and HR — the access policy" -->
 
 the Company Brain connector: one door and one control point
 
@@ -132,7 +132,7 @@ and that is exactly why they should not be. A sheet put beside a group has to be
 there again every time the group grows a card; the alignment that carries the meaning is
 kept by the eye and lost on the first edit. So both are the group's own properties:
 
-- `lane="Level 3"` — printed in the left margin against the top of the frame, in the
+- `rail="Level 3"` — printed in the left margin against the top of the frame, in the
   small capitals the board's lane names already use. The name is deliberate: in
   `board.ts` a lane is a row with a name in the margin, and this is the same thing.
 - `aside="…"` — printed in the right margin against the top of the frame, with a rule in
@@ -182,7 +182,7 @@ because there are two of them in the row, not because one is twice the other. Ad
 | # | What | What it buys | Roughly |
 |---|---|---|---|
 | 1 | `kind=cards`: the parsing, the layout, the drawing of a card and a frame | the picture's four boxes stand on the canvas, with their cards, numbers and tints | the bulk of it |
-| 2 | quoted marker values, `lane=`, `aside=` | the margins, and every future key that wants a phrase | small |
+| 2 | quoted marker values, `rail=`, `aside=` | the margins, and every future key that wants a phrase | small |
 | 3 | `<-->` and the fanning of parallel links | the arrows between the boxes read right | small |
 | 4 | the title and the lead on the canvas | the picture has its own heading | small |
 

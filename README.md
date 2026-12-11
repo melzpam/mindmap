@@ -698,6 +698,28 @@ a dot, this stands inside the frame.
 **The heading is written bold only where there is a body** to tell it from. On a card of
 one line the asterisks would be emphasis nobody wrote.
 
+### The margins
+
+```markdown
+<!-- mm: kind=cards color=mustard rail="Level 3" aside="Answers for it: the AI team" -->
+```
+
+`rail=` is printed in the left margin against the top of the frame, `aside=` in the
+right one, with a rule in the panel's own tone down its left side. In `aside=` the word
+before the colon is the note's own label and stands apart, in capitals — one key gives
+the two-part note of the margin, and a second key for the label would be a key that
+exists only because the first one was not read to the end.
+
+Both are properties of the panel rather than two sheets placed beside it, and that is
+the point: a sheet would have to be moved again after every card added, and the
+alignment that carries the meaning would be kept by the eye and lost on the first edit.
+Both are in the panel's bounds, so the fit, the export and the minimap see them.
+
+**A marker's value may be a phrase.** Until now its contents were split on spaces, and
+no key could ever carry one — while a margin is a phrase. A value in quotes holds its
+spaces, exactly as in the opening block of a document, and a value with a space in it is
+written back in quotes.
+
 ## Stickies
 
 A sheet of coloured paper lying on the canvas. In the file it is a quote whose first line

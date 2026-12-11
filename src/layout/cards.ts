@@ -148,7 +148,15 @@ export function layoutCards(block: Block): Rect {
 	rail.forEach((line, i) => {
 		deco.push({ kind: 'text', x: -12, y: PAD + LINE_H + i * LINE_H, text: line, anchor: 'end', dim: true })
 	})
-	const aside = block.aside ? wrap(block.aside, ASIDE_W - 20) : []
+	// `aside="Answers for it: the head of the department"` — the word before the
+	// colon is the note's own label and stands apart, in capitals. One key gives
+	// the two-part note of the margin; a second key for the label would be a key
+	// that exists only because the first one was not read to the end.
+	const note = block.aside ?? ''
+	const split = note.indexOf(':')
+	const label = split > 0 ? note.slice(0, split).trim().toUpperCase() : ''
+	const rest = split > 0 ? note.slice(split + 1).trim() : note
+	const aside = note ? [...(label ? [label] : []), ...wrap(rest, ASIDE_W - 20)] : []
 	if (aside.length) {
 		// The rule in the panel's own tone: it ties the note to the box it is about.
 		// Without it a note in the margin reads as a note about the whole canvas.
@@ -163,5 +171,5 @@ export function layoutCards(block: Block): Rect {
 	// would be left out of the fit, of the export and of the minimap.
 	const left = rail.length ? RAIL_W : 0
 	const right = aside.length ? ASIDE_W : 0
-	return { x: -left, y: 0, w: left + W + right, h: inner }
+	return { x: left ? -left : 0, y: 0, w: left + W + right, h: inner }
 }

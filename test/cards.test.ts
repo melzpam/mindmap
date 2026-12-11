@@ -171,3 +171,39 @@ test('the width given by hand is the room the cards divide', () => {
 	const rows = cardRows(panel([4], 1000))
 	assert.equal(rows[0]!.w, (1000 - 16 * 3) / 4)
 })
+
+/* ── the margins ─────────────────────────────────────────────────────────── */
+
+test('a value in quotes may hold spaces, and comes back in quotes', () => {
+	const d = doc('# t', '', '<!-- mm: kind=cards rail="Level 3" aside="The AI team: the gateway" -->', '', '- One')
+	const b = d.blocks[0]!
+	assert.equal(b.rail, 'Level 3')
+	assert.equal(b.aside, 'The AI team: the gateway')
+	b.nodes[0]!.text = 'Two'
+	assert.equal(serializeBlock(b)[0], '<!-- mm: kind=cards rail="Level 3" aside="The AI team: the gateway" -->')
+})
+
+test('a lone word in a marker is still a remark', () => {
+	const d = doc('# t', '', '<!-- mm: kind=cards rail -->', '', '- One')
+	assert.match(d.warnings.join(' '), /a property is written as key=value/)
+})
+
+test('the margins stand outside the frame and inside the bounds', () => {
+	const b = panel([2])
+	b.rail = 'Level 3'
+	b.aside = 'Answers for it: the head of the department'
+	const r = layoutCards(b)
+	const texts = b.deco.filter((d) => d.kind === 'text')
+	// The label of the note stands apart, in capitals — one key, a two-part note.
+	assert.ok(texts.some((t) => t.kind === 'text' && t.text === 'ANSWERS FOR IT'))
+	const rail = texts.find((t) => t.kind === 'text' && t.text === 'Level 3')!
+	assert.ok(rail.kind === 'text' && rail.x < 0 && rail.anchor === 'end')
+	// A label outside the bounds would be left out of the fit and of the export.
+	assert.ok(r.x < 0)
+	assert.ok(r.w > 1264 / 5 + 16 * 2)
+})
+
+test('a panel with no margins takes no room for them', () => {
+	const r = layoutCards(panel([2]))
+	assert.equal(r.x, 0)
+})

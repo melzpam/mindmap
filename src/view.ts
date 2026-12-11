@@ -1418,7 +1418,17 @@ export class View {
 	}
 
 	contentBounds(): Rect | null {
-		return union(this.allNodes().map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h })))
+		// The nodes and, besides them, the blocks' own bounds: a layout is free to
+		// draw outside its nodes — a gantt's scale, a board's row names, the frame of
+		// a panel of cards with its margins. Taking the nodes alone left all of that
+		// out of the fit, and a label in the margin ended up behind the edge of the
+		// screen on the very "fit everything" that was supposed to show it.
+		const rects = this.allNodes().map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }))
+		for (const b of this.doc?.blocks ?? []) {
+			if (b.kind === 'links' || (!b.bounds.w && !b.bounds.h)) continue
+			rects.push(b.bounds)
+		}
+		return union(rects)
 	}
 
 	/**
