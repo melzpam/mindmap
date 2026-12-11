@@ -35,6 +35,7 @@ import { Prefs, type Choice } from './prefs.ts'
 import { union } from './rect.ts'
 import { Store } from './store.ts'
 import {
+	addCard,
 	addFlowNode,
 	assignUids,
 	freshKey,
@@ -750,6 +751,8 @@ function addNext(n: Node) {
 				b.columns.splice((n.col ?? 0) + 1, 0, b.columns[n.col ?? 0] ?? '')
 			}
 			made = copy
+		} else if (b.kind === 'cards') {
+			made = addCard(b, n)
 		} else if (b.kind === 'gantt') {
 			const copy = makeNode('New task', null, 'rect', freshKey(b))
 			copy.ganttStart = n.ganttEnd ?? Date.now()

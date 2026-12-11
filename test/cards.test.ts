@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cardRoom, cardRows, layoutCards } from '../src/layout/cards.ts'
-import { parseDoc, serializeBlock, serializeDoc } from '../src/md.ts'
+import { addCard, parseDoc, serializeBlock, serializeDoc } from '../src/md.ts'
 import type { Block } from '../src/types.ts'
 
 const doc = (...lines: string[]) => parseDoc(lines.join('\n'))
@@ -206,4 +206,53 @@ test('the margins stand outside the frame and inside the bounds', () => {
 test('a panel with no margins takes no room for them', () => {
 	const r = layoutCards(panel([2]))
 	assert.equal(r.x, 0)
+})
+
+/* ── adding a card ───────────────────────────────────────────────────────── */
+
+test('a new card lands beside the one given, in its own row', () => {
+	const d = doc('# t', '', MARK, '', '1. One', '2. Two', '', '- Three')
+	const b = d.blocks[0]!
+	const made = addCard(b, b.nodes[0]!)
+	assert.equal(b.nodes.indexOf(made), 1)
+	assert.equal(made.lane, 0)
+	assert.equal(made.text, 'New card')
+	// The row it joined is numbered again from one, and the row below is left
+	// alone: the view draws the badge out of the model, so a number left behind
+	// would be a visible lie.
+	assert.deepEqual(
+		b.nodes.map((n) => n.badge),
+		[1, 2, 3, undefined]
+	)
+	assert.deepEqual(
+		b.nodes.map((n) => n.lane),
+		[0, 0, 0, 1]
+	)
+})
+
+test('the number of a new card is written by its place in the row', () => {
+	const d = doc('# t', '', MARK, '', '1. One', '2. Two', '', '- Three')
+	const b = d.blocks[0]!
+	addCard(b, b.nodes[0]!)
+	assert.deepEqual(serializeBlock(b), [MARK, '', '1. One', '2. New card', '3. Two', '', '- Three'])
+})
+
+test('a card added to a bulleted row is a bullet, not a number', () => {
+	const d = doc('# t', '', MARK, '', '1. One', '', '- Two')
+	const b = d.blocks[0]!
+	const made = addCard(b, b.nodes[1]!)
+	assert.equal(made.badge, undefined)
+	assert.equal(made.lane, 1)
+	assert.deepEqual(serializeBlock(b), [MARK, '', '1. One', '', '- Two', '- New card'])
+})
+
+test('a panel with a card just added comes back out of the writing unchanged', () => {
+	const d = doc('# t', '', MARK, '', '1. One', '2. Two')
+	const b = d.blocks[0]!
+	addCard(b, b.nodes[1]!)
+	const written = serializeBlock(b)
+	const again = parseDoc(['# t', '', ...written].join('\n')).blocks[0]!
+	assert.equal(again.nodes.length, 3)
+	assert.equal(again.nodes[2]!.text, 'New card')
+	assert.deepEqual(serializeBlock(again), written)
 })

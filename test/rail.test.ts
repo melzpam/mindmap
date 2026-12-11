@@ -70,6 +70,14 @@ test('every kind of block adds its own', () => {
 	assert.equal(addKind({ kind: 'board', board: 'journey' }), 'card')
 	assert.equal(addKind({ kind: 'gantt' }), 'task')
 	assert.equal(addKind({ kind: 'sequence' }), 'actor')
+	assert.equal(addKind({ kind: 'cards' }), 'card')
+})
+
+test('a panel of cards adds a card, where a child had nowhere to go', () => {
+	// The fall-through used to call it a child: the button stood on the rail and
+	// did nothing, because a card has no level below it.
+	assert.equal(addKind({ kind: 'cards' }), 'card')
+	assert.deepEqual(elements(sel({ kind: 'cards' })), ['board-card'])
 })
 
 test('a board, a Gantt and a sequence have one element button each', () => {
@@ -81,7 +89,7 @@ test('a board, a Gantt and a sequence have one element button each', () => {
 test('under no selection does the rail outgrow the limit', () => {
 	// A sweep of all the combinations: the rail is vertical, and an extra button
 	// butts not into the window's edge but into the screen's bottom, out of sight.
-	const kinds: RailSel['kind'][] = ['mindmap', 'flow', 'board', 'gantt', 'sequence']
+	const kinds: RailSel['kind'][] = ['mindmap', 'flow', 'board', 'gantt', 'sequence', 'cards']
 	const boards: RailSel['board'][] = [undefined, 'kanban', 'swimlane', 'journey', 'story']
 	for (const kind of kinds) {
 		for (const board of boards) {

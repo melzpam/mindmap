@@ -731,6 +731,11 @@ the body as well would be one nobody could write by hand — the same reason a s
 named by the first line of its body. So a link can point at one card of a panel, and two
 cards of one panel can be joined to each other.
 
+**<kbd>Tab</kbd> adds a card, not a child.** A card has no level below it, so the key, the
+rail's button and the panel's "+" all put a neighbour beside the card they were asked
+from. Its row is then numbered again from one: in the file the number is the place in the
+row, and the badge on the canvas has to say the same thing.
+
 ### The margins
 
 ```markdown

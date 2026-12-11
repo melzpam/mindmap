@@ -1328,6 +1328,30 @@ export function addFlowNode(b: Block, text: string, shape: NodeShape = 'rect'): 
 	return n
 }
 
+/**
+ * A card beside the one given: what the panel's own "add" does.
+ *
+ * A card has no children — its neighbours are the cards of its row, so the new
+ * one takes the place right after it. Then the row is numbered again from one:
+ * the badge is what the view draws, while the file writes the number by the
+ * place in the row, and only renumbering keeps those two saying the same thing.
+ */
+export function addCard(b: Block, after: Node): Node {
+	const n = makeNode('New card', null, 'round', freshKey(b))
+	const lane = after.lane ?? 0
+	const numbered = after.badge !== undefined
+	n.lane = lane
+	b.nodes.splice(b.nodes.indexOf(after) + 1, 0, n)
+	let i = 0
+	for (const m of b.nodes) {
+		if ((m.lane ?? 0) !== lane) continue
+		m.col = i
+		if (numbered) m.badge = i + 1
+		i++
+	}
+	return n
+}
+
 export function connect(
 	b: Block,
 	from: Node,

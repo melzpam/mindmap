@@ -13,7 +13,8 @@
  * The rail brings them together and answers one question: "what can I add right
  * now". The upper group never changes — a block of any type can always be
  * created, and the type button must stand in one place. The lower one depends on
- * the selection: a child belongs to a map only, a card to a board only. What is
+ * the selection: a child belongs to a map only, a card to a board or a panel of
+ * cards. What is
  * not allowed is not there: a grey button takes up the same place and demands an
  * explanation of why it is grey.
  *
@@ -69,6 +70,12 @@ export function addKind(s: Pick<RailSel, 'kind' | 'board'>): AddKind {
 	if (s.kind === 'code' || s.kind === 'sticky') return 'none'
 	if (s.kind === 'table') return 'row'
 	if (s.board === 'swimlane' || s.kind === 'board') return 'card'
+	// A panel of cards adds a card as well, and for the same reason: its elements
+	// stand side by side in a row, with no level below them. Without this the
+	// fall-through promised a child — the rail's button, the panel's "+" and Tab
+	// were all there, and all three did nothing, because a child is the one thing
+	// a panel of cards has nowhere to put.
+	if (s.kind === 'cards') return 'card'
 	if (s.kind === 'gantt') return 'task'
 	if (s.kind === 'sequence') return 'actor'
 	if (s.kind === 'flow') return 'step'
