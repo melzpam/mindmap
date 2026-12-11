@@ -82,5 +82,33 @@ export function linkGeom(l: Link): EdgeGeom | null {
 	// edges do not ask it either — it shapes a map's branches. A link and an edge
 	// of a flow are one line for the eye, and two shapes for them would be a
 	// difference invented rather than found.
-	return flowGeom({ from: boxOf(from), to: boxOf(to), bend: l.hand ?? [], label: l.label })
+	return flowGeom(
+		{ from: boxOf(from), to: boxOf(to), bend: l.hand ?? [], label: l.label },
+		fanPort(l, from, to)
+	)
+}
+
+/** The step the lines of one bunch are spread by, where the boxes allow it. */
+const FAN_STEP = 18
+
+/**
+ * Where on the face a link of a bunch comes out and in.
+ *
+ * Two links between one pair leave the same side at the same point: drawn as they
+ * are counted, they lie on top of each other and read as one line with two names
+ * on it. So a bunch is spread along the face it leaves, symmetrically about the
+ * middle — and symmetrically about the same middle at the other end, or the lines
+ * would cross each other on the way.
+ *
+ * The step is cut to the smaller of the two boxes: on a card of forty pixels the
+ * full step would take the line off the face and leave it hanging beside it. A
+ * route laid by hand is not spread at all — there the person said where the line
+ * goes, and a port of ours would move what they laid.
+ */
+function fanPort(l: Link, from: Rect, to: Rect): [number, number] | undefined {
+	if (!l.fan || l.fan.n < 2 || l.hand?.length) return undefined
+	const room = Math.min(from.w, from.h, to.w, to.h)
+	const step = Math.max(6, Math.min(FAN_STEP, (room - 16) / l.fan.n))
+	const off = (l.fan.i - (l.fan.n - 1) / 2) * step
+	return [off, off]
 }

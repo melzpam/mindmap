@@ -698,6 +698,12 @@ a dot, this stands inside the frame.
 **The heading is written bold only where there is a body** to tell it from. On a card of
 one line the asterisks would be emphasis nobody wrote.
 
+**A card is addressed by its heading**: `#the-systems--twenty-crm`, the ordinary anchor
+`⌘L` copies. A list item has no name of its own in the file, and an address built out of
+the body as well would be one nobody could write by hand — the same reason a sheet is
+named by the first line of its body. So a link can point at one card of a panel, and two
+cards of one panel can be joined to each other.
+
 ### The margins
 
 ```markdown
@@ -1052,7 +1058,8 @@ In the file it is a block of its own, and its rows are working markdown:
 Four things are taken from what was there and nothing is invented. **The address** is
 the ordinary heading anchor — `#block` for a whole block, `#block--node` for a node in
 it — the same one `⌘L` copies. **The arrows** are the three of a diagram: `-->` solid,
-`-.->` dashed, `==>` thick, and each without a head (`---`, `-.-`, `===`). **The
+`-.->` dashed, `==>` thick, each without a head (`---`, `-.-`, `===`) and each with a
+head at both ends (`<-->`, `<-.->`, `<==>`). **The
 caption** stands after a colon, as on an edge. **The marker** is the format's universal
 carrier. The gain over a comment is that on GitHub and in Obsidian the row renders as
 two links one can click, and the anchors are real anchors.
@@ -1096,6 +1103,23 @@ click it and the point is gone. One gesture for an edge and for a link, because 
 eye they are one line — and the only difference underneath is where the route is kept: an
 edge turns its whole diagram to a manual layout, a link has nothing to turn, its route is
 the only one it has.
+
+**Two heads mean an exchange, not a direction.** `<-->` is mermaid's own token, so
+the row renders everywhere as what it is and a reader of the markdown sees what the
+canvas shows. The second head is the only difference: the line, the caption and the
+route are those of any other link. There is no headless pair — `---` already says that
+nothing points anywhere.
+
+**Two links between one pair stand apart.** The request down and the answer up are two
+rows, and both leave the same face of the same box: drawn as they are written they lie
+on top of each other, one line with two captions over it. So a bunch — every link
+between those two boxes, the way round not minding — is spread along the face it
+leaves, by eighteen pixels about the middle, and about the same middle at the other end
+so the lines do not cross on the road. The step is cut to the smaller of the two boxes:
+on a card of forty pixels the full one would take the line off the face. The captions
+slide too, each along its own line, or they would stand a step apart and be read as one
+word. A route laid by hand is not spread at all — there the person said where the line
+goes, and a point of ours would move what they laid.
 
 **A folded branch takes the links of what it hides.** A fold moves nothing: the
 nodes under it keep the boxes the layout last gave them, in a place where nothing is

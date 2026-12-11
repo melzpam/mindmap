@@ -1697,9 +1697,17 @@ const LINKS_MARK = /^\s*<!--\s*mm:\s*kind=links\s*-->\s*$/
  * without a head: a person who has written one diagram needs nothing new here.
  */
 const LINK_ROW =
-	/^\s*[-*+]\s+\[([^\]]*)\]\((#[^)\s]+)\)\s*(-->|-\.->|==>|---|-\.-|===)\s*\[([^\]]*)\]\((#[^)\s]+)\)\s*(?::\s*(.*))?$/
+	/^\s*[-*+]\s+\[([^\]]*)\]\((#[^)\s]+)\)\s*(<-->|<-\.->|<==>|-->|-\.->|==>|---|-\.-|===)\s*\[([^\]]*)\]\((#[^)\s]+)\)\s*(?::\s*(.*))?$/
 
-const LINK_TOKEN: Record<string, { style: EdgeStyle; arrow: boolean }> = {
+/*
+ * The two-headed tokens stand first in the alternation, and that is not a taste:
+ * a regular expression takes the first branch that fits, and `-->` fits the tail
+ * of `<-->` — the row would then be read as a link out of a block called `<`.
+ */
+const LINK_TOKEN: Record<string, { style: EdgeStyle; arrow: boolean; back?: boolean }> = {
+	'<-->': { style: 'solid', arrow: true, back: true },
+	'<-.->': { style: 'dashed', arrow: true, back: true },
+	'<==>': { style: 'thick', arrow: true, back: true },
 	'-->': { style: 'solid', arrow: true },
 	'-.->': { style: 'dashed', arrow: true },
 	'==>': { style: 'thick', arrow: true },
@@ -1709,9 +1717,9 @@ const LINK_TOKEN: Record<string, { style: EdgeStyle; arrow: boolean }> = {
 }
 
 /** The token back from the pair: one table read the other way, so they cannot drift. */
-export function linkToken(style: EdgeStyle, arrow: boolean): string {
+export function linkToken(style: EdgeStyle, arrow: boolean, back = false): string {
 	for (const [tok, v] of Object.entries(LINK_TOKEN)) {
-		if (v.style === style && v.arrow === arrow) return tok
+		if (v.style === style && v.arrow === arrow && !!v.back === back) return tok
 	}
 	return arrow ? '-->' : '---'
 }
@@ -1766,6 +1774,7 @@ function parseLinks(rows: string[], title: string, srcStart: number, srcEnd: num
 			label: (m[6] ?? '').trim(),
 			style: tok.style,
 			arrow: tok.arrow,
+			back: tok.back,
 			hand,
 		})
 	}
@@ -1809,7 +1818,7 @@ function parsePoints(val: string): { x: number; y: number }[] | undefined {
 
 /** One link back into its row. */
 export function linkLine(l: Link): string {
-	const head = `- [${l.fromText}](${l.from}) ${linkToken(l.style, l.arrow)} [${l.toText}](${l.to})`
+	const head = `- [${l.fromText}](${l.from}) ${linkToken(l.style, l.arrow, l.back)} [${l.toText}](${l.to})`
 	const body = l.label ? `${head}: ${l.label}` : head
 	if (!l.hand?.length) return body
 	const pts = l.hand.map((p: { x: number; y: number }) => `${Math.round(p.x)},${Math.round(p.y)}`)
@@ -1829,11 +1838,34 @@ export function linkLine(l: Link): string {
  * is simply not drawn, and the remark about it is made by the parse, once.
  */
 export function resolveLinks(doc: Doc) {
+	const live: Link[] = []
 	for (const b of doc.blocks) {
 		for (const l of b.links ?? []) {
 			l.a = findAnchor(doc, l.from)
 			l.b = findAnchor(doc, l.to)
+			l.fan = undefined
+			if (l.a && l.b) live.push(l)
 		}
+	}
+	// Links that join the same two boxes are counted into one bunch, the way round
+	// not minding: "the request" down and "the answer" up leave the same side at
+	// the same point, and drawn as they are counted they lie on top of each other.
+	// By the resolved ends rather than by the written address — two addresses may
+	// lead to one box, and on the canvas it is the box that they come out of.
+	const bunch = new Map<string, Link[]>()
+	const name = (end: NonNullable<Link['a']>) =>
+		`${doc.blocks.indexOf(end.block)}:${end.node ? end.node.uid : ''}`
+	for (const l of live) {
+		const a = name(l.a!)
+		const b = name(l.b!)
+		const key = a < b ? `${a}|${b}` : `${b}|${a}`
+		;(bunch.get(key) ?? bunch.set(key, []).get(key)!).push(l)
+	}
+	for (const group of bunch.values()) {
+		if (group.length < 2) continue
+		group.forEach((l, i) => {
+			l.fan = { i, n: group.length }
+		})
 	}
 }
 
@@ -2307,8 +2339,16 @@ function nthOf<T>(names: string[], want: string, items: T[]): T | null {
 	return null
 }
 
-/** A node's name inside its block: the file's key, or the slug of its words. */
-const nodeKey = (n: Node) => n.key.toLowerCase() || slug(nodeWords(n))
+/**
+ * A node's name inside its block: the file's key, or the slug of its words.
+ *
+ * A card's key is not the file's. A list item has no name to be called by, and
+ * `c3` is ours — made up to keep the element on the canvas while the text under
+ * it is edited. So a card is named by its heading, the way a sheet is named by
+ * the first line of its body.
+ */
+const nodeKey = (n: Node, b?: Block) =>
+	(b?.kind === 'cards' ? '' : n.key.toLowerCase()) || slug(nodeWords(n, b))
 
 /**
  * Where an internal link leads.
@@ -2342,8 +2382,12 @@ export function findAnchor(doc: Doc, href: string): { block: Block; node: Node |
 	const node =
 		block.nodes.find((n) => n.key === key) ??
 		block.nodes.find((n) => n.key.toLowerCase() === key.toLowerCase()) ??
-		block.nodes.find((n) => slug(nodeWords(n)) === key) ??
-		nthOf(block.nodes.map(nodeKey), key, block.nodes) ??
+		block.nodes.find((n) => slug(nodeWords(n, block)) === key) ??
+		nthOf(
+			block.nodes.map((n) => nodeKey(n, block)),
+			key,
+			block.nodes
+		) ??
 		null
 	return { block, node }
 }
@@ -2371,7 +2415,12 @@ export function findAnchor(doc: Doc, href: string): { block: Block; node: Node |
  * in it, which the search then splits in the wrong place. One is addressed by what
  * one reads.
  */
-const nodeWords = (n: Node) => stripLink(n.text)?.text ?? n.text
+const nodeWords = (n: Node, b?: Block) => {
+	const t = stripLink(n.text)?.text ?? n.text
+	// A card is a heading with a body under it, and the heading is its name: an
+	// address built out of the body would be one nobody could write by hand.
+	return b?.kind === 'cards' ? (t.split('\n')[0] ?? t) : t
+}
 
 export function anchorOf(doc: Doc, block: Block, node: Node | null): string {
 	const at = doc.blocks.indexOf(block)
@@ -2390,7 +2439,13 @@ export function anchorOf(doc: Doc, block: Block, node: Node | null): string {
 	// `A`, and `#plan--A` among a dozen lower-case rows reads as a slip. What finds
 	// it is `findAnchor`, and it compares the key in any case.
 	const i = block.nodes.indexOf(node)
-	const key = i < 0 ? nodeKey(node) : nthSlug(block.nodes.map(nodeKey), i)
+	const key =
+		i < 0
+			? nodeKey(node, block)
+			: nthSlug(
+					block.nodes.map((n) => nodeKey(n, block)),
+					i
+				)
 	return key ? `#${head}--${key}` : `#${head}`
 }
 
@@ -2425,7 +2480,8 @@ export function refreshTitles(doc: Doc) {
  * brackets, and there it can hold neither.
  */
 export function anchorText(block: Block, node: Node | null): string {
-	const raw = !node || block.kind === 'sticky' || block.kind === 'code' ? block.title : nodeWords(node)
+	const raw =
+		!node || block.kind === 'sticky' || block.kind === 'code' ? block.title : nodeWords(node, block)
 	const flat = raw
 		.replace(/\s+/g, ' ')
 		.replace(/[[\]]/g, '')

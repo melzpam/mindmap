@@ -190,8 +190,23 @@ export interface Link {
 	label: string
 	style: EdgeStyle
 	arrow: boolean
+	/**
+	 * A head at the near end as well: `<-->` — an exchange rather than a direction.
+	 * Mermaid's own token for the same thing, so a reader of the markdown sees what
+	 * we see.
+	 */
+	back?: boolean
 	/** A route set by hand, out of the row's trailing marker. */
 	hand?: { x: number; y: number }[]
+	/**
+	 * Where this link stands among those joining the same two boxes: the i-th of n.
+	 *
+	 * Transient, like `a` and `b`: counted at every resolve, written nowhere. Two
+	 * links between one pair — "the request" down and "the answer" up — leave the
+	 * same side at the same point, and without this they would lie on top of each
+	 * other, one line with two names on it.
+	 */
+	fan?: { i: number; n: number }
 	/** Where the ends resolved to just now; null — the address leads nowhere. */
 	a?: { block: Block; node: Node | null } | null
 	b?: { block: Block; node: Node | null } | null

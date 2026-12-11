@@ -360,3 +360,115 @@ test('a row is written back exactly as it is read', () => {
 	l.hand = [{ x: 1.4, y: -2.6 }]
 	assert.equal(linkLine(l), '- [one](#a) -.-> [two](#b) <!-- mm: bend=1,-3 -->')
 })
+
+/*
+ * A link both ways, and two links between one pair.
+ *
+ * `<-->` is mermaid's own token: the file says an exchange, not a direction, and
+ * a reader of the markdown sees what the canvas shows. The fanning is the other
+ * half of the same picture — the request down and the answer up are two rows,
+ * and without a step between them they are one line with two names on it.
+ */
+
+const PAIR = [
+	'# A document',
+	'',
+	'## Ideas',
+	'',
+	'- Growth',
+	'',
+	'## Plan',
+	'',
+	'- Q1',
+	'',
+	'## Links',
+	'<!-- mm: kind=links -->',
+	'',
+	'- [ideas](#ideas) --> [plan](#plan): the request',
+	'- [plan](#plan) --> [ideas](#ideas): the answer',
+	'- [ideas](#ideas) <--> [plan](#plan): the exchange',
+	'',
+].join('\n')
+
+/** The two blocks of PAIR, one above the other, with their boxes counted. */
+function stack(d: ReturnType<typeof parseDoc>) {
+	d.blocks[0]!.bounds = { x: 0, y: 0, w: 200, h: 80 }
+	d.blocks[1]!.bounds = { x: 0, y: 200, w: 200, h: 80 }
+	for (const b of d.blocks.slice(2)) b.bounds = { x: 0, y: 0, w: 0, h: 0 }
+	resolveLinks(d)
+	return d.blocks.find((x) => x.kind === 'links')!.links!
+}
+
+test('a link both ways is read, drawn from and written back', () => {
+	const rows = parseDoc(PAIR).blocks.find((x) => x.kind === 'links')!.links!
+	assert.deepEqual(
+		rows.map((l) => [l.style, l.arrow, l.back ?? false]),
+		[
+			['solid', true, false],
+			['solid', true, false],
+			['solid', true, true],
+		]
+	)
+	assert.equal(linkToken('solid', true, true), '<-->')
+	assert.equal(linkToken('dashed', true, true), '<-.->')
+	assert.equal(linkToken('thick', true, true), '<==>')
+	// Without the second head the token is the plain one: the two ways are a flag
+	// of their own and do not disturb what was already written.
+	assert.equal(linkToken('solid', true), '-->')
+	assert.equal(linkLine(rows[2]!), '- [ideas](#ideas) <--> [plan](#plan): the exchange')
+	// And the whole document comes back byte for byte.
+	assert.equal(serializeDoc(parseDoc(PAIR)), PAIR)
+})
+
+test('the token of two ways is read whole, not as an arrow with a letter before it', () => {
+	const rows = parseDoc(PAIR).blocks.find((x) => x.kind === 'links')!.links!
+	// `-->` fits the tail of `<-->`, and read that way the row would point out of a
+	// block called `<`. The address is the one the row names, and nothing else.
+	assert.equal(rows[2]!.from, '#ideas')
+	assert.equal(rows[2]!.fromText, 'ideas')
+})
+
+test('links between one pair are counted into a bunch, the way round not minding', () => {
+	const links = stack(parseDoc(PAIR))
+	assert.deepEqual(
+		links.map((l) => l.fan),
+		[
+			{ i: 0, n: 3 },
+			{ i: 1, n: 3 },
+			{ i: 2, n: 3 },
+		]
+	)
+})
+
+test('a link that stands alone is not fanned', () => {
+	const d = parseDoc(DOC)
+	for (const b of d.blocks) b.bounds = { x: 0, y: 0, w: 200, h: 80 }
+	resolveLinks(d)
+	for (const l of d.blocks.find((x) => x.kind === 'links')!.links!) {
+		assert.equal(l.fan, undefined)
+	}
+})
+
+test('the lines of a bunch leave the face at different points', () => {
+	const links = stack(parseDoc(PAIR))
+	const xs = links.map((l) => linkGeom(l)!.pts[0]!.x)
+	// Three lines, three places on the face, a step apart and about the middle of
+	// the box — which stands at x = 100.
+	assert.deepEqual(xs, [82, 100, 118])
+	// And they stay apart the whole way: the far end is spread about the same
+	// middle, or the lines would cross on the road.
+	assert.deepEqual(
+		links.map((l) => linkGeom(l)!.tip.x),
+		[82, 100, 118]
+	)
+})
+
+test('a route laid by hand is left alone', () => {
+	const links = stack(parseDoc(PAIR))
+	// Straight below the box, so the line leaves by the same face as the others and
+	// only the point on it is in question.
+	links[0]!.hand = [{ x: 100, y: 140 }]
+	// The person said where the line goes; a port of ours would move what they laid,
+	// so the line leaves the middle of the face — fanned, it would leave at 82.
+	assert.equal(linkGeom(links[0]!)!.pts[0]!.x, 100)
+})

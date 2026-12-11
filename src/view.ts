@@ -43,6 +43,42 @@ const DEFAULTS: LayoutOptions = {
 /** The gap between diagrams lying on one canvas. */
 const BLOCK_GAP = 140 // a multiple of 4
 
+/** How far along its line a name slides, per step of the bunch. */
+const FAN_LABEL = 22
+
+/**
+ * Where a link's name stands: at the middle of the line, and for a line of a
+ * bunch a step further along it — see the call for why.
+ */
+function labelAt(l: Link, g: { mid: Pt; tip: Pt; pts: Pt[] }): Pt {
+	if (!l.fan || l.fan.n < 2 || g.pts.length < 1) return g.mid
+	const a = g.pts[0]!
+	const dx = g.tip.x - a.x
+	const dy = g.tip.y - a.y
+	const len = Math.hypot(dx, dy)
+	if (len < 1) return g.mid
+	// Along the bunch's own axis, not along each line's direction: the lines of a
+	// bunch run opposite ways, and a name sliding along its own line would take
+	// both to one and the same point — which is exactly what had to be undone.
+	const way = dy !== 0 ? Math.sign(dy) : Math.sign(dx) || 1
+	const k = ((l.fan.i - (l.fan.n - 1) / 2) * FAN_LABEL * way) / len
+	return { x: g.mid.x + dx * k, y: g.mid.y + dy * k }
+}
+
+/**
+ * The head at the near end of a two-headed link, or nothing.
+ *
+ * The angle is taken from the line's own first stretch rather than from the
+ * geometry's `angle`: that one belongs to the far end, and a head at the near one
+ * must point the other way — into the box the line leaves.
+ */
+function backHead(l: Link, g: { tip: Pt; pts: Pt[] }): string {
+	if (!l.back || g.pts.length < 2) return ''
+	const a = g.pts[0]!
+	const b = g.pts[1]!
+	return arrowHead(a, (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI)
+}
+
 /**
  * What to show inside a sticky. An ordinary one shows its body; a sticky with a
  * link shows the document it leads to. A missing document is shown plainly: the
@@ -1798,12 +1834,21 @@ export class View {
 			// so the points are `l.hand` and nothing else.
 			if (g && l.uid === this.selectedEdgeId) this.syncBends(l.hand ?? [], g.mids)
 			const h = this.heads.get(l.uid)
-			if (h) h.setAttribute('d', g ? arrowHead(g.tip, g.angle) : '')
+			// Both heads live in one element: two triangles in one `d`. A second
+			// element would have to be created, found and swept up alongside the
+			// first, and all of that for a shape that never leaves its line.
+			if (h) h.setAttribute('d', g ? arrowHead(g.tip, g.angle) + backHead(l, g) : '')
 			const lb = this.labels.get(l.uid)
 			if (lb) {
 				lb.style.display = g ? '' : 'none'
 				if (g) {
-					lb.style.transform = `translate3d(${g.mid.x.toFixed(1)}px, ${g.mid.y.toFixed(1)}px, 0) translate(-50%, -50%)`
+					// The lines of a bunch are spread apart, and their names have to be
+					// spread too: the middles stand a step apart, while the names are
+					// wider than that step and would lie one on top of the other —
+					// "the request" and "the answer" came out as one word. So a name
+					// slides ALONG its own line, and the two stand one above the other.
+					const p = labelAt(l, g)
+					lb.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -50%)`
 				}
 			}
 			// A link takes part in the crossings on a par with the edges: a line that
