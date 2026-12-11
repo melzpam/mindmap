@@ -92,6 +92,18 @@ export interface Node {
 	/** A board: the row (lane) and column numbers. */
 	lane?: number
 	col?: number
+	/**
+	 * A card: the number in the circle. It comes from an ordered list and is not
+	 * stored as text — the list itself numbers the items, and a number written into
+	 * the text would have to be renumbered by hand after every insertion.
+	 */
+	badge?: number
+	/**
+	 * A card: the outline is dashed — the card stands apart from the rest of the row
+	 * (something optional, something somebody else's). For an edge the same thing is
+	 * `EdgeStyle`; a card has no edge, so this is the only line it has.
+	 */
+	dash?: boolean
 	/** journey: a mood rating of 1–5, the curve is built from it. */
 	score?: number
 
@@ -136,6 +148,7 @@ export interface Edge {
 
 export type BlockKind =
 	| 'mindmap'
+	| 'cards'
 	| 'flow'
 	| 'sequence'
 	| 'gantt'
@@ -191,11 +204,21 @@ export interface Link {
  * nothing about the particular diagram type.
  */
 export type Deco =
-	| { kind: 'vline'; x: number; y1: number; y2: number; dashed?: boolean }
-	| { kind: 'hline'; y: number; x1: number; x2: number; dashed?: boolean }
-	| { kind: 'band'; x: number; y: number; w: number; h: number; tone?: 'odd' | 'even' }
-	| { kind: 'frame'; x: number; y: number; w: number; h: number; label: string }
-	| { kind: 'text'; x: number; y: number; text: string; anchor?: 'start' | 'middle' | 'end'; dim?: boolean }
+	| { kind: 'vline'; x: number; y1: number; y2: number; dashed?: boolean; tint?: string }
+	| { kind: 'hline'; y: number; x1: number; x2: number; dashed?: boolean; tint?: string }
+	| { kind: 'band'; x: number; y: number; w: number; h: number; tone?: 'odd' | 'even'; tint?: string }
+	| { kind: 'frame'; x: number; y: number; w: number; h: number; label: string; tint?: string }
+	| {
+			kind: 'text'
+			x: number
+			y: number
+			text: string
+			anchor?: 'start' | 'middle' | 'end'
+			/** The technical register: the axes, the row labels, the margins. */
+			dim?: boolean
+			/** A panel's sub-title: a caption rather than a label of an axis. */
+			caption?: boolean
+	  }
 	/* Points rather than a ready `d` string: otherwise a decoration could not be
 	   moved together with its block, the way all the others are moved — and it would
 	   travel by a mechanism of its own. What to turn them into is decided by the view. */
@@ -221,7 +244,12 @@ export interface Block {
 	syntax: 'list' | 'mermaid'
 	/** The decorations drawn under the nodes. */
 	deco: Deco[]
-	/** gantt: the diagram's caption. */
+	/**
+	 * gantt: the diagram's caption. A panel of cards: its sub-title — the paragraph
+	 * written between the marker and the list. It is not written by `serializeBlock`:
+	 * the paragraph lies outside the block's lines and the document's own walk
+	 * carries it over, the way a note is carried.
+	 */
 	caption?: string
 	/**
 	 * A links block: the links themselves. They live on the block rather than on
@@ -233,9 +261,16 @@ export interface Block {
 	links?: Link[]
 	/** A code block: the language from the opening fence line, as in the file. */
 	lang?: string
-	/** A sticky: a palette colour name. Empty — the default tone. */
+	/**
+	 * A sticky: a palette colour name. Empty — the default tone. A panel of cards:
+	 * the tone of its frame and of the badges on its cards.
+	 */
 	color?: string
-	/** A sticky: the width in pixels; the height is counted from the text. */
+	/**
+	 * A sticky: the width in pixels; the height is counted from the text. A panel of
+	 * cards: the width of the room its cards share — the cards divide it between
+	 * them, so four panels given one `w=` stand as one poster.
+	 */
 	width?: number
 	/**
 	 * A sticky: the height in pixels set by hand. This is a lower bound, not an
@@ -285,6 +320,16 @@ export interface Block {
 	 * new entry in the format.
 	 */
 	note?: string
+	/**
+	 * A panel of cards: the label in the left margin and the note in the right one.
+	 *
+	 * Properties of the panel rather than two sheets placed beside it, and that is
+	 * the point: a sheet would have to be moved again after every card added, and
+	 * the alignment that carries the meaning would be kept by the eye and lost on
+	 * the first edit.
+	 */
+	rail?: string
+	aside?: string
 	/** A board: the lane and column headings. An empty array — no such dimension. */
 	lanes?: string[]
 	columns?: string[]

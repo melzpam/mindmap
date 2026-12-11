@@ -62,6 +62,7 @@ through File System Access, and otherwise exports a copy.
 | A block begins with | What comes out |
 |---|---|
 | a nested list | a map (mindmap) |
+| a list under `kind=cards` | a panel of cards |
 | `flowchart` / `graph` | an algorithmic diagram |
 | `mindmap` | a map in the native syntax of mermaid |
 | `sequenceDiagram` | a sequence diagram |
@@ -629,6 +630,73 @@ white".
 `npm run check` runs the check of the types, the contrast and the tests; `npm run build`
 calls it before the build. The types and the tests go through bun, so the workflow of the
 demo installs it at a pinned version, the same way the dependencies come out of the lockfile.
+
+## A panel of cards
+
+The kind of picture an architecture is explained with: a tinted box with a title, and a
+row of cards inside it, each a heading with a few lines under it. In the file it is a
+list under a marker:
+
+````markdown
+## The access gateway
+
+<!-- mm: kind=cards color=mustard -->
+
+one door and one control point
+
+1. **Reading the request**
+   Who asks: the account, the department, the post. What for
+2. **Routing**
+   Which aggregates answer the question
+3. **The judge**
+   Checks what was collected against the post, the rights and the purpose
+
+- **The access policy** — the role, the post, the kinds of data
+- **The journal** — who asked, what for, which sources
+````
+
+**Not one rule of its own is invented here.** Every one is a reading of ordinary
+markdown, so the panel stays a list one can read on GitHub:
+
+| The writing | What it becomes |
+|---|---|
+| the paragraph after the marker | the panel's sub-title, inside the frame |
+| an item of the list | a card |
+| the bold lead of an item | the card's heading; the `—`, `:` or line break after it is swallowed |
+| everything else in the item | the card's body |
+| an ordered list | cards with 1, 2, 3 … in a circle |
+| numbers after bullets, or back | a new row of cards |
+| `<!-- mm: line=dash -->` on an item | that card's outline is dashed |
+| `<!-- mm: color=clay -->` on an item | that card's own tone |
+
+The two lists are the quiet victory of the format here: a panel of five numbered steps
+with two wide cards under them is exactly an ordered list followed by a bulleted one,
+and nothing had to be invented to say "a new row starts here".
+
+**`line=` on a card means its own outline.** In a map the same key says how the branch to
+the parent is drawn; a card has no parent and no branch, so the only line it has is the
+one around it. One key, two readings, each the only one possible in its own block.
+
+**A numbered list is prose until the marker says otherwise.** On its own `1. 2. 3.` in a
+document stays what it has always been — the protection of everything already written:
+panels appearing is no reason for somebody's list of steps to become a diagram.
+
+**The cards of one row share a width and a height.** A row of boxes each fitted to its own
+text comes out a ragged fence, and the eye reads that ragged edge as meaning that is not
+there. The width is the panel's room divided between the cards of the row — so a row of
+two has them wide, and both rows come out even. A row longer than five cards wraps rather
+than running off the canvas: ten systems are five and five.
+
+**The room is `w=`, in pixels.** Without it the panel takes as much as its longest row
+needs at 240 pixels a card. Given one and the same `w=`, several panels standing one
+under another come out as one poster.
+
+**The sub-title is written where it was read** — between the marker and the list — and it
+is the panel's own words about itself rather than a note: a note hangs by the heading as
+a dot, this stands inside the frame.
+
+**The heading is written bold only where there is a body** to tell it from. On a card of
+one line the asterisks would be emphasis nobody wrote.
 
 ## Stickies
 

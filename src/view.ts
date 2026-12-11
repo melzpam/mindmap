@@ -17,6 +17,7 @@ import {
 import { linkGeom } from './layout/links.ts'
 import { layoutGantt } from './layout/gantt.ts'
 import { layoutBoard } from './layout/board.ts'
+import { cardRows, layoutCards } from './layout/cards.ts'
 import { assignFlowColumns, layoutLayered } from './layout/layered.ts'
 import { layoutSequence, sequenceGeom } from './layout/sequence.ts'
 import { layoutCode } from './layout/code.ts'
@@ -687,6 +688,14 @@ export class View {
 
 		for (const b of this.doc?.blocks ?? []) {
 			const nodes = b.kind === 'mindmap' && b.root ? collectVisible(b.root, []) : b.nodes.filter((n) => !n.dummy)
+			// The width of a card is counted per row, and it has to stand in the styles
+			// BEFORE the measurement: a card's height follows the width its text wraps
+			// at. Counted once per block rather than per card — otherwise every card
+			// would walk the whole panel to find its own row.
+			const room =
+				b.kind === 'cards'
+					? new Map(cardRows(b).flatMap((r) => r.cards.map((c) => [c.uid, r.w] as const)))
+					: null
 			for (const n of nodes) {
 				seen.add(n.uid)
 				let el = this.els.get(n.uid)
@@ -739,6 +748,33 @@ export class View {
 						el.style.removeProperty('--sfs')
 						el.style.removeProperty('--slh')
 					}
+				}
+				// A panel of cards: the width its row gives it, the badge out of an
+				// ordered list, the dashed outline of a card that stands apart, and the
+				// panel's own tone for the badge to be filled with.
+				if (b.kind === 'cards') {
+					el.style.setProperty('--cardw', `${Math.round(room?.get(n.uid) ?? 240)}px`)
+					const tone = swatchOf(b.color)
+					if (tone) el.style.setProperty('--tint', tone.stroke)
+					else el.style.removeProperty('--tint')
+					if (n.dash) el.dataset.dash = '1'
+					else delete el.dataset.dash
+					// The badge is a real element before the text, for the same reason the
+					// checkbox is: a press on a pseudo-element arrives on the node itself.
+					const wantBadge = n.badge !== undefined
+					let badge = el.querySelector('.mm-badge') as HTMLElement | null
+					if (wantBadge && !badge) {
+						badge = document.createElement('span')
+						badge.className = 'mm-badge'
+						// Inside a contenteditable card the number would otherwise become
+						// part of the text and travel away with it.
+						badge.contentEditable = 'false'
+						el.insertBefore(badge, el.firstChild)
+					} else if (!wantBadge && badge) {
+						badge.remove()
+						badge = null
+					}
+					if (badge) badge.textContent = String(n.badge)
 				}
 				const sw = swatchOf(n.color)
 				if (sw) {
@@ -910,7 +946,15 @@ export class View {
 		// A sticky's body is a piece of a document rather than a label: a heading
 		// and a nested list both mean something in it.
 		else if (b.kind === 'sticky') span.innerHTML = stickyBody(b, n)
-		else span.innerHTML = renderInline(n.text)
+		// A card is a heading with a body under it: the first line is the heading, the
+		// rest the body. The split was made at the parse — here it is only dressed.
+		else if (b.kind === 'cards') {
+			const [head = '', ...rest] = n.text.split('\n')
+			const body = rest.join('\n')
+			span.innerHTML =
+				`<b class="mm-head">${renderInline(head)}</b>` +
+				(body ? `<span class="mm-body">${renderInline(body)}</span>` : '')
+		} else span.innerHTML = renderInline(n.text)
 		// A node's size is taken by measurement, while an image arrives later than
 		// the network: without a second layout the node would stay the size of the
 		// empty space under it.
@@ -981,7 +1025,10 @@ export class View {
 			// shifting the edge. And too much stands on a sticky's edge: the gap to the
 			// neighbour, snapping, room for the "plus". A pixel added to the text ate a
 			// whole search step from the neighbour — measured on the canvas.
-			n.w = el.offsetWidth + (el.dataset.kind === 'sticky' ? 0 : 1)
+			// A card's width is set from its row, exactly like a sheet's: a pixel of
+			// slack there saves nothing and shifts the edge of the frame.
+			const set = el.dataset.kind === 'sticky' || el.dataset.kind === 'cards'
+			n.w = el.offsetWidth + (set ? 0 : 1)
 			n.h = el.offsetHeight
 		}
 		for (const n of nodes) {
@@ -1011,6 +1058,7 @@ export class View {
 			}
 			let r: Rect
 			if (b.kind === 'mindmap') r = layoutTidy(b, this.opts)
+			else if (b.kind === 'cards') r = layoutCards(b)
 			else if (b.kind === 'sequence') r = layoutSequence(b)
 			else if (b.kind === 'gantt') r = layoutGantt(b)
 			else if (b.kind === 'board') r = layoutBoard(b)
@@ -1047,6 +1095,16 @@ export class View {
 			shiftDeco(b.deco, b.ox, b.oy)
 			b.bounds = { x: free ? free.x : 0, y: free ? free.y : cursorY, w: r.w, h: r.h }
 			if (!free) cursorY += r.h + BLOCK_GAP
+		}
+
+		// The cards of one row share a height: the tallest sets it. The measurement
+		// wrote each card's own height, so after the layout we write the shared one.
+		for (const b of this.doc.blocks) {
+			if (b.kind !== 'cards') continue
+			for (const n of b.nodes) {
+				const el = this.els.get(n.uid)
+				if (el) el.style.height = `${n.h}px`
+			}
 		}
 
 		// A gantt sets the sizes itself: a bar's width is its duration, not its text.
@@ -1152,6 +1210,10 @@ export class View {
 					el.setAttribute('x2', String(x2))
 					el.setAttribute('y2', String(y2))
 					el.setAttribute('class', d.dashed ? 'mm-d-line dashed' : 'mm-d-line')
+					// A panel's own tone, inline: the stylesheet's own colour would win
+					// over a presentation attribute, and the rule would stay grey.
+					const rule = swatchOf(d.tint)
+					if (rule) el.style.stroke = rule.stroke
 				} else if (d.kind === 'band' || d.kind === 'frame') {
 					el = document.createElementNS(SVG_NS, 'rect')
 					el.setAttribute('x', String(d.x))
@@ -1160,6 +1222,14 @@ export class View {
 					el.setAttribute('height', String(Math.max(0, d.h)))
 					el.setAttribute('rx', '6')
 					el.setAttribute('class', d.kind === 'frame' ? 'mm-d-frame' : `mm-d-band ${d.tone ?? 'even'}`)
+					// The tone of a panel: a tenth of the colour's strength as the fill,
+					// the colour itself as the outline. A fifth — our usual tint for a
+					// node — reads as a fill over a box this size and drowns the cards.
+					const tone = swatchOf(d.tint)
+					if (tone) {
+						el.style.fill = `${tone.stroke}1a`
+						el.style.stroke = tone.stroke
+					}
 				} else if (d.kind === 'path') {
 					el = document.createElementNS(SVG_NS, 'path')
 					el.setAttribute('d', smoothPath(d.pts))
@@ -1175,7 +1245,7 @@ export class View {
 					el.setAttribute('x', String(d.x))
 					el.setAttribute('y', String(d.y))
 					el.setAttribute('text-anchor', d.anchor ?? 'start')
-					el.setAttribute('class', d.dim ? 'mm-d-text dim' : 'mm-d-text')
+					el.setAttribute('class', d.caption ? 'mm-d-text caption' : d.dim ? 'mm-d-text dim' : 'mm-d-text')
 					el.textContent = d.text
 				}
 				this.decoLayer.appendChild(el)

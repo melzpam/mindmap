@@ -221,6 +221,165 @@ function parseMindmap(lines: string[], title: string, srcStart: number, srcEnd: 
 	}
 }
 
+/**
+ * What a marker standing alone above a block says about it.
+ *
+ * A marker above rather than inside is the only shape available to a list or a
+ * fence: a sheet has its own first line to write on, while the first line of a
+ * list is already the person's text. So the keys are read here, held until the
+ * block below is born, and handed to it then.
+ */
+interface BlockMark {
+	kind?: 'cards'
+	at?: { x: number; y: number }
+	color?: string
+	width?: number
+	rail?: string
+	aside?: string
+}
+
+// ───────────────────────────── cards: a list that is a panel ─────────────────
+
+/** `1. A step` and `1) A step` — an ordered item: its place becomes a badge. */
+const NUMBER = /^(\s*)(\d+)[.)]\s+(.*)$/
+/**
+ * `**The heading** — the body` — the bold lead of an item.
+ *
+ * Non-greedy on purpose: in `**a** and **b**` the heading is `a`, not everything
+ * up to the last pair of asterisks. The separator after the lead is swallowed:
+ * a dash, a colon or nothing at all, as people write such lists anyway.
+ */
+const LEAD = /^\*\*(.+?)\*\*\s*(?:[—–:-]\s*)?([\s\S]*)$/
+
+/**
+ * A panel of cards: a flat list under a `kind=cards` marker.
+ *
+ * Not one rule of its own is invented here — every one is a reading of ordinary
+ * markdown, so the panel stays a list one can read on GitHub:
+ *
+ *   an item                 → a card
+ *   a bold lead             → the card's heading, what follows it the body
+ *   a continuation line     → the body as well: that is how markdown itself
+ *                             spells an item of several lines
+ *   an ordered list         → cards with 1, 2, 3 … in a circle
+ *   numbers after bullets   → a new row of cards
+ *
+ * The two lists are the quiet victory: a panel of five numbered steps with two
+ * wide cards under them is exactly an ordered list followed by a bulleted one,
+ * and nothing had to be invented to say "a new row starts here".
+ *
+ * A deeper item has nowhere to go: a card has no children. Its words join the
+ * body of the card above it, and a remark says so — silence there would look
+ * like text lost.
+ */
+function parseCards(
+	lines: string[],
+	title: string,
+	srcStart: number,
+	srcEnd: number,
+	mark: BlockMark
+): Block {
+	const nodes: Node[] = []
+	let row = -1
+	let flavour = ''
+	let inRow = 0
+	let base = -1
+	let last: Node | null = null
+	let lastContent = 0
+
+	for (const [li, line] of lines.entries()) {
+		const num = NUMBER.exec(line)
+		const bul = num ? null : BULLET.exec(line)
+		const m = num ?? bul
+		if (!m) {
+			// A line indented under an item's text continues it — the body of the card.
+			const indent = indentWidth(line.match(/^\s*/)![0])
+			if (last && line.trim() && indent >= lastContent) last.text += `\n${line.trim()}`
+			continue
+		}
+		const indent = indentWidth(m[1]!)
+		if (base < 0) base = indent
+		const raw = num ? num[3]! : bul![2]!
+		const col = indent + m[0]!.length - m[1]!.length - raw.length
+
+		let text = raw.trim()
+		// The marker is taken off the first line before anything else is read: it stands
+		// at the end of the line and would otherwise end up inside the card's text.
+		let tint = ''
+		let dash = false
+		for (;;) {
+			const mk = MARK.exec(text)
+			if (!mk) break
+			for (const { key, val } of markPairs(mk[1]!)) {
+				if (key === 'color') tint ||= val
+				// In a map `line=` is the line to the parent; a card has no parent and no
+				// branch, so the only line it has is the one around it.
+				else if (key === 'line') {
+					if (val === 'dash') dash = true
+					else warn(`<!-- mm: line=${val} --> on a card — the outline is either plain or dash`)
+				} else warn(`<!-- mm: ${key}=… --> — I do not know such a property of a card`)
+			}
+			text = text.slice(0, mk.index).trimEnd()
+		}
+
+		// Deeper than the first level: the words go to the card above.
+		if (indent > base && last) {
+			last.text += `\n${text}`
+			warn('a nested item in a panel of cards became a line of the card above it')
+			continue
+		}
+
+		const now = num ? 'number' : 'bullet'
+		if (now !== flavour) {
+			row++
+			flavour = now
+			inRow = 0
+		}
+		inRow++
+
+		// The heading and the body are told apart once, here: the model holds the two
+		// of them, the view styles them, and the writing gives back the canonical form.
+		const lead = LEAD.exec(text)
+		const node = makeNode(
+			lead ? (lead[2]!.trim() ? `${lead[1]!.trim()}\n${lead[2]!.trim()}` : lead[1]!.trim()) : text,
+			null,
+			'round',
+			`c${nodes.length + 1}`
+		)
+		node.lane = row
+		node.col = inRow - 1
+		node.srcLine = srcStart + li
+		if (num) node.badge = inRow
+		if (tint) node.color = tint
+		if (dash) node.dash = true
+		nodes.push(node)
+		last = node
+		lastContent = col
+	}
+
+	return {
+		kind: 'cards',
+		title,
+		root: null,
+		nodes,
+		edges: [],
+		dir: 'TD',
+		ox: 0,
+		oy: 0,
+		bounds: { x: 0, y: 0, w: 0, h: 0 },
+		syntax: 'list',
+		deco: [],
+		color: mark.color,
+		width: mark.width,
+		rail: mark.rail,
+		aside: mark.aside,
+		manual: false,
+		srcStart,
+		srcEnd,
+		srcTitle: -1,
+	}
+}
+
 // ───────────────────────────── flow: a subset of mermaid ─────────────────────
 
 /** `A[Text]`, `B{Fork}`, `C([Start])`, a lone `D`. */
@@ -535,9 +694,11 @@ export function parseDoc(md: string): Doc {
 	 */
 	let cur: Block | null = null
 	let pending: string[] = []
-	/** A place read from a marker of its own, waiting for the block under it. */
-	let place: { x: number; y: number } | undefined
-	let placeAt = -1
+	/** What a marker of its own said, waiting for the block under it. */
+	let pend: BlockMark = {}
+	let pendAt = -1
+	/** How much prose had piled up by the time that marker was read. */
+	let pendProse = 0
 
 	const addNote = (b: Block, text: string) => {
 		const t = text.replace(/^\n+|\s+$/g, '')
@@ -549,16 +710,28 @@ export function parseDoc(md: string): Doc {
 	 * remark on the previous one, not an introduction to this one.
 	 */
 	const born = (b: Block) => {
-		// The place written above the block becomes the block's, and the marker line
+		// What was written above the block becomes the block's, and the marker line
 		// becomes part of it: from here on the block owns those lines and writes them
-		// back itself. A sheet keeps its own — it says its place inside its own marker,
-		// and two answers to one question would start disagreeing on the first move.
-		if (place && !b.at) {
-			b.at = place
-			b.srcStart = placeAt
+		// back itself. A sheet keeps its own — it says everything inside its own
+		// marker, and two answers to one question would start disagreeing on the
+		// first move. A marker whose keys this block did not take keeps out of its
+		// lines: nobody would write it back, and it would be lost on the first edit.
+		const mine = b.kind === 'cards' || (b.kind !== 'sticky' && pend.at !== undefined)
+		if (pend.at && !b.at) b.at = pend.at
+		if (mine) b.srcStart = pendAt
+		// The prose between the marker and the list is the panel's sub-title. From
+		// here on it stands inside the block's lines, so the block writes it back too.
+		if (b.kind === 'cards' && pending.length > pendProse) {
+			const cap = pending.slice(pendProse).join('\n').replace(/^\n+|\s+$/g, '')
+			if (cap) b.caption = cap
+			pending = pending.slice(0, pendProse)
 		}
-		place = undefined
-		placeAt = -1
+		if (pend.kind && b.kind !== pend.kind) {
+			warn('<!-- mm: kind=cards --> stands above something else: a panel of cards is a list')
+		}
+		pend = {}
+		pendAt = -1
+		pendProse = 0
 		if (pending.length) addNote(cur ?? b, pending.join('\n'))
 		pending = []
 		cur = b
@@ -591,11 +764,21 @@ export function parseDoc(md: string): Doc {
 			for (const { key, val } of markPairs(solo[1]!)) {
 				if (key === 'at') {
 					const m = AT.exec(val)
-					if (m) place = { x: +m[1]!, y: +m[2]! }
+					if (m) pend.at = { x: +m[1]!, y: +m[2]! }
 					else warn(`<!-- mm: at=${val} --> — a place is written as at=x,y, with no space`)
+				} else if (key === 'kind') {
+					if (val === 'cards') pend.kind = 'cards'
+					else warn(`<!-- mm: kind=${val} --> — of the kinds written in a marker I know cards`)
+				} else if (key === 'color') {
+					if (swatchOf(val)) pend.color = val
+					else warn(`<!-- mm: color=${val} --> — I do not know such a colour`)
+				} else if (key === 'w') {
+					if (/^\d+$/.test(val)) pend.width = +val
+					else warn(`<!-- mm: w=${val} --> — the width is written as a number of pixels`)
 				} else warn(`<!-- mm: ${key}=… --> — I do not know such a property of a block`)
 			}
-			placeAt = i
+			pendAt = i
+			pendProse = pending.length
 			i++
 			// The empty line after the marker belongs to it: that is how `kind=links` is
 			// written, and the place is written the same way — one shape, not two.
@@ -635,19 +818,27 @@ export function parseDoc(md: string): Doc {
 			continue
 		}
 
-		if (BULLET.test(line)) {
+		// A numbered item opens a block only under a `kind=cards` marker, and that is
+		// deliberate: on its own a numbered list in a document is prose, as it has
+		// always been, and making it a map everywhere would redraw every document
+		// that has a list of steps in it.
+		const numbered = pend.kind === 'cards'
+		if (BULLET.test(line) || (numbered && NUMBER.test(line))) {
 			const start = i
 			const body: string[] = []
 			// A map block is not only the lines with a marker: indented lines with no
 			// marker continue the previous item and must get in here too, otherwise the
 			// parsing breaks off on the first of them.
 			const partOfList = (l: string | undefined) =>
-				l !== undefined && (BULLET.test(l) || /^\s+\S/.test(l))
+				l !== undefined && (BULLET.test(l) || (numbered && NUMBER.test(l)) || /^\s+\S/.test(l))
 			while (i < lines.length && (partOfList(lines[i]) || !lines[i]!.trim())) {
 				if (!lines[i]!.trim() && !partOfList(lines[i + 1])) break
 				body.push(lines[i++]!)
 			}
-			const mm = parseMindmap(body, heading || docTitle || 'Map', start, i)
+			const mm =
+				pend.kind === 'cards'
+					? parseCards(body, heading || 'Cards', start, i, pend)
+					: parseMindmap(body, heading || docTitle || 'Map', start, i)
 			mm.srcTitle = heading ? headingAt : -1
 			blocks.push(mm)
 			born(mm)
@@ -701,7 +892,8 @@ export function parseDoc(md: string): Doc {
 	// The marker was the last thing in the file, or the only thing between two
 	// headings: nobody took the place, so it is said out loud. The line itself stays
 	// where it was written — no block owns it, and the write copies it over.
-	if (place) warn('<!-- mm: at=x,y --> stands above nothing: a place belongs to the block under it')
+	if (pend.at) warn('<!-- mm: at=x,y --> stands above nothing: a place belongs to the block under it')
+	if (pend.kind) warn('<!-- mm: kind=cards --> stands above nothing: a panel of cards is a list')
 
 	assignUids(blocks)
 	// The ends of the links are resolved once every block is in place: a link is
@@ -784,13 +976,24 @@ function fmtDate(t: number): string {
 
 export function serializeBlock(b: Block, indent = '  '): string[] {
 	const body = blockBody(b, indent)
-	// The place of a block that is not a sheet: a marker of its own above it, with an
-	// empty line under it — the shape `kind=links` already has, and the format is not
-	// to grow a second one. A sheet keeps writing its place inside its own marker:
-	// there it stands among `w=`, `h=` and the colour, and all of them are about the
-	// same sheet.
-	if (!b.at || b.kind === 'sticky') return body
-	return [`<!-- mm: at=${Math.round(b.at.x)},${Math.round(b.at.y)} -->`, '', ...body]
+	// A sheet writes everything inside its own marker, the place included: there it
+	// stands among `w=`, `h=` and the colour, and all of them are about the same
+	// sheet. Two answers to one question would start disagreeing on the first move.
+	if (b.kind === 'sticky') return body
+	// Everything else writes what has nowhere to lie in a list or a fence into a
+	// marker of its own above the block, with an empty line under it — the shape
+	// `kind=links` already has, and the format is not to grow a second one. One line
+	// for all the keys: a marker's contents are pairs, and two markers above one
+	// block would again be two answers to one question.
+	const mark: string[] = []
+	if (b.kind === 'cards') {
+		mark.push('kind=cards')
+		if (b.color) mark.push(`color=${b.color}`)
+		if (b.width) mark.push(`w=${b.width}`)
+	}
+	if (b.at) mark.push(`at=${Math.round(b.at.x)},${Math.round(b.at.y)}`)
+	if (!mark.length) return body
+	return [`<!-- mm: ${mark.join(' ')} -->`, '', ...body]
 }
 
 function blockBody(b: Block, indent: string): string[] {
@@ -886,6 +1089,37 @@ function blockBody(b: Block, indent: string): string[] {
 		}
 		walkTree(b.root, 0)
 		out.push('```')
+		return out
+	}
+
+	if (b.kind === 'cards') {
+		// The sub-title stands where it was read: between the marker and the list.
+		const out: string[] = b.caption ? [...b.caption.split('\n'), ''] : []
+		let row = -1
+		let inRow = 0
+		for (const n of b.nodes) {
+			if ((n.lane ?? 0) !== row) {
+				// An empty line between the rows: without it a numbered list written
+				// right under a bulleted one goes on being the same list.
+				if (out.length && out[out.length - 1] !== '') out.push('')
+				row = n.lane ?? 0
+				inRow = 0
+			}
+			inRow++
+			const props = [n.color ? `color=${n.color}` : '', n.dash ? 'line=dash' : '']
+				.filter(Boolean)
+				.join(' ')
+			const mark = props ? ` <!-- mm: ${props} -->` : ''
+			const [head = '', ...rest] = n.text.split('\n')
+			const bullet = n.badge === undefined ? '-' : `${inRow}.`
+			const pad = ' '.repeat(bullet.length + 1)
+			// The heading is written bold only where there is a body to tell it from:
+			// on a card of one line the asterisks would be emphasis nobody wrote.
+			out.push(`${bullet} ${rest.length ? `**${head}**` : head}${mark}`)
+			// A continuation is indented to the text column, otherwise on reading it
+			// becomes an item of its own.
+			for (const line of rest) out.push(`${pad}${line}`)
+		}
 		return out
 	}
 

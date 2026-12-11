@@ -468,6 +468,68 @@ body {
 	font: 400 0.92em var(--font-mono);
 }
 
+
+/*
+ * A panel of cards: a card is of a different nature from a diagram node.
+ *
+ * A node is a label — a word in a box, centred, as wide as its text. A card is a
+ * piece of text: a heading with a few lines under it, read from the left edge.
+ * So its width is not its own but the one its row gives it (`--cardw`), and the
+ * height follows the text at that width. The paper is the canvas's own rather
+ * than the node fill: a card lies ON the panel's tinted frame, and a translucent
+ * fill over a tint comes out a third colour, different in every panel.
+ */
+.mm-node[data-kind="cards"] {
+	display: block;
+	width: var(--cardw, 240px);
+	max-width: none;
+	min-height: 0;
+	padding: 10px 12px;
+	background: var(--paper);
+	border-color: var(--rule-solid);
+	text-align: left;
+	font-weight: 400;
+}
+
+/* A card that stands apart: something optional, something somebody else's. */
+.mm-node[data-kind="cards"][data-dash] {
+	border-style: dashed;
+	background: none;
+}
+
+.mm-head {
+	display: block;
+	font-weight: 600;
+}
+
+/* The body: a register below the heading, and the same one a caption is set in. */
+.mm-body {
+	display: block;
+	margin-top: 3px;
+	color: var(--soft);
+	font: 400 10.5px/1.45 var(--font-sans);
+}
+
+/*
+ * The number out of an ordered list. In the panel's own tone where it has one,
+ * and in the ink where it has not — a badge is a sign that carries meaning, and
+ * `--soft` under a white number would not hold the threshold.
+ */
+.mm-badge {
+	position: absolute;
+	top: -9px;
+	left: -9px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: var(--tint, var(--muted));
+	color: var(--paper);
+	font: 600 10px/1 var(--font-sans);
+}
+
 /* The shapes. clip-path cuts the border off, so such figures get no outline —
    the stroke's role is taken over by a denser fill. */
 .mm-node[data-shape="rect"] {
@@ -694,6 +756,13 @@ body {
 .mm-d-text {
 	fill: var(--ink);
 	font: 500 11px var(--font-sans);
+}
+
+/* A panel's sub-title: the panel's own words about itself, not a label of an
+   axis — so the sans of the interface, one step down in tone. */
+.mm-d-text.caption {
+	fill: var(--soft);
+	font: 400 11px var(--font-sans);
 }
 
 /* The axes and the row labels are a technical register, hence monospace. */
