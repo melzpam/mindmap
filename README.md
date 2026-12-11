@@ -261,9 +261,36 @@ switched on such a document. It is not written into `localStorage`; there the ch
 of the person stays, the one they will return to on a document with no settings of
 its own.
 
-There is no full YAML here: exactly `mm:` and the four keys indented under it with
+There is no full YAML here: exactly `mm:` and the five keys indented under it with
 values out of a list are read. Other people's keys in the same block are left alone
 and not lost, and unfamiliar ones under `mm:` give a remark.
+
+**`title: canvas` — the document's heading over the picture**
+
+```markdown
+---
+mm:
+  title: canvas
+---
+
+# Company Brain
+
+How data reaches a person: from the request to the answer.
+```
+
+The `#` heading of a document lives in the strip above the canvas, where it names
+the document among the others. A poster has a heading of its own, and `title:
+canvas` puts it there: the heading in the serif of the style guide, over the top
+left corner of the content, and the words written under it beneath that. "Fit
+everything" counts them in, the picture out of a diagram carries them, and unlike a
+diagram's caption they do not keep a screen size — they are part of the picture and
+shrink together with it, as they would on paper.
+
+The words under the heading become the lead **only** with this key. Without it they
+are what they have always been: a remark on the block right under them, or nothing at
+all if somebody else's `##` stands between. Nothing in a document written before this
+key existed changes by a letter, and the file is not touched either — the heading and
+the lead are read from where they were written, and written back there.
 
 **The remarks of the parsing**
 

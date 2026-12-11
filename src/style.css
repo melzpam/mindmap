@@ -3074,3 +3074,38 @@ kbd {
 	color: var(--accent);
 	cursor: pointer;
 }
+
+/* ── the document's own heading, over the content ──────────────────────────── */
+
+/* It lies in world coordinates and keeps NO screen size: a diagram's caption is a
+   label on the thing and must stay readable when the thing is a stroke two pixels
+   wide, while this is part of the picture — the heading OF the poster, which grows
+   and shrinks with what it heads, as it would on paper. */
+.mm-doc-head {
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
+	color: var(--ink);
+	font: 400 13px/1.5 var(--font-sans);
+	/* It is read, not taken hold of: the picture underneath is dragged by its own
+	   headings, and a press that landed here would catch on nothing. */
+	pointer-events: none;
+}
+
+.mm-doc-head h1 {
+	margin: 0 0 8px;
+	color: var(--ink);
+	font: 400 34px/1.1 var(--font-title);
+	letter-spacing: -0.01em;
+}
+
+.mm-doc-head p {
+	margin: 0 0 6px;
+	color: var(--soft);
+	max-width: 62ch;
+}
+
+.mm-doc-head p:last-child {
+	margin-bottom: 0;
+}

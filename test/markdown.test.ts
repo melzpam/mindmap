@@ -805,6 +805,81 @@ test('an unfamiliar setting of the view is a remark too, in any alphabet', () =>
 	assert.match(parseDoc(front('mm:', '  шрифт: крупный')).warnings[0]!, /шрифт/)
 })
 
+/*
+ * The document's heading on the canvas.
+ *
+ * `title: canvas` moves the `#` heading and the words under it out of the crumb
+ * and onto the picture. The condition without which it must not be done: a
+ * document that did not ask for it does not change by one letter — the lead
+ * stays the note of the block it introduces, as it has always been.
+ */
+
+const LEAD = [
+	'# Company Brain',
+	'',
+	'How data reaches a person.',
+	'',
+	'## The person',
+	'',
+	'- Who asks',
+	'',
+]
+
+test('the words under the heading become the lead where the heading is on the canvas', () => {
+	const d = parseDoc(['---', 'mm:', '  title: canvas', '---', '', ...LEAD].join('\n'))
+	assert.deepEqual(d.view, { title: 'canvas' })
+	assert.equal(d.title, 'Company Brain')
+	assert.equal(d.lead, 'How data reaches a person.')
+	// And they are no longer the note of the block they introduce: the words are
+	// drawn once, and twice would be an echo.
+	assert.equal(d.blocks[0]!.note, undefined)
+})
+
+test('without the key the same words stay what they have always been', () => {
+	// Before a `##` of somebody else's they vanish, as prose before a heading always
+	// has: relating it to what starts after that heading would be a lie.
+	const d = parseDoc(LEAD.join('\n'))
+	assert.equal(d.lead, undefined)
+	assert.equal(d.blocks[0]!.note, undefined)
+	// And straight above a list they are that list's note, as they always have been.
+	const n = parseDoc(['# t', '', 'How data reaches a person.', '', '- An idea'].join('\n'))
+	assert.equal(n.lead, undefined)
+	assert.equal(n.blocks[0]!.note, 'How data reaches a person.')
+})
+
+test('the lead ends where the picture begins', () => {
+	// A list may follow the heading with no `##` of its own, and the prose after
+	// that list is a remark on it rather than the document's lead.
+	const d = parseDoc(
+		['---', 'mm:', '  title: canvas', '---', '', '# t', '', 'The lead.', '', '- An idea', '', 'A remark.'].join(
+			'\n'
+		)
+	)
+	assert.equal(d.lead, 'The lead.')
+	assert.equal(d.blocks[0]!.note, 'A remark.')
+	// The lead itself is NOT also the note: it is drawn once.
+	assert.ok(!d.blocks[0]!.note!.includes('The lead'))
+})
+
+test('the heading on the canvas changes not a letter of the file', () => {
+	const src = ['---', 'mm:', '  title: canvas', '---', '', ...LEAD].join('\n')
+	assert.equal(roundTrip(src), src)
+})
+
+test('a foreign title in the opening block is not ours', () => {
+	// `title:` unindented is somebody else's front matter — a static site's, say.
+	// Ours lives under `mm:` and the two do not meet.
+	const d = parseDoc(front('title: About everything', 'mm:', '  title: canvas'))
+	assert.deepEqual(d.view, { title: 'canvas' })
+	assert.deepEqual(d.warnings, [])
+})
+
+test('an unfit place for the heading is a remark', () => {
+	const d = parseDoc(front('mm:', '  title: sideways'))
+	assert.deepEqual(d.view, {})
+	assert.match(d.warnings[0]!, /sideways/)
+})
+
 test('an unclosed opening block does not count as a block', () => {
 	// Otherwise the very first line `---` would eat the whole document.
 	const d = parseDoc(['---', 'mm:', '  theme: classic', '', '# t', '', '- An idea'].join('\n'))

@@ -109,6 +109,16 @@ export const GRID = 24
 /** By how many SCREEN pixels a diagram's heading is raised above its bounds. */
 const TITLE_GAP = 8
 
+/*
+ * The document's own heading over the content: how wide the words are set and
+ * how far above the picture they stand. The width is the body's, held between
+ * these two — a one-block document would give a heading as narrow as the block,
+ * and a poster four thousand wide would give a line nobody can read along.
+ */
+const HEAD_MIN = 280
+const HEAD_MAX = 720
+const HEAD_GAP = 40
+
 /**
  * How far the fold circle hangs past a node's edge — in WORLD pixels.
  *
@@ -206,6 +216,8 @@ export class View {
 	private nodeLayer: HTMLElement
 	private labelLayer: HTMLElement
 	private titleLayer: HTMLElement
+	/** What the document's own heading takes up, or null while it is not drawn. */
+	private headRect: Rect | null = null
 
 	private els = new Map<string, HTMLElement>()
 	private paths = new Map<string, SVGPathElement>()
@@ -1173,6 +1185,7 @@ export class View {
 
 		this.paintDeco()
 		this.paintTitles()
+		this.paintHead()
 		this.resizeEdgeSurface(cursorY)
 		this.buildMini()
 
@@ -1330,6 +1343,41 @@ export class View {
 	}
 
 	/**
+	 * The document's own heading, over the content: `# Company Brain` and the words
+	 * under it, where the opening block asked for `title: canvas`.
+	 *
+	 * Unlike a diagram's caption it does NOT keep its screen size. A diagram's
+	 * caption is a label on the thing, needed most when the thing is a stroke two
+	 * pixels wide; this is part of the picture — the heading OF the poster, which
+	 * grows and shrinks together with what it heads, as it would on paper.
+	 *
+	 * It is drawn above the body and then counted into the bounds, so "fit
+	 * everything" shows it: counting it in before it is drawn would be a circle —
+	 * its own place is taken from the very bounds it would be adding to.
+	 */
+	private paintHead() {
+		this.headRect = null
+		const doc = this.doc
+		if (!doc || doc.view.title !== 'canvas') return
+		const body = this.bodyBounds()
+		if (!body) return
+		const el = document.createElement('div')
+		el.className = 'mm-doc-head'
+		const w = Math.max(HEAD_MIN, Math.min(body.w, HEAD_MAX))
+		el.style.width = `${w}px`
+		el.innerHTML = `<h1>${renderInline(doc.title)}</h1>${doc.lead ? renderBlocks(doc.lead) : ''}`
+		this.titleLayer.appendChild(el)
+		// Asked of the browser rather than counted: the lead is a paragraph of
+		// arbitrary words, and how many lines they take at this width is the
+		// browser's answer to give. The layer carries the world's transform, and a
+		// transform does not touch `offsetHeight`.
+		const h = el.offsetHeight
+		const y = body.y - h - HEAD_GAP
+		el.style.transform = `translate3d(${body.x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+		this.headRect = { x: body.x, y, w, h }
+	}
+
+	/**
 	 * The heading keeps its screen size: it is most needed in the wide view, where
 	 * the diagram is squeezed down to strokes and a caption would turn into two
 	 * pixels along with it. Dividing by the scale is the same trick as with the
@@ -1341,6 +1389,9 @@ export class View {
 	private scaleTitles() {
 		const k = 1 / this.cam.z
 		for (const el of this.titleLayer.children as HTMLCollectionOf<HTMLElement>) {
+			// The document's own heading is part of the picture and scales with it: its
+			// place is written once, by `paintHead`, and this loop is not to touch it.
+			if (el.classList.contains('mm-doc-head')) continue
 			// The lift by its own height stands AFTER `scale`, that is, it is counted
 			// in screen pixels: otherwise the caption's height would be added in world
 			// units, and on zooming in the caption would creep onto the diagram.
@@ -1454,6 +1505,13 @@ export class View {
 	}
 
 	contentBounds(): Rect | null {
+		const body = this.bodyBounds()
+		if (!this.headRect) return body
+		return body ? union([body, this.headRect]) : this.headRect
+	}
+
+	/** Everything that is drawn by the blocks themselves — the heading apart. */
+	private bodyBounds(): Rect | null {
 		// The nodes and, besides them, the blocks' own bounds: a layout is free to
 		// draw outside its nodes — a gantt's scale, a board's row names, the frame of
 		// a panel of cards with its margins. Taking the nodes alone left all of that

@@ -27,7 +27,7 @@ here, not the words.
 | the two-headed arrow between two cards | a link both ways | **no**: `<-->` is not read |
 | the dashed arrows past the levels | a link that is an exception | there, `-.->` |
 | the legend at the foot | three rows of samples | a sheet, by hand |
-| the big heading and the lead over the whole thing | the document's own title | the title lives in the crumb, the lead becomes a block's note |
+| the big heading and the lead over the whole thing | the document's own title | the title lives in the crumb, and the lead is lost between two headings |
 
 Eight of the thirteen rows are a single new thing: **a group of cards**. The rest are
 either already ours or a few lines apiece.

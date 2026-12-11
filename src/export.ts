@@ -136,7 +136,14 @@ export function buildSvg(host: HTMLElement, cam: Camera, paper: string, pad = 48
 		body.push(...words(el, toWorld))
 	}
 
-	// 4. Diagram headings must not be measured: on screen they keep a constant size,
+	// 4. The document's own heading lies in world units — it is part of the picture
+	// rather than a label on it — so it is taken by measuring, like a node's text.
+	for (const el of host.querySelectorAll<HTMLElement>('.mm-doc-head')) {
+		grow(worldRect(el))
+		body.push(...words(el, toWorld))
+	}
+
+	// 5. Diagram headings must not be measured: on screen they keep a constant size,
 	// that is, in world units they grow and shrink along with the zoom. In a picture
 	// they have one size — their own, as if looked at from close up.
 	for (const el of host.querySelectorAll<HTMLElement>('.mm-title')) {

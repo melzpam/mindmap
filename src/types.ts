@@ -403,6 +403,12 @@ export interface Doc {
  * as a tree going down", but is not obliged to.
 	 */
 	view: DocView
+	/**
+	 * The words under the document's `#` heading, when the heading is drawn on the
+	 * canvas (`title: canvas`). Without that key there is no lead: the prose stays
+	 * what it has always been — the note of the block it introduces.
+	 */
+	lead?: string
 }
 
 /** What a document can say about how to look at it. */
@@ -412,6 +418,12 @@ export interface DocView {
 	/** The tree's direction of growth: sideways or down. */
 	grow?: 'h' | 'v'
 	lines?: 'curvy' | 'angular'
+	/**
+	 * Where the document's own heading stands. `crumb` — in the strip above the
+	 * canvas, as it always has; `canvas` — over the content itself, with the words
+	 * under it, because a poster has a heading of its own.
+	 */
+	title?: 'crumb' | 'canvas'
 }
 
 export interface Cell {

@@ -652,6 +652,7 @@ const VIEW_VALUES: Record<string, readonly string[]> = {
 	theme: ['card', 'branch', 'classic'],
 	grow: ['h', 'v'],
 	lines: ['curvy', 'angular'],
+	title: ['crumb', 'canvas'],
 }
 
 /** Parse the opening block. Returns the view and the number of the line after it. */
@@ -692,6 +693,16 @@ export function parseDoc(md: string): Doc {
 	const blocks: Block[] = []
 	let docTitle = ''
 	let heading = ''
+	/*
+	 * The words under the document's `#` heading, kept apart only when the heading
+	 * is drawn on the canvas. They would otherwise be the note of the block they
+	 * introduce, and that is what they stay in every document written before this
+	 * key existed: the lead is taken out of the notes by the person's own word and
+	 * by nothing else.
+	 */
+	const leadWanted = front.view.title === 'canvas'
+	const lead: string[] = []
+	let inLead = false
 
 	// The opening block is skipped whole: it is already parsed, and it must not go
 	// into the prose — the view settings would become the first diagram's note.
@@ -728,6 +739,7 @@ export function parseDoc(md: string): Doc {
 	 * remark on the previous one, not an introduction to this one.
 	 */
 	const born = (b: Block) => {
+		inLead = false
 		// What was written above the block becomes the block's, and the marker line
 		// becomes part of it: from here on the block owns those lines and writes them
 		// back itself. A sheet keeps its own — it says everything inside its own
@@ -766,8 +778,11 @@ export function parseDoc(md: string): Doc {
 			if (cur && pending.length) addNote(cur, pending.join('\n'))
 			pending = []
 			cur = null
-			if (h[1]!.length === 1 && !docTitle) docTitle = h[2]!.trim()
-			else {
+			inLead = false
+			if (h[1]!.length === 1 && !docTitle) {
+				docTitle = h[2]!.trim()
+				inLead = leadWanted
+			} else {
 				heading = h[2]!.trim()
 				headingAt = i
 			}
@@ -898,6 +913,7 @@ export function parseDoc(md: string): Doc {
 			const lk = parseLinks(rows, heading || 'Links', start, i)
 			lk.srcTitle = heading ? headingAt : -1
 			blocks.push(lk)
+			inLead = false
 			heading = ''
 			headingAt = -1
 			continue
@@ -905,7 +921,8 @@ export function parseDoc(md: string): Doc {
 
 		// Everything else is prose. Empty lines are kept only between lines of text:
 		// leading and trailing ones will be trimmed by `addNote` anyway.
-		if (line.trim() || pending.length) pending.push(line)
+		if (inLead) lead.push(line)
+		else if (line.trim() || pending.length) pending.push(line)
 		i++
 	}
 	if (cur && pending.length) addNote(cur, pending.join('\n'))
@@ -919,6 +936,8 @@ export function parseDoc(md: string): Doc {
 	// The ends of the links are resolved once every block is in place: a link is
 	// free to lead forward, to a diagram further down the file.
 	const doc: Doc = { title: docTitle || 'Untitled', blocks, lines, warnings, view: front.view }
+	const words = lead.join('\n').trim()
+	if (words) doc.lead = words
 	resolveLinks(doc)
 	for (const b of blocks) {
 		for (const l of b.links ?? []) {
